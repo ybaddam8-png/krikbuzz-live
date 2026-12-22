@@ -48,6 +48,8 @@ The page works out which over is open for guesses, so the buttons change the mom
 
 Missed balls are replayed over the WebSocket. Missed chat messages, points and summaries are not: the page asks the API for the latest ones each time it reconnects.
 
+**Offline.** A service worker (`web/public/sw.js`) keeps a copy of the page, its scripts and its fonts. The page saves the balls of the current match in `localStorage`, and works the scorecard out from them as usual. The service worker never stores API answers, so an old score is always labelled "Offline" with its time, and cannot pass for a live one. The newest page is fetched first whenever there is a connection, so a deploy is not hidden behind an old copy.
+
 The login token is kept in `localStorage`. It is simple and survives a reload, but a script injected into the page could read it. React escapes every name and message, and the page loads no outside scripts. A cookie that scripts cannot read would be safer, and would need protection against forged requests.
 
 ## Data model

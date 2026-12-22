@@ -15,6 +15,9 @@ type LiveEvent =
   | { type: 'chat'; message: ChatMessage }
   | { type: 'summary'; summary: InningsSummary };
 
+interface SavedMatch { balls: LiveBall[]; info: MatchInfo; summary: InningsSummary | null }
+const savedKey = (matchId: string) => `match-v1:${matchId}`; // raise the number when the shape of a ball changes
+
 const SILENCE_MS = 10_000; // a ball comes every 2.5 seconds, so silence means the connection is dead
 
 /** Follows one match. Every number on screen is worked out from the balls this returns. */
@@ -25,6 +28,8 @@ export function useMatch(matchId: string) {
   const [connection, setConnection] = useState<Connection>('loading');
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[] | null>(null);
   const [summary, setSummary] = useState<InningsSummary | null>(null);
+  // What this phone saw last time. Shown only when the first connection fails.
+  const [saved] = useState(() => JSON.parse(localStorage.getItem(savedKey(matchId)) ?? 'null') as SavedMatch | null);
   const [run, setRun] = useState(0); // goes up when the fan presses "Try again"
 
   useEffect(() => {
@@ -90,13 +95,13 @@ export function useMatch(matchId: string) {
       socket = null;
       clearTimeout(silence);
       if (stopped) return;
-      setConnection(lastSeq === null && attempt >= 2 ? 'failed' : lastSeq === null ? 'loading' : 'reconnecting');
+      setConnection(lastSeq !== null ? 'reconnecting' : attempt >= 2 || saved ? 'failed' : 'loading');
       clearTimeout(retry);
       retry = setTimeout(connect, retryDelay(attempt++));
     }
 
     const online = () => { if (!socket) void connect(); };
-        window.addEventListener('online', online);
+    window.addEventListener('online', online);
     window.addEventListener('offline', drop);
     void connect();
 
@@ -109,6 +114,11 @@ export function useMatch(matchId: string) {
     };
   }, [matchId, run]);
 
+  useEffect(() => {
+    if (balls.length > 0) localStorage.setItem(savedKey(matchId), JSON.stringify({ balls, info, summary }));
+  }, [matchId, balls, info, summary]);
+
   const tryAgain = () => { setConnection('loading'); setRun((n) => n + 1); };
-  return { balls, info, summary, leaderboard, messages, addMessages, connection, tryAgain };
+  const shown = balls.length === 0 && connection === 'failed' && saved ? saved : { balls, info, summary };
+  return { ...shown, leaderboard, messages, addMessages, connection, tryAgain };
 }

@@ -7,7 +7,10 @@
     <meta name="theme-color" content="#08452c" media="(prefers-color-scheme: dark)" />
     <meta name="description" content="Live score and ball-by-ball commentary." />
     <title>Krikbuzz Live</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="icon" href="/ball.svg" type="image/svg+xml" />
+    <script>document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'system';</script>
   </head>
   <body>
     <div id="root"></div>

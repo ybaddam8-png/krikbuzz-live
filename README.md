@@ -15,6 +15,8 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | G2 Innings summary with 3 highlights | Working. The highlights are always worked out from the balls. The AI wording has only been tested with a stand-in AI |
 | M7 Mobile UI | Working: score, ball feed, scorecard, login, predictions, leaderboard, chat, Ask and innings summary |
 | G1 Hub on several servers | Working with Postgres `NOTIFY` in place of Redis, tested with two local servers |
+| Bonus: offline scorecard | Working. Open the site once, and it opens again with no connection, showing the last score you saw. It can be installed from the browser menu |
+| Bonus: voice Ask | Built with the browser's own speech recognition, so it needs Chrome, Edge or Safari. Those browsers may send the audio to Google, Microsoft or Apple. Tested with a stand-in microphone |
 
 ## Run it locally
 
@@ -105,3 +107,4 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Login, predictions and leaderboard screens | A test that the page opens the same over as the server on 300 balls. Two phone-sized browsers: guess on one, points appear on the other without a reload. axe scan, keyboard only |
 | 22 Dec | Claude Code | Chat, Ask and innings summary screens | Two phone-sized browsers: a message sent on one appears on the other. One went offline while the innings ended, and got the summary and the missed message on return. axe scan, keyboard only |
 | 22 Dec | Claude Code | Visual design of every screen, on a separate branch | Before and after screenshots of 43 screen states at four widths, light and dark. Then a second review against a real server: network cut, silent connection loss, two browsers, keyboard only, axe scan, and a check that only live balls animate |
+| 22 Dec | Claude Code | Theme switch, offline scorecard, voice Ask | Opened the site once, killed the server, opened it again. Published a new version and checked that the saved one was replaced. Voice with a stand-in recogniser, including a blocked microphone |

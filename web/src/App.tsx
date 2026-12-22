@@ -8,6 +8,7 @@ import { Chat } from './Chat.js';
 import { Play } from './Play.js';
 import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
+import { ThemeButton } from './ThemeButton.js';
 import { useMatch } from './useMatch.js';
 
 const MATCH = 'demo';
@@ -28,6 +29,9 @@ export function App() {
     if (window.scrollY > top) window.scrollTo(0, top);
   }, [view]);
 
+  const compact = view === 'Play' || view === 'Chat' || view === 'Ask';
+  const isOffline = compact && connection === 'failed'; // these three need the server
+
   function changeSession(next: Session | null, hasExpired = false) {
     setExpired(hasExpired);
     if (next) localStorage.setItem('session', JSON.stringify(next));
@@ -43,6 +47,7 @@ export function App() {
             <h1>Krikbuzz Live</h1>
             <p>{info?.title}</p>
           </div>
+          <ThemeButton />
           {last && (
             <button type="button" onClick={() => (session ? changeSession(null) : setView('Play'))}>{session ? 'Log out' : 'Log in'}</button>
           )}
@@ -50,7 +55,7 @@ export function App() {
 
         {last && info ? (
           <Scoreboard innings={balls.filter((b) => b.innings === last.innings)} oversPerInnings={info.oversPerInnings}
-            connection={connection} freshSeq={freshSeq} compact={view === 'Play' || view === 'Chat' || view === 'Ask'} />
+            connection={connection} freshSeq={freshSeq} compact={compact} />
         ) : connection === 'failed' ? (
           <main className="state" role="alert">
             <h2>We can't reach the match</h2>
@@ -81,7 +86,10 @@ export function App() {
             ))}
           </nav>
           <main>
-            {connection !== 'live' && (
+            {connection === 'failed' && (
+              <p className="notice" role="status">You're offline. This is the score from {savedTime(last.at)}. It will update when you're back.</p>
+            )}
+            {connection === 'reconnecting' && (
               <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>
             )}
             {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
@@ -89,15 +97,16 @@ export function App() {
               ? <Summary summary={summary} isThisMatch={summary.round === last.round} />
               : <p className="no-summary">A summary appears here when the innings ends.</p>)}
             {view === 'Live' && <BallFeed balls={balls} freshSeq={freshSeq} />}
-            {view === 'Play' && (
+            {isOffline && <p className="panel">This needs a connection. The scorecard still works offline.</p>}
+            {view === 'Play' && !isOffline && (
               <Play matchId={MATCH} session={session} last={last} oversPerInnings={info.oversPerInnings}
                 pushed={leaderboard} isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
             )}
-            {view === 'Chat' && (
+            {view === 'Chat' && !isOffline && (
               <Chat matchId={MATCH} session={session} messages={messages} addMessages={addMessages}
                 isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
             )}
-            {view === 'Ask' && <Ask matchId={MATCH} />}
+            {view === 'Ask' && !isOffline && <Ask matchId={MATCH} />}
             {view === 'Scorecard' && <Scorecard balls={balls} />}
           </main>
           <Announcer balls={balls} last={last} />
@@ -106,6 +115,8 @@ export function App() {
     </>
   );
 }
+
+const savedTime = (at: number) => new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 
 /** Six empty slots, the shape of an over that has not started. */
 const EmptyOver = () => (
