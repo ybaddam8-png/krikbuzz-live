@@ -68,7 +68,8 @@ for (let seq = first; seq < first + BALLS; seq++) {
 delays.sort((a, b) => a - b);
 const at = (p: number) => Math.round(delays[Math.min(delays.length - 1, Math.floor(delays.length * p))]!);
 console.log(`Delay from bowled to received: median ${at(0.5)} ms, 99% ${at(0.99)} ms, slowest ${at(1)} ms`);
-if (at(1) >= 1000) problems.push('a ball took 1 second or more');
+// Written this way round so that a delay that could not be measured (NaN) fails too.
+if (!delays.every((d) => d < 1000)) problems.push('a ball took 1 second or more, or had no time on it');
 
 const leavers = fans.slice(0, DROPPED);
 const stayer = fans[FANS - 1]!;

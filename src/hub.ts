@@ -1,7 +1,7 @@
 import type { Server } from 'node:http';
-import type pg from 'pg';
+import pg from 'pg';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ballsSince, listMatches, type LiveBall } from './matches.js';
+import { BALL_CHANNEL, ballsSince, listMatches, type LiveBall } from './matches.js';
 
 const HEARTBEAT_MS = 25_000;
 const MAX_UNSENT_BYTES = 4_000_000;
@@ -20,7 +20,7 @@ interface Room {
 }
 
 /** Sends every ball to every fan of a match, and replays the ones a returning fan missed. */
-export async function createHub(pool: pg.Pool, server: Server) {
+export async function createHub(pool: pg.Pool, server: Server, connectionString: string) {
   const rooms = new Map<string, Room>();
   for (const match of await listMatches(pool)) {
     rooms.set(match.id, { fans: new Set(), lastSeq: match.lastSeq, queue: Promise.resolve() });
@@ -74,29 +74,71 @@ export async function createHub(pool: pg.Pool, server: Server) {
     fan.socket.send(text);
   }
 
-  /** Call after a ball is saved. Safe to call out of order: a skipped ball is fetched first. */
-  function publish(ball: LiveBall): Promise<void> {
+  /** Send a ball to the room. If any before it were missed, fetch and send those first. */
+  function publish(ball: LiveBall) {
     const room = rooms.get(ball.matchId);
-    if (!room) return Promise.resolve();
-    room.queue = room.queue.then(async () => {
+    if (!room) return;
+    inOrder(room, async () => {
       if (ball.seq <= room.lastSeq) return;
-      // Two balls saved close together can arrive swapped. Seq numbers have no gaps, so if one is
-      // missing here it is already in the database.
-      const balls = ball.seq === room.lastSeq + 1 ? [ball] : await ballsSince(pool, ball.matchId, room.lastSeq);
-      for (const next of balls) {
-        room.lastSeq = next.seq;
-        const text = JSON.stringify(next); // once per ball, not once per fan
-        for (const fan of room.fans) {
-          if (fan.waiting) fan.waiting.push(next);
-          else send(fan, next, text);
-        }
-      }
-    }).catch((err: Error) => console.error('publish failed, the next ball will catch up:', err.message));
-    return room.queue;
+      if (ball.seq === room.lastSeq + 1) sendToRoom(room, ball);
+      else await catchUp(ball.matchId, room);
+    });
   }
+
+  async function catchUp(matchId: string, room: Room) {
+    for (const ball of await ballsSince(pool, matchId, room.lastSeq)) sendToRoom(room, ball);
+  }
+
+  function inOrder(room: Room, task: () => Promise<void>) {
+    room.queue = room.queue.then(task)
+      .catch((err: Error) => console.error('sending failed, the next ball will catch up:', err.message));
+  }
+
+  function sendToRoom(room: Room, ball: LiveBall) {
+    room.lastSeq = ball.seq;
+    const text = JSON.stringify(ball); // once per ball, not once per fan
+    for (const fan of room.fans) {
+      if (fan.waiting) fan.waiting.push(ball);
+      else send(fan, ball, text);
+    }
+  }
+
+  // Every server listens to Postgres, so fans get each ball no matter which server bowled it.
+  let listener: pg.Client | null = null;
+  let closed = false;
+
+  async function listen() {
+    const client = new pg.Client({ connectionString, connectionTimeoutMillis: 5000, query_timeout: 5000 });
+    let lost = false;
+    const reconnect = () => {
+      if (lost) return;
+      lost = true;
+      listener = null;
+      client.end().catch(() => {});
+      if (!closed) setTimeout(() => void listen(), 1000);
+    };
+    client.on('error', reconnect);
+    client.on('end', reconnect);
+    client.on('notification', (n) => publish(JSON.parse(n.payload!)));
+    try {
+      await client.connect();
+      await client.query(`LISTEN ${BALL_CHANNEL}`);
+      if (closed) return reconnect();
+      listener = client;
+      // Balls bowled while nobody was listening are in the database.
+      for (const [id, room] of rooms) inOrder(room, () => catchUp(id, room));
+    } catch (err) {
+      console.error('cannot listen for balls, will retry:', (err as Error).message);
+      reconnect();
+    }
+  }
+  await listen();
 
   // Phones that lose signal do not say goodbye. Ping everyone, and drop those who miss a round.
   const heartbeat = setInterval(() => {
+    // The same goes for the database: a query that times out ends the connection, and we reconnect.
+    const checked = listener;
+    checked?.query('SELECT 1').catch((err: Error) => checked.emit('error', err));
     for (const { fans } of rooms.values()) {
       for (const fan of fans) {
         if (!fan.alive) { fan.socket.terminate(); continue; }
@@ -107,12 +149,14 @@ export async function createHub(pool: pg.Pool, server: Server) {
   }, HEARTBEAT_MS);
 
   function close() {
+    closed = true;
     clearInterval(heartbeat);
+    listener?.end().catch(() => {});
     // 1001 means "going away". Fans reconnect to the new server with their last seq.
     for (const { fans } of rooms.values()) for (const fan of fans) fan.socket.close(1001, 'Server restarting');
   }
 
-  return { publish, close };
+  return { close };
 }
 
 export type Hub = Awaited<ReturnType<typeof createHub>>;

@@ -8,7 +8,7 @@ flowchart LR
   A[Admin: POST /simulate] --> B
   B -->|one transaction| P[(Postgres)]
   F[Fan] -->|REST| API[Express API] --> P
-  B -->|after saving| H[Hub] -->|WebSocket| F
+  P -->|NOTIFY: new ball| H[Hub on every server] -->|WebSocket| F
   P -->|missed balls| H
 ```
 
@@ -32,7 +32,11 @@ The code is `join()` in `src/hub.ts`. A phone reconnects to `/ws?matchId=demo&si
 
 Joining before reading is what makes this safe. If the server read first, a ball bowled between the read and the join would be lost.
 
-Balls can also reach the hub in the wrong order when an admin and the simulator bowl together. The hub sees the jump in `seq` and reads the missing ball from Postgres before sending.
+## How a ball reaches every server
+
+`bowl()` announces each ball with Postgres `NOTIFY`, inside the same transaction that saves it. Every server listens and sends the ball to its own fans. During a deploy, Azure runs the old and new servers together for a while, and only one of them bowls. Without this step, fans on the other server would see nothing until it took over.
+
+If a server loses its listening connection, it reconnects and reads the balls it missed from Postgres.
 
 ## Data model
 
@@ -44,6 +48,7 @@ Balls can also reach the hub in the wrong order when an admin and the simulator 
 
 ## Trade-offs
 
+- **Postgres `NOTIFY` over Redis.** One less service to run and pay for, and a ball is announced only if it was saved. Redis would be the better choice at a much larger number of servers or messages.
 - **State as JSON.** The match state is always read and written whole, so one JSON column is simpler than twelve columns. The cost is that Postgres does not check its shape.
 - **One process.** It is simple to run and explain, but a restart pauses the feed for a moment. The ticker already uses a Postgres lock, so a second server could take over.
 - **Role read from the database on every request.** This costs one quick query, and in return a role change applies immediately.

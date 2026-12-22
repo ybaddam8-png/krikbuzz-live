@@ -17,14 +17,10 @@ await seedUser(pool, config.ADMIN_EMAIL, config.ADMIN_PASSWORD, 'Match Admin', '
 await seedUser(pool, config.FAN_EMAIL, config.FAN_PASSWORD, 'Test Fan', 'fan');
 
 const server = createServer();
-const hub = await createHub(pool, server);
+const hub = await createHub(pool, server, config.DATABASE_URL);
 
-// Save first, then send. Anything a fan has seen can always be replayed.
-async function bowlBall(matchId: string, outcome?: Outcome) {
-  const ball = await bowl(pool, matchId, config.KEEP_ROUNDS, outcome);
-  if (ball) void hub.publish(ball);
-  return ball;
-}
+// Saving a ball also announces it through Postgres, and the hub sends it on to the fans.
+const bowlBall = (matchId: string, outcome?: Outcome) => bowl(pool, matchId, config.KEEP_ROUNDS, outcome);
 
 server.on('request', createApp({ pool, jwtSecret: config.JWT_SECRET, bowlBall }));
 server.listen(config.PORT, () => console.log(`Krikbuzz Live is on port ${config.PORT}`));

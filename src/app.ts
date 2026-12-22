@@ -15,7 +15,7 @@ const Simulate = z.object({ outcome: z.enum(OUTCOMES).optional() });
 export interface AppOptions {
   pool: pg.Pool;
   jwtSecret: string;
-  /** Bowl one ball and send it to the fans. Returns null if there is no such match. */
+  /** Bowl one ball. Returns null if there is no such match. */
   bowlBall: (matchId: string, outcome?: Outcome) => Promise<LiveBall | null>;
 }
 

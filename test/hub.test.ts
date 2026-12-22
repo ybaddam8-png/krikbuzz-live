@@ -12,14 +12,9 @@ let hub: Hub;
 const sockets: WebSocket[] = [];
 
 const save = async () => (await bowl(pool, 'demo', 1000))!;
-async function live() {
-  const ball = await save();
-  await hub.publish(ball);
-  return ball;
-}
 
-async function fan(query: string) {
-  const { port } = server.address() as AddressInfo;
+async function fan(query: string, on = server) {
+  const { port } = on.address() as AddressInfo;
   const socket = new WebSocket(`ws://localhost:${port}/ws?${query}`);
   sockets.push(socket);
   const balls: LiveBall[] = [];
@@ -35,7 +30,7 @@ beforeAll(async () => {
   await seedDemoMatch(pool, 20);
   for (let i = 0; i < 5; i++) await save();
   server = createServer();
-  hub = await createHub(pool, server);
+  hub = await createHub(pool, server, process.env.TEST_DATABASE_URL!);
   await new Promise<void>((resolve) => server.listen(0, resolve));
 });
 afterEach(() => { for (const s of sockets.splice(0)) s.terminate(); });
@@ -47,36 +42,58 @@ afterAll(async () => {
 
 it('sends one ball to 50 fans', async () => {
   const fans = await Promise.all(range(1, 50).map(() => fan('matchId=demo')));
-  const ball = await live();
+  const ball = await save();
   await expect.poll(() => fans.every((f) => f.balls.length === 1)).toBe(true);
   expect(fans[49]!.balls[0]).toEqual(ball);
 });
 
 it('replays missed balls in order, then goes live', async () => {
   const f = await fan('matchId=demo&since=2');
-  const last = await live();
+  const last = await save();
   await expect.poll(f.seqs).toEqual(range(3, last.seq));
 });
 
 it('loses and repeats nothing when balls are bowled during the replay', async () => {
-  const bowling = (async () => { for (let i = 0; i < 40; i++) await live(); })();
+  const bowling = (async () => { for (let i = 0; i < 40; i++) await save(); })();
   const fans = [];
   for (let i = 0; i < 20; i++) fans.push(await fan('matchId=demo&since=0'));
   await bowling;
-  const last = await live();
+  const last = await save();
   for (const f of fans) await expect.poll(f.seqs).toEqual(range(1, last.seq));
 });
 
-it('sends balls in order even when they are published out of order', async () => {
+it('sends balls in order when many are bowled at once', async () => {
   const f = await fan('matchId=demo');
-  const [a, b, c] = [await save(), await save(), await save()];
-  await Promise.all([hub.publish(c), hub.publish(a), hub.publish(b)]);
-  await expect.poll(f.seqs).toEqual([a.seq, b.seq, c.seq]);
+  const balls = await Promise.all(range(1, 30).map(save));
+  const first = Math.min(...balls.map((b) => b.seq));
+  await expect.poll(f.seqs).toEqual(range(first, first + 29));
+});
+
+it('catches up after losing its database connection', async () => {
+  const f = await fan('matchId=demo');
+  const a = await save();
+  await expect.poll(f.seqs).toEqual([a.seq]);
+  const { rowCount } = await pool.query(
+    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database() AND query LIKE 'LISTEN%'");
+  expect(rowCount).toBe(1);
+  const b = await save();
+  await expect.poll(f.seqs, { timeout: 4000 }).toEqual([a.seq, b.seq]);
+});
+
+it('sends balls to fans on two servers', async () => {
+  const other = createServer();
+  const otherHub = await createHub(pool, other, process.env.TEST_DATABASE_URL!);
+  await new Promise<void>((resolve) => other.listen(0, resolve));
+  const fans = [await fan('matchId=demo'), await fan('matchId=demo', other)];
+  const ball = await save();
+  for (const f of fans) await expect.poll(f.seqs).toEqual([ball.seq]);
+  otherHub.close();
+  other.close();
 });
 
 it('starts at the next ball when since is missing or in the future', async () => {
   const fans = [await fan('matchId=demo'), await fan('matchId=demo&since=999999999')];
-  const ball = await live();
+  const ball = await save();
   for (const f of fans) await expect.poll(f.seqs).toEqual([ball.seq]);
 });
 

@@ -13,6 +13,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | M5 Fan chat | Not started |
 | M6 AI commentary and Ask the match | Not started |
 | M7 Mobile UI | Not started |
+| G1 Hub on several servers | Working with Postgres `NOTIFY` in place of Redis, tested with two local servers |
 
 ## Run it locally
 
@@ -67,4 +68,4 @@ scripts/azure-deploy.sh               # every time you want to ship
 | Date | Tool | Used for | How it was checked |
 |---|---|---|---|
 | 22 Dec | Claude Code | Scoring engine, simulator, storage, auth, tests, Azure scripts | Unit tests, a 200-match simulation, API tests on real Postgres, a kill-and-restart run |
-| 22 Dec | Claude Code | WebSocket hub, replay, load test | Tests that bowl during a replay and publish balls out of order, a 50-client run |
+| 22 Dec | Claude Code | WebSocket hub, replay, load test | Tests that bowl during a replay and cut the database connection, a 50-client run. The first live run showed `NaN` delays, which exposed a gap in the feed during deploys |
