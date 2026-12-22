@@ -153,6 +153,10 @@ nav + main { min-height: calc(100dvh - 53px); }
 .over-end span { font-size: var(--text-s); }
 .over-end .after { margin-left: auto; font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; }
 .over-end .result { flex-basis: 100%; font-weight: 650; font-size: var(--text-m); }
+.filter { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
+.filter button { min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: 22px; background: var(--fill); font-weight: 600; font-size: var(--text-s); }
+.filter button[aria-pressed='true'] { background: var(--action); color: var(--on-action); }
+.filter + .hint { padding: var(--space-3) var(--space-4); }
 .more { display: block; margin: var(--space-5) auto; min-height: 48px; padding: 0 var(--space-5); border: 1px solid var(--edge); border-radius: var(--radius); background: none; font-weight: 600; }
 
 /* A live ball lands in its slot and in the feed. Nothing else on the page moves by itself. */
@@ -186,6 +190,7 @@ th small { display: block; color: var(--soft); font-size: var(--text-s); }
 label { display: block; margin-top: var(--space-3); font-weight: 600; font-size: var(--text-s); }
 input { display: block; width: 100%; min-height: 48px; margin-top: var(--space-1); padding: 0 var(--space-3); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--bg); color: inherit; font: inherit; font-size: var(--text-m); }
 .primary { width: 100%; min-height: 52px; margin-top: var(--space-4); border: 0; border-radius: var(--radius); background: var(--action); color: var(--on-action); font-weight: 700; }
+.demo { width: 100%; min-height: 52px; margin: var(--space-4) 0 var(--space-2); border: 2px solid var(--action); border-radius: var(--radius); background: none; font-weight: 700; }
 .primary[aria-disabled='true'] { background: var(--fill); color: var(--soft); cursor: default; }
 .link { min-height: 44px; padding: 0; border: 0; background: none; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .send { display: flex; align-items: flex-end; gap: var(--space-2); }

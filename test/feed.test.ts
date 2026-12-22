@@ -5,7 +5,7 @@ import { nextOver } from '../src/predictions.js';
 import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
-import { onStrike } from '../web/src/ballText.js';
+import { isShown, onStrike } from '../web/src/ballText.js';
 import { addBalls, awayNews, mergeMessages, openOver, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
@@ -59,4 +59,16 @@ it('marks the batter who faces the next ball, and nobody when a new one is comin
     expect(onStrike(event)).toBe(isKnown ? facing : null);
     state = next;
   }
+});
+
+it('filters the feed to wickets, or to fours and sixes off the bat', () => {
+  let state = newMatch(TEAMS, 20);
+  const seen = { Wickets: 0, Boundaries: 0 };
+  for (const outcome of ['six', 'four', 'wicket', 'dot', 'single'] as const) {
+    const { event, next } = applyBall(state, 'demo', nextDelivery(state, rngFor('filter', state.lastSeq + 1), outcome));
+    expect(isShown(event, 'All')).toBe(true);
+    for (const f of ['Wickets', 'Boundaries'] as const) if (isShown(event, f)) seen[f]++;
+    state = next;
+  }
+  expect(seen).toEqual({ Wickets: 1, Boundaries: 2 });
 });

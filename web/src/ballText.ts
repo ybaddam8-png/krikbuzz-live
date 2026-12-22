@@ -7,6 +7,11 @@ export function onStrike(last: BallEvent): string | null {
   return last.wicket ? null : last.striker;
 }
 
+export type Filter = 'All' | 'Wickets' | 'Boundaries';
+
+export const isShown = (b: BallEvent, filter: Filter) =>
+  filter === 'All' || (filter === 'Wickets' ? b.wicket !== null : b.batRuns >= 4);
+
 /** The short mark in the circle, the words a screen reader says, and the colour. */
 export function markOf(b: BallEvent): { short: string; words: string; tone: 'wicket' | 'six' | 'four' | 'plain' } {
   if (b.wicket) return { short: 'W', words: 'wicket', tone: 'wicket' };

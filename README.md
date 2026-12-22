@@ -25,6 +25,8 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | Fan | `fan@krikbuzz.test` | `fan-demo-2026` | Predict, chat |
 | Admin | `demo-admin@krikbuzz.test` | `admin-demo-2026` | Everything a fan can, and `POST /api/matches/demo/simulate` |
 
+Or open the Play tab and press **Try as a demo fan**. Each press makes a new fan, so two people can guess the same over. All visitors together can make 60 every 10 minutes, and creating an account still works after that.
+
 These passwords are public on purpose. The owner's admin login is a different account, and its password is only in the server settings.
 
 ## Run it locally
@@ -57,6 +59,16 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test npm 
 ```bash
 npm run load -- http://localhost:8080
 ```
+
+Results on 22 Dec 2026. In every run, no ball was missing, repeated or out of order, and all 10 returning fans caught up.
+
+| Where | Fans | Median delay | 99% within | Slowest |
+|---|---|---|---|---|
+| **Live site on Azure** | 50 | 30 ms | 88 ms | 279 ms |
+| Local, not the live site | 1,000 | 12 ms | 28 ms | 31 ms |
+| Local, not the live site | 5,000 | 35 ms | 72 ms | 74 ms |
+
+The local runs had the server, the database and the fans on one 4-core machine, so they leave out the internet. They show what the code can do, not what the live server can. `npm run load -- http://localhost:8080 1000` repeats the second row. [What breaks first at 100,000 fans](ARCHITECTURE.md#what-breaks-first-at-100000-fans) builds on them.
 
 ## Check the AI with a real key
 
@@ -121,3 +133,4 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Theme switch, offline scorecard, voice Ask | Opened the site once, killed the server, opened it again. Published a new version and checked that the saved one was replaced. Voice with a stand-in recogniser, including a blocked microphone |
 | 22 Dec | Claude Code | Demo logins, "While you were away", the balls behind each answer, how fans guessed | Tests that the balls add up to the answer, and that guesses stay hidden until the over starts. Two browsers: five balls missed offline, and the card matched the stored data |
 | 22 Dec | Claude Code | On-strike marker, shorter innings summary, two columns on wide screens | A test that the marker matches the server on 2,000 balls. Browser checks at six widths from 320 to 1600 px |
+| 22 Dec | Claude Code | Demo fan button, wickets and boundaries filter, load results, the 100,000 fans section | A test of the demo limit. Two browsers guessed the same over as two new fans. Local runs with 1,000 and 5,000 fans, and speed tests of page loads and guesses |

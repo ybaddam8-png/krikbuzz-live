@@ -1,21 +1,29 @@
 import { Fragment, useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
-import { markOf } from './ballText.js';
+import { isShown, markOf, type Filter } from './ballText.js';
 
 const PAGE = 30;
 
 export function BallFeed({ balls, freshSeq }: { balls: LiveBall[]; freshSeq: number }) {
   const [shown, setShown] = useState(PAGE);
-  const newestFirst = balls.slice(-shown).reverse();
+  const [filter, setFilter] = useState<Filter>('All');
+  const picked = balls.filter((b) => isShown(b, filter));
+  const newestFirst = picked.slice(-shown).reverse();
 
   return (
     <section aria-label="Ball by ball">
+      <div className="filter" role="group" aria-label="Show">
+        {(['All', 'Wickets', 'Boundaries'] as const).map((f) => (
+          <button key={f} type="button" aria-pressed={f === filter} onClick={() => { setFilter(f); setShown(PAGE); }}>{f}</button>
+        ))}
+      </div>
+      {picked.length === 0 && <p className="hint">No {filter.toLowerCase()} in this match yet.</p>}
       <ol className="feed">
         {newestFirst.map((b) => {
           const mark = markOf(b);
           return (
             <Fragment key={b.seq}>
-              {(b.overComplete || b.inningsComplete) && <OverEnd last={b} balls={balls} />}
+              {filter === 'All' && (b.overComplete || b.inningsComplete) && <OverEnd last={b} balls={balls} />}
               <li className={`ball ${b.wicket ? 'out' : ''} ${b.seq === freshSeq ? 'fresh' : ''}`}>
                 <span className="when">{b.over}.{b.ball}</span>
                 <span className={`mark ${mark.tone}`}><span aria-hidden>{mark.short}</span><span className="sr">{mark.words}</span></span>
@@ -29,7 +37,7 @@ export function BallFeed({ balls, freshSeq }: { balls: LiveBall[]; freshSeq: num
           );
         })}
       </ol>
-      {shown < balls.length && (
+      {shown < picked.length && (
         <button type="button" className="more" onClick={() => setShown(shown + PAGE)}>Show earlier balls</button>
       )}
     </section>

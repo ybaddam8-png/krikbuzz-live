@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
@@ -47,6 +47,23 @@ export async function checkLogin(pool: pg.Pool, email: string, password: string)
   if (!row || !ok) return null;
   const { password_hash: _hash, ...user } = row;
   return user;
+}
+
+const DEMO_FANS_PER_10_MINUTES = 60;
+
+/**
+ * A new fan for one tap of "Try as a demo fan", or null when too many were made lately.
+ * The limit is for everyone together. Judges may share an address, and sign-up still works when it is reached.
+ */
+export async function createDemoFan(pool: pg.Pool): Promise<User | null> {
+  const { rows } = await pool.query<User>(
+    `INSERT INTO users (email, name, password_hash)
+     SELECT $1, $2, $3 WHERE $4 > (
+       SELECT count(*) FROM users WHERE email LIKE 'guest-%@demo.krikbuzz.test' AND created_at > now() - interval '10 minutes')
+     RETURNING ${PUBLIC_FIELDS}`,
+    // Nobody knows the password behind this hash, so the account ends when the fan logs out.
+    [`guest-${randomBytes(8).toString('hex')}@demo.krikbuzz.test`, `Guest ${randomInt(1000, 10000)}`, await dummyHash, DEMO_FANS_PER_10_MINUTES]);
+  return rows[0] ?? null;
 }
 
 /** Create or update a test login from the environment. This is the only way to make an admin. */

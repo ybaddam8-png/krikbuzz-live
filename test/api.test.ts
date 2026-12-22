@@ -41,6 +41,21 @@ describe('auth', () => {
     expect(res.body.user.role).toBe('fan');
     expect((await simulate(res.body.token)).status).toBe(403);
   });
+  it('makes a new demo fan on every tap, who can predict, until the limit', async () => {
+    const tap = () => api.post('/api/auth/demo').send({});
+    const [a, b] = [(await tap()).body, (await tap()).body];
+    expect(a.user.role).toBe('fan');
+    expect(b.user.id).not.toBe(a.user.id);
+    for (const { token } of [a, b]) {
+      const guess = await api.post('/api/matches/demo/predictions').set(bearer(token)).send({ innings: 2, over: 0, bucket: '0-5' });
+      expect(guess.status).toBe(201);
+    }
+    for (let i = 2; i < 60; i++) expect((await tap()).status).toBe(201);
+    expect((await tap()).status).toBe(429);
+    expect((await api.post('/api/auth/signup').send({ email: 'late@example.com', password: 'secret1', name: 'Late' })).status).toBe(201);
+    await pool.query(`UPDATE users SET created_at = now() - interval '11 minutes' WHERE id = $1`, [a.user.id]);
+    expect((await tap()).status).toBe(201);
+  });
   it('rejects a taken email, a bad body and a wrong login', async () => {
     const signup = (body: object) => api.post('/api/auth/signup').send(body);
     expect((await signup({ email: 'fan@example.com', password: 'secret1', name: 'X' })).status).toBe(409);

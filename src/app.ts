@@ -3,7 +3,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type pg from 'pg';
 import { z } from 'zod';
 import type { createAsker } from './ask.js';
-import { checkLogin, createFan, createToken, requireAuth } from './auth.js';
+import { checkLogin, createDemoFan, createFan, createToken, requireAuth } from './auth.js';
 import { hasBlockedWord, postMessage, recentMessages, type Moderator } from './chat.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
 import { BUCKETS, guessSplit, leaderboard, myPredictions, predict } from './predictions.js';
@@ -56,6 +56,12 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
     const user = await checkLogin(pool, body.email, body.password);
     if (!user) return void res.status(401).json({ error: 'Wrong email or password' });
     res.json({ token: createToken(user, jwtSecret), user });
+  });
+
+  app.post('/api/auth/demo', async (_req, res) => {
+    const user = await createDemoFan(pool);
+    if (!user) return void res.status(429).set('Retry-After', '600').json({ error: 'Too many demo fans right now. Create an account instead: any email works.' });
+    res.status(201).json({ token: createToken(user, jwtSecret), user });
   });
 
   app.get('/api/matches', async (_req, res) => { res.json({ matches: await listMatches(pool) }); });

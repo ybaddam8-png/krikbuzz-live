@@ -6,24 +6,29 @@ export function AuthForm({ title, hint, onLogin }: { title: string; hint: string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function enter(path: string, body: object) {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      const body = Object.fromEntries(new FormData(event.currentTarget));
-      onLogin(await api<Session>(isNew ? '/auth/signup' : '/auth/login', { body }));
+      onLogin(await api<Session>(path, { body }));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
     }
   }
 
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void enter(isNew ? '/auth/signup' : '/auth/login', Object.fromEntries(new FormData(event.currentTarget)));
+  }
+
   return (
     <form className="panel" onSubmit={submit}>
       <h2>{isNew ? 'Create an account' : title}</h2>
       <p className="hint">{hint}</p>
+      <button type="button" className="demo" aria-disabled={busy} onClick={() => void enter('/auth/demo', {})}>Try as a demo fan</button>
+      <p className="hint">One tap, no email. You get a new guest name each time.</p>
       {isNew && (
         <label>Name on the leaderboard
           <input name="name" autoComplete="nickname" maxLength={60} required />
