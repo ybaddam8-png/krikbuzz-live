@@ -25,9 +25,9 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | Fan | `fan@krikbuzz.test` | `fan-demo-2026` | Predict, chat |
 | Admin | `demo-admin@krikbuzz.test` | `admin-demo-2026` | Everything a fan can, and `POST /api/matches/demo/simulate` |
 
-Or open the Play tab and press **Try as a demo fan**. Each press makes a new fan, so two people can guess the same over. All visitors together can make 60 every 10 minutes, and creating an account still works after that.
-
 These passwords are public on purpose. The owner's admin login is a different account, and its password is only in the server settings.
+
+Or open the Play tab and press **Try as a demo fan**. Each press makes a new fan, so two people can guess the same over. All visitors together can make 60 every 10 minutes, and creating an account still works after that.
 
 ## Run it locally
 
