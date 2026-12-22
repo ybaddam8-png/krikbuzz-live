@@ -38,6 +38,12 @@ Joining before reading is what makes this safe. If the server read first, a ball
 
 If a server loses its listening connection, it reconnects and reads the balls it missed from Postgres.
 
+## The web client
+
+React, built by Vite and served by the same Node process. It keeps one thing: the list of balls in the current match. The score, the current over and the scorecard are all worked out from that list with the same `src/scoring.ts` the server uses, so the screen and the server cannot disagree.
+
+If no ball arrives for 10 seconds, the client closes the connection itself and reconnects with its last `seq`. A phone that loses signal is often not told, so waiting for an error would leave the score frozen.
+
 ## Data model
 
 | Table | Holds |

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -17,6 +18,8 @@ const Guess = z.object({ innings: z.int().min(1).max(2), over: z.int().min(0), b
 const Chat = z.object({ text: z.string().trim().min(1).max(300) });
 const Question = z.object({ question: z.string().trim().min(1).max(300) });
 const Simulate = z.object({ outcome: z.enum(OUTCOMES).optional() });
+
+const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
 
 export interface AppOptions {
   pool: pg.Pool;
@@ -122,6 +125,10 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
   });
 
   app.use('/api', (_req, res) => { res.status(404).json({ error: 'No such endpoint' }); });
+
+  // The web client, built by Vite. File names in /assets change with their content, so cache them for good.
+  app.use('/assets', express.static(`${WEB_DIR}/assets`, { immutable: true, maxAge: '1y' }));
+  app.use(express.static(WEB_DIR));
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof z.ZodError) {

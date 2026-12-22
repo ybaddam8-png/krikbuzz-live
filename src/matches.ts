@@ -96,6 +96,7 @@ export async function getMatch(pool: pg.Pool, matchId: string) {
   return {
     ...summary(matchId, title, state),
     oversPerInnings: state.oversPerInnings,
+    firstSeq: balls[0]?.seq ?? state.lastSeq + 1, // a fan replays from here to see the whole match
     predictionWindow: nextOver(state),
     scorecard: innings,
     latestSummary: rows[0].summary,

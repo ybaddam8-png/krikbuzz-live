@@ -13,7 +13,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | M5 Fan chat | Working |
 | M6 AI commentary and Ask the match | Built and tested with a stand-in AI, not yet checked with a real key |
 | G2 Innings summary with 3 highlights | Same as M6 |
-| M7 Mobile UI | Not started |
+| M7 Mobile UI | Live score, ball feed and scorecard work. Predictions, chat and Ask have no screens yet |
 | G1 Hub on several servers | Working with Postgres `NOTIFY` in place of Redis, tested with two local servers |
 
 ## Run it locally
@@ -24,8 +24,8 @@ You need Node 22 and Postgres.
 createdb krikbuzz
 cp .env.example .env   # then fill in the blank values
 npm install
-npm run dev
-curl localhost:8080/api/matches
+npm run dev            # the server, on port 8080
+npm run dev:web        # in a second terminal: the web client, on the address Vite prints
 ```
 
 ## Test it
@@ -100,3 +100,4 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Predictions, locking, points, leaderboard | Tests that race predictions against the first ball of an over |
 | 22 Dec | Claude Code | Chat, moderation, commentary, Ask, innings summary | Tests with a stand-in AI that lies, fails and gets blocked. A probe of the real Gemini address showed the documented `mimeType` value was refused, so it was corrected |
 | Live | Gemini 3.5 Flash-Lite | Commentary, summaries, moderation, sorting Ask questions | Code checks every line against the ball data before a fan can see it |
+| 22 Dec | Claude Code | Live screen and scorecard | A phone-sized browser run: server killed, network cut, keyboard only, 320 to 768 px wide |

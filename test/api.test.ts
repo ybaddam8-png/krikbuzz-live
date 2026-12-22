@@ -89,6 +89,8 @@ describe('live feed', () => {
       expect(bat + inn.extras).toBe(inn.score.runs);
     }
     expect(match.scorecard.at(-1).score).toEqual(match.score);
+    const [first] = (await api.get(`/api/matches/demo/balls?since=${match.firstSeq - 1}`)).body.balls;
+    expect(first).toMatchObject({ round: match.round, innings: 1, over: 0 });
   });
   it('keeps only recent matches', async () => {
     while ((await bowl(pool, 'demo', 2))!.matchComplete === false);
