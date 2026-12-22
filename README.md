@@ -16,7 +16,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | M7 Mobile UI | Working: score, ball feed, scorecard, login, predictions, leaderboard, chat, Ask and innings summary |
 | G1 Hub on several servers | Working with Postgres `NOTIFY` in place of Redis, tested with two local servers |
 | Bonus: offline scorecard | Working. Open the site once, and it opens again with no connection, showing the last score you saw. It can be installed from the browser menu |
-| Bonus: voice Ask | Built with the browser's own speech recognition, so it needs Chrome, Edge or Safari. Those browsers may send the audio to Google, Microsoft or Apple. Tested with a stand-in microphone |
+| Bonus: voice Ask | Built with the browser's own speech recognition, so it needs Chrome, Edge or Safari. Those browsers may send the audio to Google, Microsoft or Apple. Tried by hand with a real microphone |
 
 ## Test logins
 
