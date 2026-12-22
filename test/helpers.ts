@@ -35,7 +35,7 @@ export const fakeLlm = (answer: (job: Job, prompt: string) => unknown) => {
 
 export const createApi = (llm: Llm | null = null, keepRounds = 3) => request(createApp({
   pool, jwtSecret: secret, isAbusive: createModerator(llm), ask: createAsker(pool, llm),
-  bowlBall: (id, outcome) => bowl(pool, id, keepRounds, outcome),
+  bowlBall: (id) => bowl(pool, id, keepRounds),
 }));
 
 export async function signup(api: ReturnType<typeof createApi>, name: string): Promise<{ Authorization: string }> {

@@ -41,7 +41,7 @@ it('plays 200 full matches where every total agrees with its balls', () => {
   expect(average).toBeLessThan(210);
 });
 
-it('bowls exactly the outcome an admin asks for', () => {
+it('bowls exactly the outcome a test asks for', () => {
   const state = newMatch(TEAMS, 20);
   for (const outcome of OUTCOMES) {
     const ball = nextDelivery(state, seeded(1), outcome);

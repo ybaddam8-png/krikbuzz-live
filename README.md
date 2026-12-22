@@ -23,7 +23,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | Role | Email | Password | Can do |
 |---|---|---|---|
 | Fan | `fan@krikbuzz.test` | `fan-demo-2026` | Predict, chat |
-| Admin | `demo-admin@krikbuzz.test` | `admin-demo-2026` | Everything a fan can, and `POST /api/matches/demo/simulate` |
+| Admin | `demo-admin@krikbuzz.test` | `admin-demo-2026` | Everything a fan can, and bring the next ball early with `POST /api/matches/demo/simulate` |
 
 These passwords are public on purpose. The owner's admin login is a different account, and its password is only in the server settings.
 
@@ -90,7 +90,7 @@ scripts/azure-deploy.sh               # every time you want to ship
 - **Overs count from 0.** The ball shown as `4.3` has `over: 4`.
 - **`seq` never resets.** When a match ends, the next one starts with the same id and the next seq.
 - **Ball history covers the current match and the two before it** (`KEEP_ROUNDS`). `?since=0` returns every ball in that window.
-- **`POST /simulate` bowls one ball now.** The body can force a result, such as `{"outcome": "six"}`.
+- **Nobody can choose what happens in the match.** The admin-only `POST /simulate` brings the next ball early, but a secret seed has already decided that ball.
 - **Signup always creates a fan.** The admin login comes only from environment variables.
 
 - **Fans can predict any over of the current match that has not started.** `predictionWindow` on `GET /api/matches/:id` gives the next one. An over starts with its first delivery, even a wide.

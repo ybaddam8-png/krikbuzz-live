@@ -2,7 +2,8 @@ import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedUser } from '../src/auth.js';
 import { bowl, seedDemoMatch } from '../src/matches.js';
-import type { BallEvent } from '../src/scoring.js';
+import { applyBall, type BallEvent } from '../src/scoring.js';
+import { nextDelivery, rngFor } from '../src/simulator.js';
 import { startTicker } from '../src/ticker.js';
 import { createApi, databaseUrl as url, pool, resetDatabase, secret } from './helpers.js';
 
@@ -78,10 +79,17 @@ describe('auth', () => {
   });
   it('lets only an admin simulate', async () => {
     expect((await simulate(fan)).status).toBe(403);
-    const res = await simulate(admin, { outcome: 'four' });
+    const res = await simulate(admin);
     expect(res.status).toBe(201);
-    expect(res.body.ball).toMatchObject({ type: 'ball', batRuns: 4 });
-    expect((await simulate(admin, { outcome: 'hat-trick' })).status).toBe(400);
+    expect(res.body.ball.type).toBe('ball');
+  });
+  it('never lets an admin choose what happens', async () => {
+    for (let i = 0; i < 5; i++) {
+      const { rows: [match] } = await pool.query(`SELECT state, seed FROM matches WHERE id = 'demo'`);
+      const due = nextDelivery(match.state, rngFor(match.seed, match.state.lastSeq + 1));
+      const { ball } = (await simulate(admin, { outcome: 'wicket' })).body;
+      expect(ball).toMatchObject(applyBall(match.state, 'demo', due).event);
+    }
   });
 });
 

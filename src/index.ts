@@ -9,7 +9,6 @@ import { createPool, migrate } from './db.js';
 import { createHub } from './hub.js';
 import { createGemini } from './llm.js';
 import { bowl, DEMO_MATCH, seedDemoMatch } from './matches.js';
-import type { Outcome } from './simulator.js';
 import { startTicker } from './ticker.js';
 
 const config = loadConfig();
@@ -28,7 +27,7 @@ const server = createServer();
 const hub = await createHub(pool, server, config.DATABASE_URL);
 
 // Saving a ball also announces it through Postgres, and the hub sends it on to the fans.
-const bowlBall = (matchId: string, outcome?: Outcome) => bowl(pool, matchId, config.KEEP_ROUNDS, outcome);
+const bowlBall = (matchId: string) => bowl(pool, matchId, config.KEEP_ROUNDS);
 
 server.on('request', createApp({
   pool, jwtSecret: config.JWT_SECRET, bowlBall, isAbusive: createModerator(llm), ask: createAsker(pool, llm),

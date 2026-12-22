@@ -185,7 +185,7 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     const { rows: planned } = await pool.query<{ seq: string; facts: string }>(
       "SELECT seq, facts FROM commentary WHERE match_id = $1 AND seq > $2 AND kind = 'ball'", [matchId, match!.state.lastSeq]);
     const factsBySeq = new Map(planned.map((p) => [Number(p.seq), p.facts]));
-    // If an admin bowled an extra ball, the future changed. The old facts no longer match, so those are redone.
+    // A new version of the simulator can change the future. The old facts no longer match, so those are redone.
     const isMissing = (b: BallEvent) => factsBySeq.get(b.seq) !== ballFacts(b);
     if (!ahead.slice(0, REFILL_BELOW).some(isMissing)) return false;
     const missing = ahead.filter(isMissing);

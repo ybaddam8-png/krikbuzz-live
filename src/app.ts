@@ -7,7 +7,6 @@ import { checkLogin, createDemoFan, createFan, createToken, requireAuth } from '
 import { hasBlockedWord, postMessage, recentMessages, type Moderator } from './chat.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
 import { BUCKETS, guessSplit, leaderboard, myPredictions, predict } from './predictions.js';
-import { OUTCOMES, type Outcome } from './simulator.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 // The upper limit stops someone sending a huge password to keep the server busy.
@@ -17,15 +16,14 @@ const Since = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).defaul
 const Guess = z.object({ innings: z.int().min(1).max(2), over: z.int().min(0), bucket: z.enum(BUCKETS) });
 const Chat = z.object({ text: z.string().trim().min(1).max(300) });
 const Question = z.object({ question: z.string().trim().min(1).max(300) });
-const Simulate = z.object({ outcome: z.enum(OUTCOMES).optional() });
 
 const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
 
 export interface AppOptions {
   pool: pg.Pool;
   jwtSecret: string;
-  /** Bowl one ball. Returns null if there is no such match. */
-  bowlBall: (matchId: string, outcome?: Outcome) => Promise<LiveBall | null>;
+  /** Bowl the next ball. Returns null if there is no such match. */
+  bowlBall: (matchId: string) => Promise<LiveBall | null>;
   isAbusive: Moderator;
   ask: ReturnType<typeof createAsker>;
 }
@@ -128,9 +126,9 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
     res.json(reply);
   });
 
+  // Brings the next ball early. The seed has already decided it, so not even an admin can choose the result.
   app.post('/api/matches/:id/simulate', requireAuth(pool, jwtSecret, 'admin'), async (req, res) => {
-    const { outcome } = Simulate.parse(req.body ?? {});
-    const ball = await bowlBall(String(req.params.id), outcome);
+    const ball = await bowlBall(String(req.params.id));
     if (!ball) return void notFound(res);
     res.status(201).json({ ball });
   });

@@ -5,7 +5,7 @@ One Node process runs the API and the ball simulator. Postgres is the source of 
 ```mermaid
 flowchart LR
   T[Ticker: one beat every 2.5 s] --> B[bowl]
-  A[Admin: POST /simulate] --> B
+  A[Admin: next ball early] --> B
   B -->|one transaction| P[(Postgres)]
   F[Fan] -->|REST| API[Express API] --> P
   P -->|NOTIFY: new ball| H[Hub on every server] -->|WebSocket| F
@@ -75,7 +75,7 @@ A ball every 2.5 seconds is over 34,000 a day, and the free AI tier is reported 
 1. The simulator is seeded. The same seed and `seq` always give the same delivery, so the planner in `src/commentary.ts` can work out the next 200 balls. The seed never leaves the server.
 2. One AI call writes a line for each ball, and a summary for any innings that ends among them.
 3. Code checks every line. A line with a digit, another player's name, or a claim such as "four" or "out" that the ball does not support is thrown away.
-4. Each line is stored with the facts it describes. When the ball is bowled, the line is used only if the facts are the same. If an admin changed the match, they differ, and the ball gets a template line.
+4. Each line is stored with the facts it describes. When the ball is bowled, the line is used only if the facts are the same. If a new version of the simulator changed the match, they differ, and the ball gets a template line.
 
 Bowling only does a database lookup. If the AI is slow or down, fans see template lines and the feed carries on.
 

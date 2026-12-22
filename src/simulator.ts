@@ -12,7 +12,7 @@ export function rngFor(seed: string, seq: number): Rng {
   return () => createHash('sha256').update(`${seed}:${seq}:${n++}`).digest().readUInt32BE() / 2 ** 32;
 }
 
-/** Outcomes an admin can ask for by name through /simulate. */
+/** Everything one ball can bring. Tests force one by name. The API never does. */
 export const OUTCOMES = ['dot', 'single', 'two', 'three', 'four', 'six', 'wide', 'noball', 'bye', 'legbye', 'wicket'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
