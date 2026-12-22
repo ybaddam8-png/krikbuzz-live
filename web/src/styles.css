@@ -106,17 +106,21 @@ button:active:not([aria-disabled='true']) { transform: translateY(1px); }
 .players { margin-top: var(--space-3); }
 .players > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); padding: 3px 0; }
 .players .bowler { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--on-turf-line); }
+.strike { color: var(--lamp); font-size: var(--text-s); font-weight: 600; white-space: nowrap; }
 .players dd { flex: none; font: 800 22px/1.2 var(--display); font-variant-numeric: tabular-nums; }
 .players small { color: var(--on-turf-soft); font-weight: 600; font-size: 18px; }
 
-/* On Play, Chat and Ask the board steps back, so the thing to tap is on the first screen */
-.board.compact { padding: var(--space-1) var(--space-4) var(--space-3); }
-.compact .total, .compact .total.long { font-size: 60px; }
-.compact .overs b { font-size: 24px; }
-.compact .rates { column-gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-s); }
-.compact .rates strong { flex-basis: auto; font-size: var(--text-l); }
-.compact .over { grid-template-columns: repeat(var(--columns), minmax(0, 34px)); margin-top: var(--space-2); }
-.compact .mark { font-size: 17px; }
+/* On a phone, on Play, Chat and Ask the board steps back, so the thing to tap is on the first screen */
+@media (max-width: 899px) {
+  .board.compact { padding: var(--space-1) var(--space-4) var(--space-3); }
+  .compact .total, .compact .total.long { font-size: 60px; }
+  .compact .overs b { font-size: 24px; }
+  .compact .rates { column-gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-s); }
+  .compact .rates strong { flex-basis: auto; font-size: var(--text-l); }
+  .compact .over { grid-template-columns: repeat(var(--columns), minmax(0, 34px)); margin-top: var(--space-2); }
+  .compact .mark { font-size: 17px; }
+  .compact .players { display: none; }
+}
 
 nav { position: sticky; top: 0; z-index: 1; display: flex; padding: 0 var(--space-2); background: var(--bg); border-bottom: 1px solid var(--line); }
 nav button { flex: 1 1 auto; min-width: 44px; min-height: 52px; padding: 3px var(--space-2) 0; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--soft); font: 600 var(--text-l)/1 var(--display); white-space: nowrap; }
@@ -128,6 +132,11 @@ nav + main { min-height: calc(100dvh - 53px); }
 .notice { padding: var(--space-3) var(--space-4); background: var(--lamp); color: var(--on-lamp); }
 .no-summary { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); color: var(--soft); font-size: var(--text-s); }
 .summary p:not(.hint) { margin-top: var(--space-1); }
+.summary details summary { min-height: 44px; padding: 10px 0; color: var(--soft); cursor: pointer; }
+.summary.short { padding-block: var(--space-2) 0; }
+.summary.short p { margin: 0; font-size: var(--text-s); }
+.summary.short summary { font-size: var(--text-s); }
+.summary .highlights { margin: 0 0 var(--space-3); }
 .highlights { list-style: none; margin-top: var(--space-3); padding: 0; }
 .highlights li { padding: var(--space-2) 0; border-top: 1px solid var(--line); font: 600 var(--text-l)/1.25 var(--display); }
 
@@ -241,6 +250,13 @@ tr.me { background: var(--mine); }
 .rate-line { width: 60%; }
 .loading .skeleton, .loading .mark { animation: pulse 1.2s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity: 0.45; } }
+
+/* On a wide screen the scoreboard stays in view on the left, and the tabs fill the right */
+@media (min-width: 900px) {
+  #root:has(nav) { display: grid; grid-template: auto 1fr / 400px minmax(0, 1fr); max-width: 1200px; padding-bottom: 0; }
+  #root:has(nav) .ground { position: sticky; top: 0; grid-row: 1 / 3; align-self: start; min-height: 100dvh; }
+  nav button { flex: none; padding-inline: var(--space-4); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .mark.fresh, .ball.fresh, .loading .skeleton, .loading .mark { animation: none; }

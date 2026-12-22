@@ -101,6 +101,13 @@ export const newMatch = (teams: [Team, Team], oversPerInnings: number, round = 1
   ...freshInnings, round, innings: 1, oversPerInnings, teams, target: null, lastSeq,
 });
 
+/** Whether the batters have swapped ends by the time of the next ball. An odd run and the end of an over cancel out. */
+export function changesEnds({ totalRuns, legal, overComplete }: Pick<BallEvent, 'totalRuns' | 'legal' | 'overComplete'>): boolean {
+  // The penalty run for a wide or no-ball is not run by the batters, so it never changes strike.
+  const runsRun = totalRuns - (legal ? 0 : 1);
+  return (runsRun % 2 === 1) !== overComplete;
+}
+
 /** Apply one delivery. Returns the event to store and send, and the state for the next ball. */
 export function applyBall(s: MatchState, matchId: string, d: Delivery): { event: BallEvent; next: MatchState } {
   const legal = d.extraType !== 'wide' && d.extraType !== 'noball';
@@ -118,20 +125,13 @@ export function applyBall(s: MatchState, matchId: string, d: Delivery): { event:
     freeHit: d.extraType === 'noball' || (s.freeHit && d.extraType === 'wide'),
   };
 
-  // The penalty run for a wide or no-ball is not run by the batters, so it never changes strike.
-  const runsRun = totalRuns - (legal ? 0 : 1);
   if (d.wicket) {
     n.striker = s.nextBatter;
     n.nextBatter = s.nextBatter + 1;
   }
-  const swap = () => { [n.striker, n.nonStriker] = [n.nonStriker, n.striker]; };
-  if (runsRun % 2 === 1) swap();
-
   const overComplete = legal && n.legalBalls % 6 === 0;
-  if (overComplete) {
-    swap();
-    n.ballsInOver = 0;
-  }
+  if (overComplete) n.ballsInOver = 0;
+  if (changesEnds({ totalRuns, legal, overComplete })) [n.striker, n.nonStriker] = [n.nonStriker, n.striker];
 
   const chased = s.target !== null && n.runs >= s.target;
   const inningsComplete = n.wickets === 10 || n.legalBalls === s.oversPerInnings * 6 || chased;

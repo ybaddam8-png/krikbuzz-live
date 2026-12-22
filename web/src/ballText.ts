@@ -1,4 +1,11 @@
-import type { BallEvent } from '../../src/scoring.js';
+import { changesEnds, type BallEvent } from '../../src/scoring.js';
+
+/** Who faces the next ball, or null when that is a new batter or the innings is over. */
+export function onStrike(last: BallEvent): string | null {
+  if (last.inningsComplete) return null;
+  if (changesEnds(last)) return last.nonStriker;
+  return last.wicket ? null : last.striker;
+}
 
 /** The short mark in the circle, the words a screen reader says, and the colour. */
 export function markOf(b: BallEvent): { short: string; words: string; tone: 'wicket' | 'six' | 'four' | 'plain' } {

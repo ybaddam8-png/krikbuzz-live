@@ -22,11 +22,13 @@ export function App() {
   const [expired, setExpired] = useState(false);
   const last = balls.at(-1);
   const freshSeq = useFreshSeq(last?.seq ?? 0, connection === 'live', view);
-  const ground = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLElement>(null);
 
   // A fan who opens a tab from far down the page starts at the top of that tab.
   useLayoutEffect(() => {
-    const top = ground.current!.offsetHeight;
+    if (!content.current) return;
+    const tabs = content.current.previousElementSibling as HTMLElement;
+    const top = content.current.offsetTop - tabs.offsetHeight;
     if (window.scrollY > top) window.scrollTo(0, top);
   }, [view]);
 
@@ -42,7 +44,7 @@ export function App() {
 
   return (
     <>
-      <div className="ground" ref={ground}>
+      <div className="ground">
         <header className="top">
           <div>
             <h1>Krikbuzz Live</h1>
@@ -86,7 +88,7 @@ export function App() {
               <button key={name} type="button" aria-current={view === name ? 'page' : undefined} onClick={() => setView(name)}>{name}</button>
             ))}
           </nav>
-          <main>
+          <main ref={content}>
             {connection === 'failed' && (
               <p className="notice" role="status">You're offline. This is the score from {savedTime(last.at)}. It will update when you're back.</p>
             )}
@@ -96,7 +98,7 @@ export function App() {
             {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
             {view === 'Live' && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
             {view === 'Live' && (summary
-              ? <Summary summary={summary} isThisMatch={summary.round === last.round} />
+              ? <Summary summary={summary} last={last} />
               : <p className="no-summary">A summary appears here when the innings ends.</p>)}
             {view === 'Live' && <BallFeed balls={balls} freshSeq={freshSeq} />}
             {isOffline && <p className="panel">This needs a connection. The scorecard still works offline.</p>}
@@ -156,13 +158,18 @@ function WhileAway({ balls, away, onClose }: { balls: LiveBall[]; away: Away; on
   );
 }
 
-function Summary({ summary, isThisMatch }: { summary: InningsSummary; isThisMatch: boolean }) {
+/** In full when the innings ends, then one short line once play has moved on. */
+function Summary({ summary, last }: { summary: InningsSummary; last: LiveBall }) {
+  const isThisMatch = summary.round === last.round;
+  const movedOn = !isThisMatch || summary.innings !== last.innings;
   return (
-    <section className="panel summary" aria-labelledby="summary">
-      <h2 id="summary">{summary.battingTeam} innings</h2>
-      {!isThisMatch && <p className="hint">From the last match</p>}
-      <p>{summary.text}</p>
-      <ul className="highlights">{summary.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
+    <section className={`panel summary ${movedOn ? 'short' : ''}`} aria-label={`${summary.battingTeam} innings`}>
+      {!movedOn && <h2>{summary.battingTeam} innings</h2>}
+      <p>{!isThisMatch && 'Last match: '}{summary.text}</p>
+      <details>
+        <summary>{summary.highlights.length} highlights</summary>
+        <ul className="highlights">{summary.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
+      </details>
     </section>
   );
 }

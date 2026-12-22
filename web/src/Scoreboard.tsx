@@ -1,13 +1,13 @@
 import type { CSSProperties } from 'react';
 import type { LiveBall } from '../../src/matches.js';
 import { buildScorecard, runRate } from '../../src/scoring.js';
-import { markOf } from './ballText.js';
+import { markOf, onStrike } from './ballText.js';
 import type { Connection } from './useMatch.js';
 
 export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, compact }: {
   innings: LiveBall[]; oversPerInnings: number; connection: Connection;
   freshSeq: number; // the ball that has just arrived live, or 0
-  compact: boolean; // leaves out the players, so the main control of a tab fits on the first screen
+  compact: boolean; // on a phone, leaves out the players, so the main control of a tab fits on the first screen
 }) {
   const last = innings.at(-1)!;
   const { score } = last;
@@ -20,6 +20,7 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
   const slotsLeft = last.overComplete || last.inningsComplete ? 0 : 6 - thisOver.filter((b) => b.legal).length;
   const columns = Math.min(Math.max(thisOver.length + slotsLeft, 6), 8);
   const isLong = `${score.runs}${score.wickets}`.length > 4;
+  const facing = onStrike(last);
   const needed = score.target === null ? null : score.target - score.runs;
 
   return (
@@ -46,13 +47,15 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
         {Array.from({ length: slotsLeft }, (_, i) => <li key={i} className="mark empty" aria-hidden />)}
       </ol>
 
-      {!compact && <dl className="players">
-        {[last.striker, last.nonStriker].map((name) => {
-          const b = card.batting.find((x) => x.name === name)!;
-          return <div key={name}><dt>{name}{b.out && ' (out)'}</dt><dd>{b.runs} <small>({b.balls})</small></dd></div>;
-        })}
+      <dl className="players">
+        {card.batting.filter((b) => b.name === last.striker || b.name === last.nonStriker).map((b) => (
+          <div key={b.name}>
+            <dt>{b.name}{b.out && ' (out)'}{b.name === facing && <span className="strike"> on strike</span>}</dt>
+            <dd>{b.runs} <small>({b.balls})</small></dd>
+          </div>
+        ))}
         <div className="bowler"><dt>{bowler.name}</dt><dd>{bowler.wickets}/{bowler.runs} <small>({bowler.overs})</small></dd></div>
-      </dl>}
+      </dl>
     </section>
   );
 }

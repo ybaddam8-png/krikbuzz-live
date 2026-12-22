@@ -5,6 +5,7 @@ import { nextOver } from '../src/predictions.js';
 import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
+import { onStrike } from '../web/src/ballText.js';
 import { addBalls, awayNews, mergeMessages, openOver, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
@@ -48,4 +49,14 @@ it('sums up what a returning fan missed', () => {
   expect(news.innings.flatMap((i) => i.out)).toEqual(missed.flatMap((b) => b.wicket?.batter ?? []));
   expect(awayNews(balls.slice(0, 5), { from: 2, to: 6 })).toBeNull(); // still arriving
   expect(awayNews(balls.slice(7, 10), { from: 2, to: 9 })!.newMatch).toBe(true);
+});
+it('marks the batter who faces the next ball, and nobody when a new one is coming in', () => {
+  let state = newMatch(TEAMS, 20);
+  for (let i = 0; i < 2000; i++) {
+    const { event, next } = applyBall(state, 'demo', nextDelivery(state, rngFor('strike', state.lastSeq + 1)));
+    const facing = next.teams[next.innings - 1]!.players[next.striker]!;
+    const isKnown = !event.inningsComplete && [event.striker, event.nonStriker].includes(facing);
+    expect(onStrike(event)).toBe(isKnown ? facing : null);
+    state = next;
+  }
 });
