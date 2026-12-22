@@ -1,7 +1,9 @@
 import type { Server } from 'node:http';
 import pg from 'pg';
 import { WebSocket, WebSocketServer } from 'ws';
-import { BALL_CHANNEL, ballsSince, listMatches, type LiveBall } from './matches.js';
+import { EVENT_CHANNEL } from './db.js';
+import { ballsSince, listMatches, type LiveBall } from './matches.js';
+import { leaderboard } from './predictions.js';
 
 const HEARTBEAT_MS = 25_000;
 const MAX_UNSENT_BYTES = 4_000_000;
@@ -74,10 +76,19 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     fan.socket.send(text);
   }
 
-  /** Send a ball to the room. If any before it were missed, fetch and send those first. */
-  function publish(ball: LiveBall) {
-    const room = rooms.get(ball.matchId);
+  function onEvent(event: LiveBall | { type: 'leaderboard'; matchId: string }) {
+    const room = rooms.get(event.matchId);
     if (!room) return;
+    if (event.type === 'ball') return publish(room, event);
+    // The notice is only a nudge. Each server reads the new table itself.
+    inOrder(room, async () => {
+      const text = JSON.stringify({ ...event, leaderboard: await leaderboard(pool, event.matchId) });
+      for (const { socket } of room.fans) if (socket.readyState === WebSocket.OPEN) socket.send(text);
+    });
+  }
+
+  /** Send a ball to the room. If any before it were missed, fetch and send those first. */
+  function publish(room: Room, ball: LiveBall) {
     inOrder(room, async () => {
       if (ball.seq <= room.lastSeq) return;
       if (ball.seq === room.lastSeq + 1) sendToRoom(room, ball);
@@ -119,10 +130,10 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     };
     client.on('error', reconnect);
     client.on('end', reconnect);
-    client.on('notification', (n) => publish(JSON.parse(n.payload!)));
+    client.on('notification', (n) => onEvent(JSON.parse(n.payload!)));
     try {
       await client.connect();
-      await client.query(`LISTEN ${BALL_CHANNEL}`);
+      await client.query(`LISTEN ${EVENT_CHANNEL}`);
       if (closed) return reconnect();
       listener = client;
       // Balls bowled while nobody was listening are in the database.

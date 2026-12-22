@@ -9,7 +9,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | M1 Auth and roles | Working |
 | M2 Live feed and scorecard | Working |
 | M3 WebSocket fan-out and replay | Working |
-| M4 Predictions and leaderboard | Not started |
+| M4 Predictions and leaderboard | Working |
 | M5 Fan chat | Not started |
 | M6 AI commentary and Ask the match | Not started |
 | M7 Mobile UI | Not started |
@@ -61,7 +61,21 @@ scripts/azure-deploy.sh               # every time you want to ship
 - **`POST /simulate` bowls one ball now.** The body can force a result, such as `{"outcome": "six"}`.
 - **Signup always creates a fan.** The admin login comes only from environment variables.
 
+- **Fans can predict any over of the current match that has not started.** `predictionWindow` on `GET /api/matches/:id` gives the next one. An over starts with its first delivery, even a wide.
+- **"3 for the next one" means the bucket beside the right one, on either side.**
+- **A locked or repeated prediction returns 409**, with `code` set to `locked` or `duplicate`.
+- **An over cut short is scored on the runs it produced.** Guesses for overs that are never bowled earn 0.
+- **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts.
 - **`/ws` needs no login.** The score is public. Without `since`, a fan starts at the next ball.
+
+## Messages on `/ws`
+
+| `type` | Sent when | Holds |
+|---|---|---|
+| `ball` | Every delivery | `seq`, the delivery and the new score |
+| `leaderboard` | An over with predictions ends | The top 50 |
+
+Only balls have a `seq`.
 
 ## AI usage log
 
@@ -69,3 +83,4 @@ scripts/azure-deploy.sh               # every time you want to ship
 |---|---|---|---|
 | 22 Dec | Claude Code | Scoring engine, simulator, storage, auth, tests, Azure scripts | Unit tests, a 200-match simulation, API tests on real Postgres, a kill-and-restart run |
 | 22 Dec | Claude Code | WebSocket hub, replay, load test | Tests that bowl during a replay and cut the database connection, a 50-client run. The first live run showed `NaN` delays, which exposed a gap in the feed during deploys |
+| 22 Dec | Claude Code | Predictions, locking, points, leaderboard | Tests that race predictions against the first ball of an over |

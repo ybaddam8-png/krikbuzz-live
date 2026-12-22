@@ -4,7 +4,8 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createPool, migrate } from '../src/db.js';
 import { createHub, type Hub } from '../src/hub.js';
-import { bowl, seedDemoMatch, type LiveBall } from '../src/matches.js';
+import { bowl, getMatch, seedDemoMatch, type LiveBall } from '../src/matches.js';
+import { predict } from '../src/predictions.js';
 
 const pool = createPool(process.env.TEST_DATABASE_URL!);
 let server: Server;
@@ -25,7 +26,7 @@ async function fan(query: string, on = server) {
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 beforeAll(async () => {
-  await pool.query('DROP TABLE IF EXISTS balls, matches, users CASCADE');
+  await pool.query('DROP TABLE IF EXISTS predictions, balls, matches, users CASCADE');
   await migrate(pool);
   await seedDemoMatch(pool, 20);
   for (let i = 0; i < 5; i++) await save();
@@ -95,6 +96,17 @@ it('starts at the next ball when since is missing or in the future', async () =>
   const fans = [await fan('matchId=demo'), await fan('matchId=demo&since=999999999')];
   const ball = await save();
   for (const f of fans) await expect.poll(f.seqs).toEqual([ball.seq]);
+});
+
+it('sends the new leaderboard when an over with predictions ends', async () => {
+  const { rows: [user] } = await pool.query(
+    "INSERT INTO users (email, name, password_hash) VALUES ('p@example.com', 'Priya', 'x') RETURNING id");
+  while (!(await save()).overComplete);
+  const { predictionWindow } = (await getMatch(pool, 'demo'))!;
+  expect(await predict(pool, 'demo', user.id, { ...predictionWindow!, bucket: '6-10' })).toMatchObject({ points: null });
+  const f = await fan('matchId=demo');
+  while (!(await save()).overComplete);
+  await expect.poll(() => f.balls.at(-1)).toMatchObject({ type: 'leaderboard', leaderboard: [{ name: 'Priya', predictions: 1 }] });
 });
 
 it('refuses an unknown match, a bad since and any other path', async () => {

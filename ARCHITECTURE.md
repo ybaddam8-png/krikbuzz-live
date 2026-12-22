@@ -45,6 +45,11 @@ If a server loses its listening connection, it reconnects and reads the balls it
 | `users` | Email, scrypt password hash, role (`fan` or `admin`) |
 | `matches` | One row per match, with the state needed to bowl the next ball |
 | `balls` | One row per delivery. `event` is the exact message fans receive. Key: `(match_id, seq)` |
+| `predictions` | One row per fan per over, enforced by a unique key. `points` is empty until the over ends |
+
+## How predictions stay fair
+
+Predicting and bowling both lock the match row. A prediction either gets in before the first ball of the over or sees that the over has started, and there is no moment in between. The points are saved in the same transaction as the ball that ends the over, so a crash cannot lose them or give them twice.
 
 ## Trade-offs
 

@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { z } from 'zod';
 import { checkLogin, createFan, createToken, requireAuth } from './auth.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
+import { BUCKETS, leaderboard, myPredictions, predict } from './predictions.js';
 import { OUTCOMES, type Outcome } from './simulator.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -10,6 +11,7 @@ const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 const Signup = z.object({ email, password: z.string().min(6).max(200), name: z.string().trim().min(1).max(60) });
 const Login = z.object({ email, password: z.string().max(200) });
 const Since = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
+const Guess = z.object({ innings: z.int().min(1).max(2), over: z.int().min(0), bucket: z.enum(BUCKETS) });
 const Simulate = z.object({ outcome: z.enum(OUTCOMES).optional() });
 
 export interface AppOptions {
@@ -21,6 +23,10 @@ export interface AppOptions {
 
 export function createApp({ pool, jwtSecret, bowlBall }: AppOptions) {
   const app = express();
+  const loggedIn = requireAuth(pool, jwtSecret);
+  const matchExists = async (id: string) =>
+    (await pool.query('SELECT 1 FROM matches WHERE id = $1', [id])).rowCount === 1;
+
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10kb' }));
 
@@ -53,9 +59,28 @@ export function createApp({ pool, jwtSecret, bowlBall }: AppOptions) {
 
   app.get('/api/matches/:id/balls', async (req, res) => {
     const since = Since.parse(req.query.since);
-    const { rowCount } = await pool.query('SELECT 1 FROM matches WHERE id = $1', [req.params.id]);
-    if (!rowCount) return void notFound(res);
+    if (!(await matchExists(req.params.id))) return void notFound(res);
     res.json({ balls: await ballsSince(pool, req.params.id, since) });
+  });
+
+  app.post('/api/matches/:id/predictions', loggedIn, async (req, res) => {
+    const result = await predict(pool, String(req.params.id), res.locals.user.id, Guess.parse(req.body));
+    switch (result) {
+      case 'no-match': return void notFound(res);
+      case 'no-over': return void res.status(400).json({ error: 'over: this match has no such over' });
+      case 'locked': return void res.status(409).json({ code: result, error: 'That over has already started' });
+      case 'duplicate': return void res.status(409).json({ code: result, error: 'You already predicted that over' });
+      default: res.status(201).json({ prediction: result });
+    }
+  });
+
+  app.get('/api/matches/:id/predictions', loggedIn, async (req, res) => {
+    res.json({ predictions: await myPredictions(pool, String(req.params.id), res.locals.user.id) });
+  });
+
+  app.get('/api/matches/:id/leaderboard', async (req, res) => {
+    if (!(await matchExists(req.params.id))) return void notFound(res);
+    res.json({ leaderboard: await leaderboard(pool, req.params.id) });
   });
 
   app.post('/api/matches/:id/simulate', requireAuth(pool, jwtSecret, 'admin'), async (req, res) => {

@@ -20,7 +20,7 @@ let admin: string;
 let fan: string;
 
 beforeAll(async () => {
-  await pool.query('DROP TABLE IF EXISTS balls, matches, users CASCADE');
+  await pool.query('DROP TABLE IF EXISTS predictions, balls, matches, users CASCADE');
   await migrate(pool);
   await migrate(pool); // safe to run on every start
   await seedDemoMatch(pool, 1);

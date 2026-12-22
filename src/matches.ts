@@ -1,13 +1,11 @@
 import type pg from 'pg';
-import { inTransaction } from './db.js';
+import { inTransaction, notify } from './db.js';
+import { nextOver, scorePredictions } from './predictions.js';
 import { applyBall, buildScorecard, newMatch, scoreOf, type BallEvent, type MatchState } from './scoring.js';
 import { nextDelivery, type Outcome, type Rng } from './simulator.js';
 import { TEAMS } from './teams.js';
 
 export const DEMO_MATCH = 'demo';
-
-/** The Postgres channel that tells every server about a new ball. */
-export const BALL_CHANNEL = 'balls';
 
 /** A ball as stored and sent. `at` is the server time in milliseconds, used to measure delay. */
 export type LiveBall = BallEvent & { at: number };
@@ -34,8 +32,8 @@ export async function bowl(
     await tx.query('INSERT INTO balls (match_id, seq, round, innings, event) VALUES ($1, $2, $3, $4, $5)',
       [matchId, event.seq, event.round, event.innings, ball]);
     await tx.query('UPDATE matches SET state = $2 WHERE id = $1', [matchId, next]);
-    // Postgres sends this only if the transaction commits, so fans never see a ball that was not saved.
-    await tx.query('SELECT pg_notify($1, $2)', [BALL_CHANNEL, JSON.stringify(ball)]);
+    await notify(tx, ball);
+    await scorePredictions(tx, ball);
     if (event.matchComplete) {
       // The demo never stops, so drop old matches to keep a replay small.
       await tx.query('DELETE FROM balls WHERE match_id = $1 AND round <= $2', [matchId, next.round - keepRounds]);
@@ -88,5 +86,10 @@ export async function getMatch(pool: pg.Pool, matchId: string) {
       ...buildScorecard(own),
     });
   }
-  return { ...summary(matchId, title, state), scorecard: innings };
+  return {
+    ...summary(matchId, title, state),
+    oversPerInnings: state.oversPerInnings,
+    predictionWindow: nextOver(state),
+    scorecard: innings,
+  };
 }

@@ -27,6 +27,19 @@ CREATE TABLE IF NOT EXISTS balls (
   PRIMARY KEY (match_id, seq)
 );
 CREATE INDEX IF NOT EXISTS balls_by_innings ON balls (match_id, round, innings, seq);
+
+CREATE TABLE IF NOT EXISTS predictions (
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  match_id   TEXT NOT NULL REFERENCES matches(id),
+  user_id    BIGINT NOT NULL REFERENCES users(id),
+  round      INT NOT NULL,
+  innings    INT NOT NULL,
+  over_no    INT NOT NULL,
+  bucket     TEXT NOT NULL CHECK (bucket IN ('0-5', '6-10', '11+')),
+  points     INT, -- empty until the over ends
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (match_id, round, innings, over_no, user_id) -- one prediction per fan per over
+);
 `;
 
 export const createPool = (connectionString: string) => {
@@ -35,6 +48,13 @@ export const createPool = (connectionString: string) => {
   pool.on('error', (err) => console.error('idle database connection failed:', err.message));
   return pool;
 };
+
+/** The Postgres channel that tells every server what just happened. */
+export const EVENT_CHANNEL = 'events';
+
+/** Postgres sends this only if the transaction commits, so fans never see something that was not saved. */
+export const notify = (tx: pg.PoolClient, event: { type: string; matchId: string }) =>
+  tx.query('SELECT pg_notify($1, $2)', [EVENT_CHANNEL, JSON.stringify(event)]);
 
 export const migrate = (pool: pg.Pool) => pool.query(SCHEMA);
 
