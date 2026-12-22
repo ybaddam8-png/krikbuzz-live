@@ -112,7 +112,9 @@ describe('planner', () => {
     const { rows: [m] } = await pool.query("SELECT seed FROM matches WHERE id = 'demo'");
     expect(JSON.stringify([await getMatch(pool, 'demo'), await bowl(pool, 'demo', 99)])).not.toContain(m.seed);
   });
-  it('does not show the AI the future score', () => {
-    expect(buildPrompt([ball('four')], new Map())).toContain(`${TEAMS[1].players[6]} to ${striker}: FOUR`);
+  it('spells out runs in the prompt, so the AI does not copy a digit', () => {
+    const row = `${TEAMS[1].players[6]} to ${striker}: `;
+    expect(buildPrompt([ball('four'), ball('single'), ball('two')], new Map()))
+      .toContain(`0. ${row}FOUR\n1. ${row}one run\n2. ${row}two runs`);
   });
 });

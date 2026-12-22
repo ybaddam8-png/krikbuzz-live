@@ -145,12 +145,16 @@ const Reply = z.object({
 });
 
 export function buildPrompt(balls: BallEvent[], summaries: Map<number, string>): string {
-  const rows = balls.map((b, n) => `${n}. ${b.bowler} to ${b.striker}: ${describeBall(b)}${b.freeHit ? ' (free hit)' : ''}`);
+  // Numbers are spelled out, because a line that copies a digit is rejected.
+  const inWords = (b: BallEvent) => describeBall(b).replace(/[123]/, (d) => ['one', 'two', 'three'][Number(d) - 1]!);
+  const rows = balls.map((b, n) => `${n}. ${b.bowler} to ${b.striker}: ${inWords(b)}${b.freeHit ? ' (free hit)' : ''}`);
   const facts = [...summaries].map(([n, text]) => `${n}. ${text}`);
   return `You are a lively cricket commentator. Write one line for each numbered ball below, and one summary for each finished innings.
 
 Rules for ball lines:
-- At most 14 words. Vary the wording, and keep the energy for fours, sixes and wickets.
+- Write 6 to 14 words that sound spoken. Never copy the row or its "bowler to batter" form.
+- Vary the wording from ball to ball, and keep the energy for fours, sixes and wickets.
+- Examples of the style, without names: "Nothing doing, the bowler wins that little battle." "They scamper through for a single." "FOUR! That raced away and nobody was stopping it." "SIX! Absolutely launched!" "OUT! The breakthrough arrives, and the batter has to go.
 - Use only what the row says. Do not invent the shot, the direction, the length, the pitch, the crowd or any record.
 - Do not write any digit, score or over number. Name only players in that row. A surname alone is fine.
 - Say "out", "four", "six", "wide" or "no-ball" only if that row says so.
