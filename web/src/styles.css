@@ -30,7 +30,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .status:not(.live) { background: #ffd98a; color: #3d2a00; }
 .total { font: 700 clamp(76px, 25vw, 120px)/0.95 var(--display); font-variant-numeric: tabular-nums; margin-top: 4px; }
 .slash { opacity: 0.6; padding: 0 0.04em; }
-.overs { font: 500 24px/1 var(--display); margin-left: 12px; }
+.overs { font: 500 24px/1 var(--display); }
 .rates { font-size: 15px; }
 .over { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 16px 0; min-height: 34px; }
 
