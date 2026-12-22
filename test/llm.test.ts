@@ -19,13 +19,16 @@ it('throws on an error, a wrong shape and a blocked prompt', async () => {
   await expect(call(reply(text('{"ok":"yes"}')))).rejects.toThrow();
   await expect(call(reply({ promptFeedback: { blockReason: 'SAFETY' } }))).rejects.toThrow(BlockedError);
 });
-it('tries once more when Gemini is overloaded, but not when the quota is used up', async () => {
+it('tries the backup model when Gemini is overloaded, but not when the quota is used up', async () => {
   const replies = (...statuses: number[]) => vi.fn(async () => {
     const status = statuses.shift()!;
     return new Response(JSON.stringify(status === 200 ? text('{"ok":true}') : {}), { status });
   });
   const recovers = replies(503, 200);
   expect(await createGemini('k', recovers).json('ask', 'x', shape, 2000)).toEqual({ ok: true });
+  const [first, second] = (recovers.mock.calls as unknown as [string][]).map(([url]) => url);
+  expect(first).toContain('gemini-3.5-flash-lite');
+  expect(second).toContain('gemini-3.1-flash-lite');
   const stillDown = replies(503, 503, 200);
   await expect(createGemini('k', stillDown).json('ask', 'x', shape, 2000)).rejects.toThrow('503');
   expect(stillDown).toHaveBeenCalledTimes(2);

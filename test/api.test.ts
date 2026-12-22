@@ -83,6 +83,7 @@ describe('live feed', () => {
     expect(balls.map((b) => b!.seq).sort((a, b) => a - b)).toEqual(Array.from({ length: 40 }, (_, i) => before + 1 + i));
   });
   it('shows a scorecard that agrees with the score', async () => {
+    while ((await bowl(pool, 'demo', 1000))!.matchComplete); // a new match with no balls yet has its own test
     const { match } = (await api.get('/api/matches/demo')).body;
     for (const inn of match.scorecard) {
       const bat = inn.batting.reduce((n: number, b: { runs: number }) => n + b.runs, 0);
@@ -96,6 +97,8 @@ describe('live feed', () => {
     while ((await bowl(pool, 'demo', 2))!.matchComplete === false);
     const { rows } = await pool.query("SELECT count(DISTINCT round)::int AS n FROM balls WHERE match_id = 'demo'");
     expect(rows[0].n).toBe(1); // the finished match; the next one has no balls yet
+    const { match } = (await api.get('/api/matches/demo')).body;
+    expect(match).toMatchObject({ firstSeq: match.lastSeq + 1, score: { runs: 0, wickets: 0 } });
   });
   it('rejects a bad since and an unknown match', async () => {
     expect((await api.get('/api/matches/demo/balls?since=abc')).status).toBe(400);

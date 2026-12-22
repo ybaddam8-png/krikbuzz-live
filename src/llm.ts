@@ -1,7 +1,7 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 
 const MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
+const BACKUP_MODEL = 'gemini-3.1-flash-lite'; // also free; used when the first one is overloaded
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
 // The free tier is reported to allow about 500 calls a day and 10 a minute. Each job has its own
@@ -42,8 +42,8 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch): Llm
     async json(job, prompt, shape, timeoutMs) {
       spend(job);
       const { $schema: _unused, ...schema } = z.toJSONSchema(shape);
-      const signal = AbortSignal.timeout(timeoutMs); // covers the retry as well
-      const call = () => fetchFn(`${URL_BASE}/${MODEL}:generateContent`, {
+      const signal = AbortSignal.timeout(timeoutMs); // covers the backup as well
+      const call = (model: string) => fetchFn(`${URL_BASE}/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
@@ -52,11 +52,8 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch): Llm
         }),
         signal,
       });
-      let res = await call();
-      if (res.status === 503) { // overloaded, which often passes in a moment
-        await delay(500);
-        res = await call();
-      }
+      let res = await call(MODEL);
+      if (res.status === 503) res = await call(BACKUP_MODEL); // overloaded
       if (!res.ok) throw new Error(`Gemini answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
       const body = (await res.json()) as {
         promptFeedback?: { blockReason?: string };

@@ -101,3 +101,4 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Chat, moderation, commentary, Ask, innings summary | Tests with a stand-in AI that lies, fails and gets blocked. A probe of the real Gemini address showed the documented `mimeType` value was refused, so it was corrected |
 | Live | Gemini 3.5 Flash-Lite | Commentary, summaries, moderation, sorting Ask questions | Code checks every line against the ball data before a fan can see it |
 | 22 Dec | Claude Code | Live screen and scorecard | A phone-sized browser run: server killed, network cut, keyboard only, 320 to 768 px wide |
+| 22 Dec | Claude Code | Review of the Live screen: silent connection loss, a backup Gemini model, colour contrast | Paused the server so the connection went silent: before the fix the page never noticed, after it 10 seconds. axe scan in light and dark |

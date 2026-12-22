@@ -31,7 +31,7 @@ export function useMatch(matchId: string) {
           const res = await fetch(`/api/matches/${matchId}`, { signal: AbortSignal.timeout(10_000) });
           if (!res.ok) throw new Error(`The server answered ${res.status}`);
           const { match } = (await res.json()) as { match: MatchInfo };
-          if (stopped) return;
+          if (stopped || socket) return; // closed, or coming back online already connected us
           setInfo(match);
           lastSeq = match.firstSeq - 1; // start from the first ball of this match
         }
@@ -43,7 +43,7 @@ export function useMatch(matchId: string) {
       socket = ws;
       const heard = () => {
         clearTimeout(silence);
-        silence = setTimeout(() => ws.close(), SILENCE_MS);
+        silence = setTimeout(drop, SILENCE_MS);
       };
       heard();
       ws.onmessage = (message) => {
@@ -65,6 +65,14 @@ export function useMatch(matchId: string) {
       ws.onclose = () => { if (ws === socket) lost(); };
     }
 
+    // On a dead network the browser can take many seconds to report a close, so do not wait for it.
+    function drop() {
+      const old = socket;
+      if (!old) return;
+      lost();
+      old.close();
+    }
+
     function lost() {
       socket = null;
       clearTimeout(silence);
@@ -75,16 +83,15 @@ export function useMatch(matchId: string) {
     }
 
     const online = () => { if (!socket) void connect(); };
-    const offline = () => socket?.close();
-    window.addEventListener('online', online);
-    window.addEventListener('offline', offline);
+        window.addEventListener('online', online);
+    window.addEventListener('offline', drop);
     void connect();
 
     return () => {
       stopped = true;
       for (const timer of [retry, silence, flush]) clearTimeout(timer);
       window.removeEventListener('online', online);
-      window.removeEventListener('offline', offline);
+      window.removeEventListener('offline', drop);
       socket?.close();
     };
   }, [matchId, run]);
