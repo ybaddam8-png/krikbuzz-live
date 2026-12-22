@@ -51,6 +51,12 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\bno-?\s?ball\b/i, (b) => b.extraType === 'noball'],
   [/\bfree hit\b/i, (b) => b.freeHit || b.extraType === 'noball'],
   [/\bdot\b/i, (b) => b.totalRuns === 0 && !b.wicket],
+  [/\bstands\b/i, (b) => b.batRuns === 6],
+  // The data does not say how a ball was bowled or hit, where it went, or what came before it.
+  [/\b(length|yorker|bouncer|full toss|short ball|slower ball|googly|swing|seam|spin|stumps?|edged?|edges)\b/i, () => false],
+  [/\b(covers?|mid-?(on|off|wicket)|square leg|fine leg|third man|long[- ](on|off)|gully|slips?)\b/i, () => false],
+  [/\b(drives?|driven|pulls?|pulled|sweeps?|swept|flicks?|flicked|hooks?|hooked|glances?|glanced)\b/i, () => false],
+  [/\b(spell|first ball|last ball|maiden|crowd)\b/i, () => false],
 ];
 
 /** Accept an AI line only if everything it claims is in the ball data. */
@@ -158,6 +164,7 @@ Rules for ball lines:
 - Vary the wording from ball to ball, and keep the energy for fours, sixes and wickets.
 - Examples of the style, without names: "Nothing doing, the bowler wins that little battle." "They scamper through for a single." "FOUR! That raced away and nobody was stopping it." "SIX! Absolutely launched!" "OUT! The breakthrough arrives, and the batter has to go.
 - Use only what the row says. Do not invent the shot, the direction, the length, the pitch, the crowd or any record.
+- So never write words like length, yorker, stumps, covers, drive, pull, flick, sweep, spell, or first or last ball.
 - Do not write any digit, score or over number. Name only players in that row. A surname alone is fine.
 - Say "out", "four", "six", "wide" or "no-ball" only if that row says so.
 

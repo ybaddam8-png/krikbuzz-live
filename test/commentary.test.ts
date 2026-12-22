@@ -27,6 +27,16 @@ describe('grounding', () => {
     expect(isGrounded('A century for the opener!', ball('six'))).toBe(false);
     expect(isGrounded('', ball('dot'))).toBe(false);
   });
+  // The first three are real lines from the live site. The ball data holds no length, shot or spell.
+  it('rejects detail that the ball data cannot hold', () => {
+    for (const line of [
+      'Watchful against this good length delivery.', 'He starts his spell with a tidy one.', 'Found the gap with a clever flick.',
+      'Driven hard through the covers!', 'A yorker right at the stumps.', 'Tidy first ball of the over.',
+    ]) expect(isGrounded(line, ball('dot')), line).toBe(false);
+    expect(isGrounded('Launched deep into the stands!', ball('six'))).toBe(true);
+    expect(isGrounded('Launched deep into the stands!', ball('dot'))).toBe(false);
+    expect(isGrounded('Nobody is running on that one.', ball('dot'))).toBe(true);
+  });
   it('checks every number and name in a summary', () => {
     const facts = 'Mumbai Monsoons finished on 171/4 in 20.0 overs. | Dev Sawant top-scored with 62 off 40 balls';
     expect(isGroundedSummary('Mumbai Monsoons made 171/4. Dev Sawant led the way with 62 off 40.', facts)).toBe(true);

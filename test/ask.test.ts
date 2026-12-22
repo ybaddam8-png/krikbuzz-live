@@ -25,8 +25,8 @@ describe('answers from the ball data', () => {
     ['What is the score?', 'Mumbai Monsoons are 14/0 after 0.5 overs.'],
     ['Who is the top scorer?', `${a} is the top scorer of the match so far, with 11 runs off 3 balls.`],
     ['What is the run rate?', 'Mumbai Monsoons are scoring at 16.80 runs an over.'],
-    [`How many runs has ${b} made?`, `${b} has scored 2 runs off 2 balls (0 fours, 0 sixes).`],
-    ['How many sixes?', `There has been 1 six in the match so far. ${a} has hit 1, and nobody has hit more.`],
+    [`How many runs has ${b} made?`, `${b} has scored 2 runs off 2 balls (0 fours, 0 sixes, strike rate 100.00).`],
+    ['How many sixes?', `There has been 1 six in the match so far. ${a} has hit 1, and nobody has hit more. The last one was hit by ${a} off ${bowler}, ball 0.2 of the Mumbai Monsoons innings.`],
     ['How many extras so far?', 'There has been 1 extra in the match so far, 1 of them in this innings.'],
     ['How many wickets have fallen?', 'Mumbai Monsoons have lost 0 wickets.'],
     ['Who has the most wickets?', 'Nobody has taken a wicket yet.'],
@@ -124,5 +124,31 @@ describe('api', () => {
     expect(await status('demo', { question: ' ' })).toBe(400);
     expect(await status('demo', { question: 'x'.repeat(301) })).toBe(400);
     expect(await status('none', { question: 'score?' })).toBe(404);
+  });
+});
+
+describe('questions the live site got wrong', () => {
+  // Over 1: a gets 4, 6, then a single puts b on strike. b is bowled for 0 after a dot, and the next batter hits a four.
+  const ask = play('four', 'six', 'single', 'dot', 'wicket', 'four', 'dot', 'two');
+  const mum = TEAMS[0].name, hyd = TEAMS[1].name;
+
+  it('answers about the player named, not the one with most', () => {
+    expect(ask(`How many fours has ${b} hit?`)).toBe(`${b} has hit 0 fours in the match so far.`);
+    expect(ask(`How many sixes has ${a} hit?`)).toBe(`${a} has hit 1 six in the match so far.`);
+  });
+  it('knows a team total, and says so when a team has not batted', () => {
+    expect(ask(`How many runs did ${mum} make?`)).toBe(`${mum} are 17/1 after 1.2 overs.`);
+    expect(ask('What is the Hawks score?')).toBe(`${hyd} have not batted yet in this match.`);
+  });
+  it('gives strike rate, economy and dot balls', () => {
+    expect(ask(`What is the strike rate of ${a}?`)).toContain('strike rate 260.00');
+    expect(ask(`How many dot balls has ${bowler} bowled?`)).toMatch(/economy \d+\.\d\d, \d+ dot balls?/);
+  });
+  it('says who was last out and who hit the last six', () => {
+    expect(ask('When was the last wicket?')).toContain(`The last to fall was ${b}`);
+    expect(ask('Who hit the last six?')).toContain(`The last one was hit by ${a}`);
+  });
+  it('adds up the current partnership', () => {
+    expect(ask('What is the current partnership?')).toMatch(/have added 6 runs from 3 balls\.$/);
   });
 });

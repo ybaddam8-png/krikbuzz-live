@@ -81,8 +81,8 @@ Bowling only does a database lookup. If the AI is slow or down, fans see templat
 
 ## How the AI is stopped from inventing stats
 
-- **Ask the match:** the AI only sorts the question into one of 17 kinds. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused.
-- **Commentary:** the AI may not write digits, and code checks its claims against the ball.
+- **Ask the match:** the AI only sorts the question into one of 18 kinds, and names the player, team or over asked about. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused.
+- **Commentary:** the AI may not write digits, and code checks its claims against the ball. Words about length, shot, field position or spell are rejected, because the ball data holds none of them.
 - **Summaries:** every number and name must appear in facts that code worked out. The 3 highlights are written by code.
 
 ## Chat
