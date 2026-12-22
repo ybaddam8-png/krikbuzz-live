@@ -76,13 +76,16 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     fan.socket.send(text);
   }
 
-  function onEvent(event: LiveBall | { type: 'leaderboard'; matchId: string }) {
+  type FanEvent = LiveBall | { type: 'leaderboard' | 'chat' | 'summary'; matchId: string };
+
+  function onEvent(event: FanEvent) {
     const room = rooms.get(event.matchId);
     if (!room) return;
     if (event.type === 'ball') return publish(room, event);
-    // The notice is only a nudge. Each server reads the new table itself.
     inOrder(room, async () => {
-      const text = JSON.stringify({ ...event, leaderboard: await leaderboard(pool, event.matchId) });
+      // A leaderboard is too big for a notice, so each server reads the new one itself.
+      const extra = event.type === 'leaderboard' ? { leaderboard: await leaderboard(pool, event.matchId) } : {};
+      const text = JSON.stringify({ ...event, ...extra });
       for (const { socket } of room.fans) if (socket.readyState === WebSocket.OPEN) socket.send(text);
     });
   }

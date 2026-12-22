@@ -46,13 +46,38 @@ If a server loses its listening connection, it reconnects and reads the balls it
 | `matches` | One row per match, with the state needed to bowl the next ball |
 | `balls` | One row per delivery. `event` is the exact message fans receive. Key: `(match_id, seq)` |
 | `predictions` | One row per fan per over, enforced by a unique key. `points` is empty until the over ends |
+| `chat_messages` | Every message with a status: `pending`, `visible` or `blocked` |
+| `commentary` | AI lines written ahead of time, each with the facts it was written for |
+| `innings_summaries` | The summary and highlights of each finished innings |
 
 ## How predictions stay fair
 
 Predicting and bowling both lock the match row. A prediction either gets in before the first ball of the over or sees that the over has started, and there is no moment in between. The points are saved in the same transaction as the ball that ends the over, so a crash cannot lose them or give them twice.
 
+## Commentary that never delays a ball
+
+A ball every 2.5 seconds is over 34,000 a day, and the free AI tier is reported to allow about 500 calls. So the AI writes 200 lines per call, before the balls are bowled.
+
+1. The simulator is seeded. The same seed and `seq` always give the same delivery, so the planner in `src/commentary.ts` can work out the next 200 balls. The seed never leaves the server.
+2. One AI call writes a line for each ball, and a summary for any innings that ends among them.
+3. Code checks every line. A line with a digit, another player's name, or a claim such as "four" or "out" that the ball does not support is thrown away.
+4. Each line is stored with the facts it describes. When the ball is bowled, the line is used only if the facts are the same. If an admin changed the match, they differ, and the ball gets a template line.
+
+Bowling only does a database lookup. If the AI is slow or down, fans see template lines and the feed carries on.
+
+## How the AI is stopped from inventing stats
+
+- **Ask the match:** the AI only sorts the question into one of 17 kinds. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused.
+- **Commentary:** the AI may not write digits, and code checks its claims against the ball.
+- **Summaries:** every number and name must appear in facts that code worked out. The 3 highlights are written by code.
+
+## Chat
+
+The rate limit counts and saves a message under a per-fan lock, so sending twelve at once still lets only five through. A word list catches plain abuse at once, and the AI judges the rest within 2.5 seconds. No lock is held while the AI thinks.
+
 ## Trade-offs
 
+- **Chat stays open when the AI is down.** Closing it would punish every fan for an outage. The cost is that subtle abuse can get through until the AI is back.
 - **Postgres `NOTIFY` over Redis.** One less service to run and pay for, and a ball is announced only if it was saved. Redis would be the better choice at a much larger number of servers or messages.
 - **State as JSON.** The match state is always read and written whole, so one JSON column is simpler than twelve columns. The cost is that Postgres does not check its shape.
 - **One process.** It is simple to run and explain, but a restart pauses the feed for a moment. The ticker already uses a Postgres lock, so a second server could take over.

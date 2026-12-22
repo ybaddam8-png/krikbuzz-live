@@ -1,9 +1,13 @@
 import { createServer } from 'node:http';
 import { createApp } from './app.js';
+import { createAsker } from './ask.js';
 import { seedUser } from './auth.js';
+import { createModerator } from './chat.js';
+import { createPlanner } from './commentary.js';
 import { loadConfig } from './config.js';
 import { createPool, migrate } from './db.js';
 import { createHub } from './hub.js';
+import { createGemini } from './llm.js';
 import { bowl, DEMO_MATCH, seedDemoMatch } from './matches.js';
 import type { Outcome } from './simulator.js';
 import { startTicker } from './ticker.js';
@@ -16,15 +20,24 @@ await seedDemoMatch(pool, config.OVERS_PER_INNINGS);
 await seedUser(pool, config.ADMIN_EMAIL, config.ADMIN_PASSWORD, 'Match Admin', 'admin');
 await seedUser(pool, config.FAN_EMAIL, config.FAN_PASSWORD, 'Test Fan', 'fan');
 
+const llm = config.GEMINI_API_KEY ? createGemini(config.GEMINI_API_KEY) : null;
+if (!llm) console.warn('GEMINI_API_KEY is not set. AI features use their fallbacks.');
+
 const server = createServer();
 const hub = await createHub(pool, server, config.DATABASE_URL);
 
 // Saving a ball also announces it through Postgres, and the hub sends it on to the fans.
 const bowlBall = (matchId: string, outcome?: Outcome) => bowl(pool, matchId, config.KEEP_ROUNDS, outcome);
 
-server.on('request', createApp({ pool, jwtSecret: config.JWT_SECRET, bowlBall }));
+server.on('request', createApp({
+  pool, jwtSecret: config.JWT_SECRET, bowlBall, isAbusive: createModerator(llm), ask: createAsker(pool, llm),
+}));
 server.listen(config.PORT, () => console.log(`Krikbuzz Live is on port ${config.PORT}`));
-const stopTicker = startTicker(config.DATABASE_URL, config.BALL_INTERVAL_MS, () => bowlBall(DEMO_MATCH));
+const planCommentary = llm && createPlanner(pool, llm, DEMO_MATCH);
+const stopTicker = startTicker(config.DATABASE_URL, config.BALL_INTERVAL_MS, async () => {
+  await bowlBall(DEMO_MATCH);
+  void planCommentary?.(); // not awaited, so a slow AI can never hold up the next ball
+});
 
 // The host sends SIGTERM before a restart. Finish open requests, then leave.
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

@@ -1,14 +1,15 @@
 import type pg from 'pg';
+import { commentaryFor, summariseInnings } from './commentary.js';
 import { inTransaction, notify } from './db.js';
 import { nextOver, scorePredictions } from './predictions.js';
 import { applyBall, buildScorecard, newMatch, scoreOf, type BallEvent, type MatchState } from './scoring.js';
-import { nextDelivery, type Outcome, type Rng } from './simulator.js';
+import { nextDelivery, rngFor, type Outcome } from './simulator.js';
 import { TEAMS } from './teams.js';
 
 export const DEMO_MATCH = 'demo';
 
 /** A ball as stored and sent. `at` is the server time in milliseconds, used to measure delay. */
-export type LiveBall = BallEvent & { at: number };
+export type LiveBall = BallEvent & { at: number; commentary: string; commentarySource: 'ai' | 'template' };
 
 export async function seedDemoMatch(pool: pg.Pool, oversPerInnings: number) {
   const title = `${TEAMS[0].name} vs ${TEAMS[1].name}`;
@@ -22,21 +23,25 @@ export async function seedDemoMatch(pool: pg.Pool, oversPerInnings: number) {
  * FOR UPDATE makes a second caller (an admin, or another server) wait its turn for the next seq.
  */
 export async function bowl(
-  pool: pg.Pool, matchId: string, keepRounds: number, forced?: Outcome, rng: Rng = Math.random,
+  pool: pg.Pool, matchId: string, keepRounds: number, forced?: Outcome,
 ): Promise<LiveBall | null> {
   return inTransaction(pool, async (tx) => {
-    const { rows } = await tx.query<{ state: MatchState }>('SELECT state FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
+    const { rows } = await tx.query<{ state: MatchState; seed: string }>(
+      'SELECT state, seed FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
     if (!rows[0]) return null;
-    const { event, next } = applyBall(rows[0].state, matchId, nextDelivery(rows[0].state, rng, forced));
-    const ball: LiveBall = { ...event, at: Date.now() };
+    const { state, seed } = rows[0];
+    const { event, next } = applyBall(state, matchId, nextDelivery(state, rngFor(seed, state.lastSeq + 1), forced));
+    const ball: LiveBall = { ...event, ...(await commentaryFor(tx, event)), at: Date.now() };
     await tx.query('INSERT INTO balls (match_id, seq, round, innings, event) VALUES ($1, $2, $3, $4, $5)',
       [matchId, event.seq, event.round, event.innings, ball]);
     await tx.query('UPDATE matches SET state = $2 WHERE id = $1', [matchId, next]);
     await notify(tx, ball);
     await scorePredictions(tx, ball);
+    if (event.inningsComplete) await notify(tx, await summariseInnings(tx, event));
     if (event.matchComplete) {
       // The demo never stops, so drop old matches to keep a replay small.
       await tx.query('DELETE FROM balls WHERE match_id = $1 AND round <= $2', [matchId, next.round - keepRounds]);
+      await tx.query('DELETE FROM innings_summaries WHERE match_id = $1 AND round <= $2', [matchId, next.round - keepRounds]);
     }
     return ball;
   });
@@ -68,10 +73,12 @@ export async function listMatches(pool: pg.Pool) {
 /** One match with the full scorecard of every innings played so far. */
 export async function getMatch(pool: pg.Pool, matchId: string) {
   // One statement, so the score and the balls are from the same moment.
-  const { rows } = await pool.query<{ title: string; state: MatchState; balls: BallEvent[] | null }>(
+  const { rows } = await pool.query<{ title: string; state: MatchState; balls: BallEvent[] | null; summary: object | null }>(
     `SELECT m.title, m.state,
             (SELECT jsonb_agg(b.event ORDER BY b.seq) FROM balls b
-              WHERE b.match_id = m.id AND b.round = (m.state->>'round')::int) AS balls
+              WHERE b.match_id = m.id AND b.round = (m.state->>'round')::int) AS balls,
+            (SELECT i.summary FROM innings_summaries i
+              WHERE i.match_id = m.id ORDER BY i.round DESC, i.innings DESC LIMIT 1) AS summary
        FROM matches m WHERE m.id = $1`, [matchId]);
   if (!rows[0]) return null;
   const { title, state } = rows[0];
@@ -91,5 +98,6 @@ export async function getMatch(pool: pg.Pool, matchId: string) {
     oversPerInnings: state.oversPerInnings,
     predictionWindow: nextOver(state),
     scorecard: innings,
+    latestSummary: rows[0].summary,
   };
 }

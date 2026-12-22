@@ -1,28 +1,17 @@
-import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
 import { seedUser } from '../src/auth.js';
-import { createPool, migrate } from '../src/db.js';
 import { bowl, seedDemoMatch } from '../src/matches.js';
 import type { BallEvent } from '../src/scoring.js';
 import { startTicker } from '../src/ticker.js';
+import { createApi, databaseUrl as url, pool, resetDatabase, secret } from './helpers.js';
 
-const url = process.env.TEST_DATABASE_URL;
-if (!url) throw new Error('Set TEST_DATABASE_URL to an empty Postgres database. The tests wipe it.');
-if (!new URL(url).pathname.includes('test')) throw new Error('The test database must have "test" in its name.');
-
-const secret = 'test-secret-that-is-32-characters-long';
-const pool = createPool(url);
-const app = createApp({ pool, jwtSecret: secret, bowlBall: (id, outcome) => bowl(pool, id, 2, outcome) });
-const api = request(app);
+const api = createApi(null, 2);
 let admin: string;
 let fan: string;
 
 beforeAll(async () => {
-  await pool.query('DROP TABLE IF EXISTS predictions, balls, matches, users CASCADE');
-  await migrate(pool);
-  await migrate(pool); // safe to run on every start
+  await resetDatabase();
   await seedDemoMatch(pool, 1);
   await seedUser(pool, 'admin@krikbuzz.test', 'admin-password', 'Admin', 'admin');
   admin = (await api.post('/api/auth/login').send({ email: 'admin@krikbuzz.test', password: 'admin-password' })).body.token;

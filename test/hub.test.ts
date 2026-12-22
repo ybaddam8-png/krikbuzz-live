@@ -2,12 +2,11 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
-import { createPool, migrate } from '../src/db.js';
 import { createHub, type Hub } from '../src/hub.js';
 import { bowl, getMatch, seedDemoMatch, type LiveBall } from '../src/matches.js';
 import { predict } from '../src/predictions.js';
+import { databaseUrl, pool, resetDatabase } from './helpers.js';
 
-const pool = createPool(process.env.TEST_DATABASE_URL!);
 let server: Server;
 let hub: Hub;
 const sockets: WebSocket[] = [];
@@ -26,12 +25,11 @@ async function fan(query: string, on = server) {
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 beforeAll(async () => {
-  await pool.query('DROP TABLE IF EXISTS predictions, balls, matches, users CASCADE');
-  await migrate(pool);
+  await resetDatabase();
   await seedDemoMatch(pool, 20);
   for (let i = 0; i < 5; i++) await save();
   server = createServer();
-  hub = await createHub(pool, server, process.env.TEST_DATABASE_URL!);
+  hub = await createHub(pool, server, databaseUrl);
   await new Promise<void>((resolve) => server.listen(0, resolve));
 });
 afterEach(() => { for (const s of sockets.splice(0)) s.terminate(); });
@@ -83,7 +81,7 @@ it('catches up after losing its database connection', async () => {
 
 it('sends balls to fans on two servers', async () => {
   const other = createServer();
-  const otherHub = await createHub(pool, other, process.env.TEST_DATABASE_URL!);
+  const otherHub = await createHub(pool, other, databaseUrl);
   await new Promise<void>((resolve) => other.listen(0, resolve));
   const fans = [await fan('matchId=demo'), await fan('matchId=demo', other)];
   const ball = await save();

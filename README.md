@@ -10,8 +10,9 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | M2 Live feed and scorecard | Working |
 | M3 WebSocket fan-out and replay | Working |
 | M4 Predictions and leaderboard | Working |
-| M5 Fan chat | Not started |
-| M6 AI commentary and Ask the match | Not started |
+| M5 Fan chat | Working |
+| M6 AI commentary and Ask the match | Built and tested with a stand-in AI, not yet checked with a real key |
+| G2 Innings summary with 3 highlights | Same as M6 |
 | M7 Mobile UI | Not started |
 | G1 Hub on several servers | Working with Postgres `NOTIFY` in place of Redis, tested with two local servers |
 
@@ -46,6 +47,14 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test npm 
 npm run load -- http://localhost:8080
 ```
 
+## Check the AI with a real key
+
+This makes about 8 calls and shows which AI lines pass the fact checks.
+
+```bash
+GEMINI_API_KEY=your-key npx tsx scripts/check-ai.ts
+```
+
 ## Deploy to Azure
 
 ```bash
@@ -66,14 +75,19 @@ scripts/azure-deploy.sh               # every time you want to ship
 - **A locked or repeated prediction returns 409**, with `code` set to `locked` or `duplicate`.
 - **An over cut short is scored on the runs it produced.** Guesses for overs that are never bowled earn 0.
 - **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts.
+- **The chat limit counts blocked messages too**, so abuse cannot be used to flood the moderator.
+- **If the AI is down, chat stays open** with the word list alone. Commentary uses templates, and Ask uses keywords.
+- **Ask covers the current match only**, needs no login, and counts overs from 1 as fans do.
 - **`/ws` needs no login.** The score is public. Without `since`, a fan starts at the next ball.
 
 ## Messages on `/ws`
 
 | `type` | Sent when | Holds |
 |---|---|---|
-| `ball` | Every delivery | `seq`, the delivery and the new score |
+| `ball` | Every delivery | `seq`, the delivery, the new score and the commentary |
 | `leaderboard` | An over with predictions ends | The top 50 |
+| `chat` | A message passes moderation | The message and who sent it |
+| `summary` | An innings ends | A short text and 3 highlights |
 
 Only balls have a `seq`.
 
@@ -84,3 +98,5 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Scoring engine, simulator, storage, auth, tests, Azure scripts | Unit tests, a 200-match simulation, API tests on real Postgres, a kill-and-restart run |
 | 22 Dec | Claude Code | WebSocket hub, replay, load test | Tests that bowl during a replay and cut the database connection, a 50-client run. The first live run showed `NaN` delays, which exposed a gap in the feed during deploys |
 | 22 Dec | Claude Code | Predictions, locking, points, leaderboard | Tests that race predictions against the first ball of an over |
+| 22 Dec | Claude Code | Chat, moderation, commentary, Ask, innings summary | Tests with a stand-in AI that lies, fails and gets blocked. A probe of the real Gemini address showed the documented `mimeType` value was refused, so it was corrected |
+| Live | Gemini 3.5 Flash-Lite | Commentary, summaries, moderation, sorting Ask questions | Code checks every line against the ball data before a fan can see it |

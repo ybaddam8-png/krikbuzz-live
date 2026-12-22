@@ -8,6 +8,7 @@ const schema = z.object({
   ADMIN_PASSWORD: z.string().min(8),
   FAN_EMAIL: z.email(),
   FAN_PASSWORD: z.string().min(8),
+  GEMINI_API_KEY: z.string().optional().transform((key) => key || undefined),
   BALL_INTERVAL_MS: z.coerce.number().int().min(100).max(3000).default(2500),
   OVERS_PER_INNINGS: z.coerce.number().int().min(1).max(50).default(20),
   KEEP_ROUNDS: z.coerce.number().int().min(2).default(3),

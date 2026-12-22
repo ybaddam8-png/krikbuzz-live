@@ -1,6 +1,16 @@
+import { createHash } from 'node:crypto';
 import { bowlingTeam, type Delivery, type MatchState, type WicketKind } from './scoring.js';
 
 export type Rng = () => number; // 0 <= n < 1, like Math.random
+
+/**
+ * The random numbers for one ball. The same seed and seq always give the same delivery, so the
+ * commentary planner can work out the next balls. The seed is secret, so fans cannot.
+ */
+export function rngFor(seed: string, seq: number): Rng {
+  let n = 0;
+  return () => createHash('sha256').update(`${seed}:${seq}:${n++}`).digest().readUInt32BE() / 2 ** 32;
+}
 
 /** Outcomes an admin can ask for by name through /simulate. */
 export const OUTCOMES = ['dot', 'single', 'two', 'three', 'four', 'six', 'wide', 'noball', 'bye', 'legbye', 'wicket'] as const;

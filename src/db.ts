@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS matches (
   title TEXT NOT NULL,
   state JSONB NOT NULL
 );
+-- Decides every delivery of the match. Never send it to a fan: it gives away the future.
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS seed TEXT NOT NULL DEFAULT gen_random_uuid()::text;
 
 -- event is exactly the message fans receive, so a replayed ball is identical to the live one.
 CREATE TABLE IF NOT EXISTS balls (
@@ -40,6 +42,35 @@ CREATE TABLE IF NOT EXISTS predictions (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (match_id, round, innings, over_no, user_id) -- one prediction per fan per over
 );
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  match_id   TEXT NOT NULL REFERENCES matches(id),
+  user_id    BIGINT NOT NULL REFERENCES users(id),
+  text       TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'visible', 'blocked')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+CREATE INDEX IF NOT EXISTS chat_by_user ON chat_messages (user_id, created_at);
+CREATE INDEX IF NOT EXISTS chat_by_match ON chat_messages (match_id, id) WHERE status = 'visible';
+
+-- AI lines written before their ball is bowled. A line is used only if facts match the real ball.
+CREATE TABLE IF NOT EXISTS commentary (
+  match_id TEXT NOT NULL REFERENCES matches(id),
+  seq      BIGINT NOT NULL,
+  kind     TEXT NOT NULL CHECK (kind IN ('ball', 'summary')),
+  facts    TEXT NOT NULL,
+  line     TEXT, -- empty if the AI line was rejected
+  PRIMARY KEY (match_id, seq, kind)
+);
+
+CREATE TABLE IF NOT EXISTS innings_summaries (
+  match_id TEXT NOT NULL REFERENCES matches(id),
+  round    INT NOT NULL,
+  innings  INT NOT NULL,
+  summary  JSONB NOT NULL,
+  PRIMARY KEY (match_id, round, innings)
+);
 `;
 
 export const createPool = (connectionString: string) => {
@@ -53,7 +84,7 @@ export const createPool = (connectionString: string) => {
 export const EVENT_CHANNEL = 'events';
 
 /** Postgres sends this only if the transaction commits, so fans never see something that was not saved. */
-export const notify = (tx: pg.PoolClient, event: { type: string; matchId: string }) =>
+export const notify = (tx: pg.PoolClient, event: object & { type: string; matchId: string }) =>
   tx.query('SELECT pg_notify($1, $2)', [EVENT_CHANNEL, JSON.stringify(event)]);
 
 export const migrate = (pool: pg.Pool) => pool.query(SCHEMA);

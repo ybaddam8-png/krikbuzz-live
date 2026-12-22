@@ -1,17 +1,21 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
+import type { createAsker } from './ask.js';
 import { checkLogin, createFan, createToken, requireAuth } from './auth.js';
+import { hasBlockedWord, postMessage, recentMessages, type Moderator } from './chat.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
 import { BUCKETS, leaderboard, myPredictions, predict } from './predictions.js';
 import { OUTCOMES, type Outcome } from './simulator.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 // The upper limit stops someone sending a huge password to keep the server busy.
-const Signup = z.object({ email, password: z.string().min(6).max(200), name: z.string().trim().min(1).max(60) });
+const Signup = z.object({ email, password: z.string().min(6).max(200), name: z.string().trim().min(1).max(60).refine((n) => !hasBlockedWord(n), 'please choose another name') });
 const Login = z.object({ email, password: z.string().max(200) });
 const Since = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
 const Guess = z.object({ innings: z.int().min(1).max(2), over: z.int().min(0), bucket: z.enum(BUCKETS) });
+const Chat = z.object({ text: z.string().trim().min(1).max(300) });
+const Question = z.object({ question: z.string().trim().min(1).max(300) });
 const Simulate = z.object({ outcome: z.enum(OUTCOMES).optional() });
 
 export interface AppOptions {
@@ -19,9 +23,11 @@ export interface AppOptions {
   jwtSecret: string;
   /** Bowl one ball. Returns null if there is no such match. */
   bowlBall: (matchId: string, outcome?: Outcome) => Promise<LiveBall | null>;
+  isAbusive: Moderator;
+  ask: ReturnType<typeof createAsker>;
 }
 
-export function createApp({ pool, jwtSecret, bowlBall }: AppOptions) {
+export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOptions) {
   const app = express();
   const loggedIn = requireAuth(pool, jwtSecret);
   const matchExists = async (id: string) =>
@@ -81,6 +87,31 @@ export function createApp({ pool, jwtSecret, bowlBall }: AppOptions) {
   app.get('/api/matches/:id/leaderboard', async (req, res) => {
     if (!(await matchExists(req.params.id))) return void notFound(res);
     res.json({ leaderboard: await leaderboard(pool, req.params.id) });
+  });
+
+  app.post('/api/matches/:id/chat', loggedIn, async (req, res) => {
+    const { text } = Chat.parse(req.body);
+    const matchId = String(req.params.id);
+    if (!(await matchExists(matchId))) return void notFound(res);
+    const result = await postMessage(pool, matchId, res.locals.user, text, isAbusive);
+    if (result === 'too-fast') {
+      return void res.status(429).set('Retry-After', '10').json({ error: 'Slow down: 5 messages every 10 seconds' });
+    }
+    if (result === 'abusive') return void res.status(422).json({ error: 'That message breaks the chat rules' });
+    res.status(201).json({ message: result });
+  });
+
+  app.get('/api/matches/:id/chat', async (req, res) => {
+    if (!(await matchExists(req.params.id))) return void notFound(res);
+    res.json({ messages: await recentMessages(pool, req.params.id) });
+  });
+
+  // Open to everyone, like the score. The AI has a daily budget, and keywords take over after that.
+  app.post('/api/matches/:id/ask', async (req, res) => {
+    const { question } = Question.parse(req.body);
+    const answer = await ask(req.params.id, question);
+    if (answer === null) return void notFound(res);
+    res.json({ answer });
   });
 
   app.post('/api/matches/:id/simulate', requireAuth(pool, jwtSecret, 'admin'), async (req, res) => {

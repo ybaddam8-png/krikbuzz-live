@@ -1,12 +1,10 @@
-import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app.js';
-import { createPool, migrate } from '../src/db.js';
 import { bowl, seedDemoMatch } from '../src/matches.js';
 import { hasStarted, nextOver, pointsFor } from '../src/predictions.js';
 import { newMatch } from '../src/scoring.js';
 import type { Outcome } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
+import { createApi, pool, resetDatabase, signup } from './helpers.js';
 
 describe('rules', () => {
   it('gives 10 for the right bucket, 3 for a neighbour and 0 otherwise', () => {
@@ -36,17 +34,12 @@ describe('rules', () => {
   });
 });
 
-const pool = createPool(process.env.TEST_DATABASE_URL!);
-const api = request(createApp({ pool, jwtSecret: 'x'.repeat(32), bowlBall: (id, o) => bowl(pool, id, 3, o) }));
-const tokens: string[] = [];
+const api = createApi();
+const fans: { Authorization: string }[] = [];
 
 beforeAll(async () => {
-  await pool.query('DROP TABLE IF EXISTS predictions, balls, matches, users CASCADE');
-  await migrate(pool);
-  for (const name of ['Asha', 'Bilal', 'Chitra']) {
-    const res = await api.post('/api/auth/signup').send({ email: `${name}@example.com`, password: 'secret1', name });
-    tokens.push(res.body.token);
-  }
+  await resetDatabase();
+  for (const name of ['Asha', 'Bilal', 'Chitra']) fans.push(await signup(api, name));
 });
 beforeEach(async () => {
   await pool.query('TRUNCATE predictions, balls, matches CASCADE');
@@ -55,11 +48,11 @@ beforeEach(async () => {
 afterAll(() => pool.end());
 
 const guess = (fan: number, bucket: string, over = 0, innings = 1) =>
-  api.post('/api/matches/demo/predictions').set({ Authorization: `Bearer ${tokens[fan]}` }).send({ innings, over, bucket });
+  api.post('/api/matches/demo/predictions').set(fans[fan]!).send({ innings, over, bucket });
 const bowlAll = async (...outcomes: Outcome[]) => { for (const o of outcomes) await bowl(pool, 'demo', 3, o); };
 const table = async () => (await api.get('/api/matches/demo/leaderboard')).body.leaderboard as { name: string; points: number; rank: number }[];
 const mine = async (fan: number) =>
-  (await api.get('/api/matches/demo/predictions').set({ Authorization: `Bearer ${tokens[fan]}` })).body.predictions;
+  (await api.get('/api/matches/demo/predictions').set(fans[fan]!)).body.predictions;
 
 describe('api', () => {
   it('scores an over, extras included, and ranks the fans', async () => {
