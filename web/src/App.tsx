@@ -1,22 +1,27 @@
 import { useState } from 'react';
+import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { Session } from './api.js';
+import { Ask } from './Ask.js';
 import { BallFeed } from './BallFeed.js';
+import { Chat } from './Chat.js';
 import { Play } from './Play.js';
 import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
 import { useMatch } from './useMatch.js';
 
 const MATCH = 'demo';
-const VIEWS = ['Live', 'Play', 'Scorecard'] as const;
+const VIEWS = ['Live', 'Play', 'Chat', 'Ask', 'Scorecard'] as const;
 
 export function App() {
-  const { balls, lastResult, info, leaderboard, connection, tryAgain } = useMatch(MATCH);
+  const { balls, info, summary, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
   const [view, setView] = useState<(typeof VIEWS)[number]>('Live');
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
+  const [expired, setExpired] = useState(false);
   const last = balls.at(-1);
 
-  function changeSession(next: Session | null) {
+  function changeSession(next: Session | null, hasExpired = false) {
+    setExpired(hasExpired);
     if (next) localStorage.setItem('session', JSON.stringify(next));
     else localStorage.removeItem('session');
     setSession(next);
@@ -46,12 +51,18 @@ export function App() {
             {connection !== 'live' && (
               <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>
             )}
-            {view === 'Live' && lastResult && <p className="last-result">Last match: {lastResult}</p>}
+            {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
+            {view === 'Live' && summary && <Summary summary={summary} isThisMatch={summary.round === last.round} />}
             {view === 'Live' && <BallFeed balls={balls} />}
             {view === 'Play' && (
               <Play matchId={MATCH} session={session} last={last} oversPerInnings={info.oversPerInnings}
-                pushed={leaderboard} isLive={connection === 'live'} onSession={changeSession} />
+                pushed={leaderboard} isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
             )}
+            {view === 'Chat' && (
+              <Chat matchId={MATCH} session={session} messages={messages} addMessages={addMessages}
+                isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
+            )}
+            {view === 'Ask' && <Ask matchId={MATCH} />}
             {view === 'Scorecard' && <Scorecard balls={balls} />}
           </main>
           <Announcer balls={balls} last={last} />
@@ -74,6 +85,17 @@ export function App() {
         </main>
       )}
     </>
+  );
+}
+
+function Summary({ summary, isThisMatch }: { summary: InningsSummary; isThisMatch: boolean }) {
+  return (
+    <section className="panel" aria-labelledby="summary">
+      <h2 id="summary">{summary.battingTeam} innings</h2>
+      {!isThisMatch && <p className="hint">From the last match</p>}
+      <p>{summary.text}</p>
+      <ul className="highlights">{summary.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
+    </section>
   );
 }
 

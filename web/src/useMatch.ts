@@ -1,19 +1,30 @@
 import { useEffect, useReducer, useState } from 'react';
+import type { ChatMessage } from '../../src/chat.js';
+import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { LeaderboardRow } from '../../src/predictions.js';
-import { addBalls, emptyFeed, retryDelay } from './feed.js';
+import { api } from './api.js';
+import { addBalls, mergeMessages, retryDelay } from './feed.js';
 
 export type Connection = 'loading' | 'live' | 'reconnecting' | 'failed';
-interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number }
+interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; latestSummary: InningsSummary | null }
+
+type LiveEvent =
+  | LiveBall
+  | { type: 'leaderboard'; leaderboard: LeaderboardRow[] }
+  | { type: 'chat'; message: ChatMessage }
+  | { type: 'summary'; summary: InningsSummary };
 
 const SILENCE_MS = 10_000; // a ball comes every 2.5 seconds, so silence means the connection is dead
 
 /** Follows one match. Every number on screen is worked out from the balls this returns. */
 export function useMatch(matchId: string) {
-  const [feed, add] = useReducer(addBalls, emptyFeed);
+  const [balls, add] = useReducer(addBalls, []);
+  const [messages, addMessages] = useReducer(mergeMessages, []);
   const [info, setInfo] = useState<MatchInfo | null>(null);
   const [connection, setConnection] = useState<Connection>('loading');
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[] | null>(null);
+  const [summary, setSummary] = useState<InningsSummary | null>(null);
   const [run, setRun] = useState(0); // goes up when the fan presses "Try again"
 
   useEffect(() => {
@@ -29,14 +40,12 @@ export function useMatch(matchId: string) {
     async function connect() {
       clearTimeout(retry);
       try {
-        if (lastSeq === null) {
-          const res = await fetch(`/api/matches/${matchId}`, { signal: AbortSignal.timeout(10_000) });
-          if (!res.ok) throw new Error(`The server answered ${res.status}`);
-          const { match } = (await res.json()) as { match: MatchInfo };
-          if (stopped || socket) return; // closed, or coming back online already connected us
-          setInfo(match);
-          lastSeq = match.firstSeq - 1; // start from the first ball of this match
-        }
+        // Asked on every return too: missed balls are replayed, but a missed summary is not.
+        const { match } = await api<{ match: MatchInfo }>(`/matches/${matchId}`);
+        if (stopped || socket) return; // closed, or coming back online already connected us
+        setInfo(match);
+        setSummary(match.latestSummary);
+        lastSeq ??= match.firstSeq - 1; // start from the first ball of this match
       } catch {
         return lost();
       }
@@ -50,8 +59,10 @@ export function useMatch(matchId: string) {
       heard();
       ws.onmessage = (message) => {
         heard();
-        const event = JSON.parse(message.data) as LiveBall | { type: 'leaderboard'; leaderboard: LeaderboardRow[] } | { type: 'chat' | 'summary' };
+        const event = JSON.parse(message.data) as LiveEvent;
         if (event.type === 'leaderboard') setLeaderboard(event.leaderboard);
+        if (event.type === 'chat') addMessages([event.message]);
+        if (event.type === 'summary') setSummary(event.summary);
         if (event.type !== 'ball') return;
         lastSeq = event.seq;
         attempt = 0;
@@ -99,5 +110,5 @@ export function useMatch(matchId: string) {
   }, [matchId, run]);
 
   const tryAgain = () => { setConnection('loading'); setRun((n) => n + 1); };
-  return { ...feed, info, leaderboard, connection, tryAgain };
+  return { balls, info, summary, leaderboard, messages, addMessages, connection, tryAgain };
 }

@@ -5,14 +5,13 @@ import { api, type Session } from './api.js';
 import { AuthForm } from './AuthForm.js';
 import { Predict } from './Predict.js';
 
-export function Play({ matchId, session, last, oversPerInnings, pushed, isLive, onSession }: {
+export function Play({ matchId, session, last, oversPerInnings, pushed, isLive, onLogin, onExpired }: {
   matchId: string; session: Session | null; last: LiveBall; oversPerInnings: number;
   pushed: LeaderboardRow[] | null; // sent by the server each time points are given out
-  isLive: boolean; onSession: (session: Session | null) => void;
+  isLive: boolean; onLogin: (session: Session) => void; onExpired: () => void;
 }) {
   const [board, setBoard] = useState(pushed);
   const [failed, setFailed] = useState(false);
-  const [expired, setExpired] = useState(false);
 
   const load = useCallback(() => {
     setFailed(false);
@@ -25,11 +24,10 @@ export function Play({ matchId, session, last, oversPerInnings, pushed, isLive, 
 
   return (
     <>
-      {expired && !session && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
       {session ? (
         <Predict key={session.user.id} matchId={matchId} session={session} last={last} oversPerInnings={oversPerInnings}
-          scoredAt={pushed} onGuess={load} onExpired={() => { setExpired(true); onSession(null); }} />
-      ) : <AuthForm onLogin={(s) => { setExpired(false); onSession(s); }} />}
+          scoredAt={pushed} onGuess={load} onExpired={onExpired} />
+      ) : <AuthForm title="Log in to predict" hint="Guess how many runs the next over brings, and climb the leaderboard." onLogin={onLogin} />}
 
       <section className="panel" aria-labelledby="board">
         <h2 id="board">Leaderboard</h2>

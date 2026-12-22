@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { commentaryFor, summariseInnings } from './commentary.js';
+import { commentaryFor, summariseInnings, type InningsSummary } from './commentary.js';
 import { inTransaction, notify } from './db.js';
 import { nextOver, scorePredictions } from './predictions.js';
 import { applyBall, buildScorecard, newMatch, scoreOf, type BallEvent, type MatchState } from './scoring.js';
@@ -73,7 +73,7 @@ export async function listMatches(pool: pg.Pool) {
 /** One match with the full scorecard of every innings played so far. */
 export async function getMatch(pool: pg.Pool, matchId: string) {
   // One statement, so the score and the balls are from the same moment.
-  const { rows } = await pool.query<{ title: string; state: MatchState; balls: BallEvent[] | null; summary: object | null }>(
+  const { rows } = await pool.query<{ title: string; state: MatchState; balls: BallEvent[] | null; summary: InningsSummary | null }>(
     `SELECT m.title, m.state,
             (SELECT jsonb_agg(b.event ORDER BY b.seq) FROM balls b
               WHERE b.match_id = m.id AND b.round = (m.state->>'round')::int) AS balls,

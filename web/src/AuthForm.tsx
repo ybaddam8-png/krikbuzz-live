@@ -1,7 +1,7 @@
 import { useState, type SubmitEvent } from 'react';
 import { api, type Session } from './api.js';
 
-export function AuthForm({ onLogin }: { onLogin: (session: Session) => void }) {
+export function AuthForm({ title, hint, onLogin }: { title: string; hint: string; onLogin: (session: Session) => void }) {
   const [isNew, setIsNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -22,8 +22,8 @@ export function AuthForm({ onLogin }: { onLogin: (session: Session) => void }) {
 
   return (
     <form className="panel" onSubmit={submit}>
-      <h2>{isNew ? 'Create an account' : 'Log in to predict'}</h2>
-      <p className="hint">Guess how many runs the next over brings, and climb the leaderboard.</p>
+      <h2>{isNew ? 'Create an account' : title}</h2>
+      <p className="hint">{hint}</p>
       {isNew && (
         <label>Name on the leaderboard
           <input name="name" autoComplete="nickname" maxLength={60} required />

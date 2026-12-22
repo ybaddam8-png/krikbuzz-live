@@ -46,6 +46,8 @@ If no ball arrives for 10 seconds, the client closes the connection itself and r
 
 The page works out which over is open for guesses, so the buttons change the moment a ball arrives. That is only a convenience: the server checks again, under a lock, when the guess is sent.
 
+Missed balls are replayed over the WebSocket. Missed chat messages, points and summaries are not: the page asks the API for the latest ones each time it reconnects.
+
 The login token is kept in `localStorage`. It is simple and survives a reload, but a script injected into the page could read it. React escapes every name and message, and the page loads no outside scripts. A cookie that scripts cannot read would be safer, and would need protection against forged requests.
 
 ## Data model

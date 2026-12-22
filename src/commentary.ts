@@ -64,6 +64,8 @@ export function isGrounded(line: string, b: BallEvent): boolean {
 // ---------- One innings ----------
 
 export interface Summary { text: string; highlights: string[] }
+/** A summary as stored and sent. */
+export interface InningsSummary extends Summary { round: number; innings: number; battingTeam: string; source: 'ai' | 'template' }
 
 /** The innings in three highlights, every number worked out from the stored balls. */
 export function summarise(balls: BallEvent[]): Summary {
@@ -116,7 +118,7 @@ export async function summariseInnings(tx: pg.PoolClient, last: BallEvent) {
     [last.matchId, last.round, last.innings]);
   const summary = summarise(rows.map((r) => r.event));
   const line = await prepared(tx, last.matchId, last.seq, 'summary', summaryFacts(summary));
-  const saved = {
+  const saved: InningsSummary = {
     round: last.round, innings: last.innings, battingTeam: last.battingTeam,
     text: line ?? summary.text, highlights: summary.highlights, source: line ? 'ai' : 'template',
   };

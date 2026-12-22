@@ -48,12 +48,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .players small { font-weight: 500; font-size: 17px; }
 
 nav { position: sticky; top: 0; z-index: 1; display: flex; background: var(--bg); border-bottom: 1px solid var(--line); }
-nav button { flex: 1; min-height: 48px; border: 0; background: none; color: var(--soft); border-bottom: 3px solid transparent; }
+nav button { flex: 1 1 auto; padding: 0 6px; min-height: 48px; border: 0; background: none; color: var(--soft); border-bottom: 3px solid transparent; }
 nav button[aria-current] { color: var(--ink); font-weight: 650; border-color: var(--cherry); }
 nav button:focus-visible { outline-offset: -4px; }
 
 .notice { padding: 10px 16px; background: #ffd98a; color: #3d2a00; }
-.last-result { padding: 10px 16px; color: var(--soft); border-bottom: 1px solid var(--line); font-size: 15px; }
 .feed { list-style: none; padding: 0; }
 .ball { display: grid; grid-template-columns: 36px auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .when { font: 500 18px/34px var(--display); font-variant-numeric: tabular-nums; color: var(--soft); }
@@ -94,6 +93,15 @@ input { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding:
 .guesses li { display: grid; grid-template-columns: 1fr auto 64px; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
 .guesses strong { text-align: right; }
 .guesses strong:not(.won) { font-weight: 400; color: var(--soft); }
+.messages { list-style: none; padding: 0; margin-top: 16px; }
+.messages li { padding: 10px 8px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.send { display: flex; align-items: flex-end; gap: 8px; }
+.send label { flex: 1; }
+.send .primary { width: auto; min-height: 48px; margin: 0; padding: 0 18px; }
+.primary[aria-disabled='true'] { opacity: 0.75; cursor: default; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.examples button { min-height: 44px; padding: 0 12px; border: 1px solid var(--soft); border-radius: 6px; background: none; font-size: 15px; }
+.highlights { padding-left: 20px; margin-top: 8px; }
 .rank { display: inline-block; min-width: 28px; font: 700 18px/1 var(--display); }
 .me { background: var(--fill); }
 tbody th { overflow-wrap: anywhere; }

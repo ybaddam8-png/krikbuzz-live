@@ -5,21 +5,20 @@ import { nextOver } from '../src/predictions.js';
 import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
-import { addBalls, emptyFeed, openOver, retryDelay } from '../web/src/feed.js';
+import { addBalls, mergeMessages, openOver, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
   .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
 
 it('ignores repeated balls after a reconnect', () => {
-  const first = addBalls(emptyFeed, balls.slice(0, 4));
-  expect(addBalls(first, balls.slice(2, 6)).balls.map((b) => b.seq)).toEqual([1, 2, 3, 4, 5, 6]);
+  const first = addBalls([], balls.slice(0, 4));
+  expect(addBalls(first, balls.slice(2, 6)).map((b) => b.seq)).toEqual([1, 2, 3, 4, 5, 6]);
 });
-it('starts again with each new match and remembers the last result', () => {
-  const feed = addBalls(emptyFeed, balls);
+it('starts again with each new match', () => {
+  const feed = addBalls([], balls);
   const round = balls.at(-1)!.round;
   expect(round).toBeGreaterThan(1);
-  expect(feed.balls.every((b) => b.round === round)).toBe(true);
-  expect(feed.lastResult).toBe(balls.findLast((b) => b.round === round - 1)!.result);
+  expect(feed.every((b) => b.round === round)).toBe(true);
 });
 it('waits longer after each failure, up to 15 seconds', () => {
   expect([0, 1, 2, 10].map((n) => retryDelay(n, 1))).toEqual([1000, 2000, 4000, 15_000]);
@@ -33,4 +32,10 @@ it('opens the same over for guesses as the server does, on every ball', () => {
     expect(openOver(event as LiveBall, 3)).toEqual(server && { round: next.round, ...server });
     state = next;
   }
+});
+it('shows a chat message once, in order, whether it was loaded or arrived live', () => {
+  const m = (id: string, at: number) => ({ id, userId: '1', name: 'Asha', text: id, at });
+  const live = mergeMessages([], [m('9', 90)]);
+  expect(mergeMessages(live, [m('8', 80), m('9', 90), m('10', 100)]).map((x) => x.id)).toEqual(['8', '9', '10']);
+  expect(mergeMessages([], Array.from({ length: 130 }, (_, i) => m(String(i), i)))).toHaveLength(100);
 });

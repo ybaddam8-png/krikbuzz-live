@@ -1,26 +1,20 @@
+import type { ChatMessage } from '../../src/chat.js';
 import type { LiveBall } from '../../src/matches.js';
 
-export interface Feed {
-  balls: LiveBall[]; // every ball of the current match, oldest first
-  lastResult: string | null; // how the previous match ended
-}
-
-export const emptyFeed: Feed = { balls: [], lastResult: null };
-
 /** Add new balls in order. Repeats are ignored, and a new round starts a fresh match. */
-export function addBalls(feed: Feed, incoming: LiveBall[]): Feed {
-  let { balls, lastResult } = feed;
+export function addBalls(balls: LiveBall[], incoming: LiveBall[]): LiveBall[] {
   for (const ball of incoming) {
     const last = balls.at(-1);
     if (last && ball.seq <= last.seq) continue;
-    if (last && ball.round !== last.round) {
-      lastResult = last.result ?? lastResult;
-      balls = [ball];
-    } else {
-      balls = [...balls, ball];
-    }
+    balls = last && ball.round !== last.round ? [ball] : [...balls, ball];
   }
-  return { balls, lastResult };
+  return balls;
+}
+
+/** Combine loaded and live messages, oldest first. The same message can arrive both ways. */
+export function mergeMessages(list: ChatMessage[], more: ChatMessage[]): ChatMessage[] {
+  const byId = new Map([...list, ...more].map((m) => [m.id, m]));
+  return [...byId.values()].sort((a, b) => a.at - b.at).slice(-100);
 }
 
 /** The over a fan can guess now, or null in the last over of a match. The server has the final say. */
