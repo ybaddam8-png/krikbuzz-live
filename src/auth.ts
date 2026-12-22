@@ -1,0 +1,78 @@
+import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import type { NextFunction, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
+import type pg from 'pg';
+
+export type Role = 'fan' | 'admin';
+export interface User { id: string; email: string; name: string; role: Role }
+
+// scrypt is built into Node and runs off the main thread, so a login never delays a ball.
+const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  const key = await scryptAsync(password, salt, 64);
+  return `${salt.toString('hex')}:${key.toString('hex')}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const [salt, key] = stored.split(':') as [string, string];
+  const actual = await scryptAsync(password, Buffer.from(salt, 'hex'), 64);
+  return timingSafeEqual(actual, Buffer.from(key, 'hex'));
+}
+
+export const createToken = (user: User, secret: string) =>
+  jwt.sign({}, secret, { subject: user.id, expiresIn: '7d', algorithm: 'HS256' });
+
+const PUBLIC_FIELDS = 'id, email, name, role';
+
+/** Returns null when the email is already taken. Everyone who signs up is a fan. */
+export async function createFan(pool: pg.Pool, email: string, password: string, name: string): Promise<User | null> {
+  const { rows } = await pool.query<User>(
+    `INSERT INTO users (email, name, password_hash) VALUES ($1, $2, $3)
+     ON CONFLICT (email) DO NOTHING RETURNING ${PUBLIC_FIELDS}`,
+    [email, name, await hashPassword(password)]);
+  return rows[0] ?? null;
+}
+
+// Checked when the email is unknown, so both kinds of failed login take the same time.
+const dummyHash = hashPassword(randomBytes(16).toString('hex'));
+
+export async function checkLogin(pool: pg.Pool, email: string, password: string): Promise<User | null> {
+  const { rows } = await pool.query<User & { password_hash: string }>(
+    `SELECT ${PUBLIC_FIELDS}, password_hash FROM users WHERE email = $1`, [email]);
+  const row = rows[0];
+  const ok = await verifyPassword(password, row?.password_hash ?? (await dummyHash));
+  if (!row || !ok) return null;
+  const { password_hash: _hash, ...user } = row;
+  return user;
+}
+
+/** Create or update a test login from the environment. This is the only way to make an admin. */
+export async function seedUser(pool: pg.Pool, email: string, password: string, name: string, role: Role) {
+  await pool.query(
+    `INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = EXCLUDED.role`,
+    [email.toLowerCase(), name, await hashPassword(password), role]);
+}
+
+/** Lets a request through only with a valid token. Pass a role to require it as well. */
+export const requireAuth = (pool: pg.Pool, secret: string, role?: Role) =>
+  async (req: Request, res: Response, next: NextFunction) => {
+    const token = /^Bearer (.+)$/i.exec(req.headers.authorization ?? '')?.[1];
+    let userId: string | undefined;
+    try {
+      userId = token && (jwt.verify(token, secret, { algorithms: ['HS256'] }) as jwt.JwtPayload).sub;
+    } catch {
+      // An expired or forged token is treated like a missing one.
+    }
+    // The role comes from the database, not the token, so a role change works at once.
+    const user = userId
+      ? (await pool.query<User>(`SELECT ${PUBLIC_FIELDS} FROM users WHERE id = $1`, [userId])).rows[0]
+      : undefined;
+    if (!user) return void res.status(401).json({ error: 'Log in first' });
+    if (role && user.role !== role) return void res.status(403).json({ error: `Only an ${role} can do this` });
+    res.locals.user = user;
+    next();
+  };

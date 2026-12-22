@@ -1,0 +1,223 @@
+// The cricket rules. Everything here is pure: same input, same output, no database or clock.
+
+export type ExtraType = 'wide' | 'noball' | 'bye' | 'legbye';
+export type WicketKind = 'bowled' | 'caught' | 'lbw' | 'stumped' | 'runout';
+
+/** What happened on one delivery, before the score is worked out. */
+export interface Delivery {
+  batRuns: number;
+  extraType: ExtraType | null;
+  /** All extra runs, including the 1-run penalty for a wide or no-ball. */
+  extraRuns: number;
+  wicket: { kind: WicketKind; fielder: string | null } | null;
+}
+
+export interface Team {
+  name: string;
+  short: string;
+  players: string[]; // batting order; the last five also bowl
+}
+
+export interface MatchState {
+  round: number; // goes up by one each time the demo match restarts
+  innings: 1 | 2;
+  oversPerInnings: number;
+  teams: [Team, Team]; // teams[0] bats first
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  ballsInOver: number; // deliveries so far in this over, legal or not
+  target: number | null;
+  striker: number; // index into the batting side's players
+  nonStriker: number;
+  nextBatter: number;
+  freeHit: boolean;
+  lastSeq: number;
+}
+
+export interface BallEvent {
+  type: 'ball';
+  matchId: string;
+  seq: number;
+  round: number;
+  innings: 1 | 2;
+  over: number; // 0-based: the ball shown as "4.3" has over 4
+  ball: number; // legal balls bowled in this over so far, this one included
+  legal: boolean;
+  battingTeam: string;
+  striker: string;
+  nonStriker: string;
+  bowler: string;
+  batRuns: number;
+  extraType: ExtraType | null;
+  extraRuns: number;
+  totalRuns: number;
+  freeHit: boolean;
+  wicket: { kind: WicketKind; batter: string; fielder: string | null } | null;
+  score: Score;
+  overComplete: boolean;
+  inningsComplete: boolean;
+  matchComplete: boolean;
+  result: string | null;
+}
+
+export interface Score {
+  runs: number;
+  wickets: number;
+  overs: string;
+  runRate: number;
+  target: number | null;
+}
+
+export const formatOvers = (legalBalls: number) => `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+
+/** Runs per six legal balls, to two decimals. Zero before the first legal ball. */
+export const runRate = (runs: number, legalBalls: number) =>
+  legalBalls === 0 ? 0 : Math.round((runs * 600) / legalBalls) / 100;
+
+export const battingTeam = (s: MatchState) => s.teams[s.innings - 1]!;
+export const bowlingTeam = (s: MatchState) => s.teams[s.innings === 1 ? 1 : 0]!;
+
+/** The last five players take an over each in turn, so nobody bowls two in a row. */
+export function currentBowler(s: MatchState): string {
+  const bowlers = bowlingTeam(s).players.slice(-5);
+  return bowlers[Math.floor(s.legalBalls / 6) % bowlers.length]!;
+}
+
+export const scoreOf = (s: MatchState): Score => ({
+  runs: s.runs,
+  wickets: s.wickets,
+  overs: formatOvers(s.legalBalls),
+  runRate: runRate(s.runs, s.legalBalls),
+  target: s.target,
+});
+
+const freshInnings = {
+  runs: 0, wickets: 0, legalBalls: 0, ballsInOver: 0,
+  striker: 0, nonStriker: 1, nextBatter: 2, freeHit: false,
+};
+
+export const newMatch = (teams: [Team, Team], oversPerInnings: number, round = 1, lastSeq = 0): MatchState => ({
+  ...freshInnings, round, innings: 1, oversPerInnings, teams, target: null, lastSeq,
+});
+
+/** Apply one delivery. Returns the event to store and send, and the state for the next ball. */
+export function applyBall(s: MatchState, matchId: string, d: Delivery): { event: BallEvent; next: MatchState } {
+  const legal = d.extraType !== 'wide' && d.extraType !== 'noball';
+  const totalRuns = d.batRuns + d.extraRuns;
+  const batters = battingTeam(s).players;
+
+  const n: MatchState = {
+    ...s,
+    lastSeq: s.lastSeq + 1,
+    runs: s.runs + totalRuns,
+    wickets: s.wickets + (d.wicket ? 1 : 0),
+    legalBalls: s.legalBalls + (legal ? 1 : 0),
+    ballsInOver: s.ballsInOver + 1,
+    // A no-ball gives a free hit, and a wide on a free hit does not use it up.
+    freeHit: d.extraType === 'noball' || (s.freeHit && d.extraType === 'wide'),
+  };
+
+  // The penalty run for a wide or no-ball is not run by the batters, so it never changes strike.
+  const runsRun = totalRuns - (legal ? 0 : 1);
+  if (d.wicket) {
+    n.striker = s.nextBatter;
+    n.nextBatter = s.nextBatter + 1;
+  }
+  const swap = () => { [n.striker, n.nonStriker] = [n.nonStriker, n.striker]; };
+  if (runsRun % 2 === 1) swap();
+
+  const overComplete = legal && n.legalBalls % 6 === 0;
+  if (overComplete) {
+    swap();
+    n.ballsInOver = 0;
+  }
+
+  const chased = s.target !== null && n.runs >= s.target;
+  const inningsComplete = n.wickets === 10 || n.legalBalls === s.oversPerInnings * 6 || chased;
+  const matchComplete = inningsComplete && s.innings === 2;
+
+  const event: BallEvent = {
+    type: 'ball',
+    matchId,
+    seq: n.lastSeq,
+    round: s.round,
+    innings: s.innings,
+    over: Math.floor(s.legalBalls / 6),
+    ball: (s.legalBalls % 6) + (legal ? 1 : 0),
+    legal,
+    battingTeam: battingTeam(s).name,
+    striker: batters[s.striker]!,
+    nonStriker: batters[s.nonStriker]!,
+    bowler: currentBowler(s),
+    batRuns: d.batRuns,
+    extraType: d.extraType,
+    extraRuns: d.extraRuns,
+    totalRuns,
+    freeHit: s.freeHit,
+    wicket: d.wicket && { ...d.wicket, batter: batters[s.striker]! },
+    score: scoreOf(n),
+    overComplete,
+    inningsComplete,
+    matchComplete,
+    result: matchComplete ? describeResult(n) : null,
+  };
+
+  if (matchComplete) {
+    // The side that batted second bats first next time.
+    return { event, next: newMatch([s.teams[1], s.teams[0]], s.oversPerInnings, s.round + 1, n.lastSeq) };
+  }
+  if (inningsComplete) {
+    return { event, next: { ...n, ...freshInnings, innings: 2, target: n.runs + 1 } };
+  }
+  return { event, next: n };
+}
+
+function describeResult(s: MatchState): string {
+  const target = s.target!;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  if (s.runs >= target) return `${s.teams[1].name} won by ${plural(10 - s.wickets, 'wicket')}`;
+  if (s.runs === target - 1) return 'Match tied';
+  return `${s.teams[0].name} won by ${plural(target - 1 - s.runs, 'run')}`;
+}
+
+export interface BattingLine { name: string; runs: number; balls: number; fours: number; sixes: number; out: string | null }
+export interface BowlingLine { name: string; overs: string; runs: number; wickets: number }
+export interface Scorecard { batting: BattingLine[]; bowling: BowlingLine[]; extras: number }
+
+/** Rebuild the full scorecard from the stored balls of one innings. */
+export function buildScorecard(balls: BallEvent[]): Scorecard {
+  const batting = new Map<string, BattingLine>();
+  const bowling = new Map<string, BowlingLine & { legal: number }>();
+  let extras = 0;
+
+  const batter = (name: string) => {
+    if (!batting.has(name)) batting.set(name, { name, runs: 0, balls: 0, fours: 0, sixes: 0, out: null });
+    return batting.get(name)!;
+  };
+
+  for (const b of balls) {
+    const striker = batter(b.striker);
+    batter(b.nonStriker);
+    striker.runs += b.batRuns;
+    if (b.extraType !== 'wide') striker.balls++; // a no-ball counts as faced, a wide does not
+    if (b.batRuns === 4) striker.fours++;
+    if (b.batRuns === 6) striker.sixes++;
+    if (b.wicket) batter(b.wicket.batter).out = b.wicket.kind;
+    extras += b.extraRuns;
+
+    if (!bowling.has(b.bowler)) bowling.set(b.bowler, { name: b.bowler, overs: '0.0', runs: 0, wickets: 0, legal: 0 });
+    const bowler = bowling.get(b.bowler)!;
+    if (b.legal) bowler.legal++;
+    bowler.overs = formatOvers(bowler.legal);
+    // Byes and leg-byes are not the bowler's fault, and neither is a run-out their wicket.
+    bowler.runs += b.batRuns + (b.legal ? 0 : b.extraRuns);
+    if (b.wicket && b.wicket.kind !== 'runout') bowler.wickets++;
+  }
+
+  return {
+    batting: [...batting.values()],
+    bowling: [...bowling.values()].map(({ legal: _legal, ...line }) => line),
+    extras,
+  };
+}

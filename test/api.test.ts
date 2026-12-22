@@ -1,0 +1,129 @@
+import request from 'supertest';
+import jwt from 'jsonwebtoken';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { seedUser } from '../src/auth.js';
+import { createPool, migrate } from '../src/db.js';
+import { bowl, seedDemoMatch } from '../src/matches.js';
+import type { BallEvent } from '../src/scoring.js';
+import { startTicker } from '../src/ticker.js';
+
+const url = process.env.TEST_DATABASE_URL;
+if (!url) throw new Error('Set TEST_DATABASE_URL to an empty Postgres database. The tests wipe it.');
+if (!new URL(url).pathname.includes('test')) throw new Error('The test database must have "test" in its name.');
+
+const secret = 'test-secret-that-is-32-characters-long';
+const pool = createPool(url);
+const app = createApp({ pool, jwtSecret: secret, keepRounds: 2 });
+const api = request(app);
+let admin: string;
+let fan: string;
+
+beforeAll(async () => {
+  await pool.query('DROP TABLE IF EXISTS balls, matches, users CASCADE');
+  await migrate(pool);
+  await migrate(pool); // safe to run on every start
+  await seedDemoMatch(pool, 1);
+  await seedUser(pool, 'admin@krikbuzz.test', 'admin-password', 'Admin', 'admin');
+  admin = (await api.post('/api/auth/login').send({ email: 'admin@krikbuzz.test', password: 'admin-password' })).body.token;
+  fan = (await api.post('/api/auth/signup').send({ email: 'Fan@Example.com', password: 'secret1', name: 'Asha' })).body.token;
+});
+afterAll(() => pool.end());
+
+const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
+const simulate = (token: string, body: object = {}) => api.post('/api/matches/demo/simulate').set(bearer(token)).send(body);
+
+it('reports health', async () => {
+  const res = await api.get('/api/health');
+  expect(res.status).toBe(200);
+  expect(res.body).toEqual({ status: 'ok' });
+});
+
+describe('auth', () => {
+  it('logs in with any letter case and never returns the password hash', async () => {
+    const res = await api.post('/api/auth/login').send({ email: 'FAN@example.com', password: 'secret1' });
+    expect(res.status).toBe(200);
+    expect(res.body.token).toBeTypeOf('string');
+    expect(res.body.user).toEqual({ id: expect.any(String), email: 'fan@example.com', name: 'Asha', role: 'fan' });
+  });
+  it('ignores a role sent at signup', async () => {
+    const res = await api.post('/api/auth/signup').send({ email: 'sly@example.com', password: 'secret1', name: 'Sly', role: 'admin' });
+    expect(res.status).toBe(201);
+    expect(res.body.user.role).toBe('fan');
+    expect((await simulate(res.body.token)).status).toBe(403);
+  });
+  it('rejects a taken email, a bad body and a wrong login', async () => {
+    const signup = (body: object) => api.post('/api/auth/signup').send(body);
+    expect((await signup({ email: 'fan@example.com', password: 'secret1', name: 'X' })).status).toBe(409);
+    expect((await signup({ email: 'nope', password: 'secret1', name: 'X' })).status).toBe(400);
+    expect((await signup({ email: 'a@b.co', password: '123', name: 'X' })).status).toBe(400);
+    expect((await api.post('/api/auth/login').send({ email: 'fan@example.com', password: 'wrong' })).status).toBe(401);
+    expect((await api.post('/api/auth/login').send({ email: 'ghost@example.com', password: 'wrong' })).status).toBe(401);
+    expect((await api.post('/api/auth/login').type('json').send('{oops')).status).toBe(400);
+  });
+  it('refuses missing, forged, unsigned and expired tokens', async () => {
+    expect((await api.post('/api/matches/demo/simulate')).status).toBe(401);
+    const payload = { role: 'admin' };
+    const bad = [
+      'rubbish',
+      jwt.sign(payload, 'some-other-secret', { subject: '1' }),
+      jwt.sign(payload, '', { subject: '1', algorithm: 'none' }),
+      jwt.sign(payload, secret, { subject: '1', expiresIn: -1 }),
+    ];
+    for (const token of bad) expect((await simulate(token)).status).toBe(401);
+  });
+  it('lets only an admin simulate', async () => {
+    expect((await simulate(fan)).status).toBe(403);
+    const res = await simulate(admin, { outcome: 'four' });
+    expect(res.status).toBe(201);
+    expect(res.body.ball).toMatchObject({ type: 'ball', batRuns: 4 });
+    expect((await simulate(admin, { outcome: 'hat-trick' })).status).toBe(400);
+  });
+});
+
+describe('live feed', () => {
+  it('returns every ball after since, in order', async () => {
+    for (let i = 0; i < 4; i++) await bowl(pool, 'demo', 2);
+    const all = (await api.get('/api/matches/demo/balls')).body.balls as BallEvent[];
+    const after = (await api.get(`/api/matches/demo/balls?since=${all[1]!.seq}`)).body.balls;
+    expect(after).toEqual(all.slice(2));
+  });
+  it('gives each ball its own seq when many are bowled at once', async () => {
+    const before = (await api.get('/api/matches')).body.matches[0].lastSeq;
+    const balls = await Promise.all(Array.from({ length: 40 }, () => bowl(pool, 'demo', 1000)));
+    expect(balls.map((b) => b!.seq).sort((a, b) => a - b)).toEqual(Array.from({ length: 40 }, (_, i) => before + 1 + i));
+  });
+  it('shows a scorecard that agrees with the score', async () => {
+    const { match } = (await api.get('/api/matches/demo')).body;
+    for (const inn of match.scorecard) {
+      const bat = inn.batting.reduce((n: number, b: { runs: number }) => n + b.runs, 0);
+      expect(bat + inn.extras).toBe(inn.score.runs);
+    }
+    expect(match.scorecard.at(-1).score).toEqual(match.score);
+  });
+  it('keeps only recent matches', async () => {
+    while ((await bowl(pool, 'demo', 2))!.matchComplete === false);
+    const { rows } = await pool.query("SELECT count(DISTINCT round)::int AS n FROM balls WHERE match_id = 'demo'");
+    expect(rows[0].n).toBe(1); // the finished match; the next one has no balls yet
+  });
+  it('rejects a bad since and an unknown match', async () => {
+    expect((await api.get('/api/matches/demo/balls?since=abc')).status).toBe(400);
+    expect((await api.get('/api/matches/demo/balls?since=-1')).status).toBe(400);
+    expect((await api.get('/api/matches/none/balls')).status).toBe(404);
+    expect((await api.get('/api/matches/none')).status).toBe(404);
+    expect((await api.get('/api/nothing')).status).toBe(404);
+  });
+});
+
+it('runs one ticker at a time and hands over when the leader stops', async () => {
+  const beats: string[] = [];
+  const start = (name: string) => startTicker(url, 40, async () => beats.push(name));
+  const stopA = start('a');
+  await expect.poll(() => beats.length).toBeGreaterThan(2);
+  const stopB = start('b');
+  await new Promise((r) => setTimeout(r, 200));
+  expect(new Set(beats)).toEqual(new Set(['a']));
+  await stopA();
+  await expect.poll(() => beats.includes('b')).toBe(true);
+  await stopB();
+});
