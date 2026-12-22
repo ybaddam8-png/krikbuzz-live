@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { Session } from './api.js';
@@ -19,6 +19,14 @@ export function App() {
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
   const [expired, setExpired] = useState(false);
   const last = balls.at(-1);
+  const freshSeq = useFreshSeq(last?.seq ?? 0, connection === 'live', view);
+  const ground = useRef<HTMLDivElement>(null);
+
+  // A fan who opens a tab from far down the page starts at the top of that tab.
+  useLayoutEffect(() => {
+    const top = ground.current!.offsetHeight;
+    if (window.scrollY > top) window.scrollTo(0, top);
+  }, [view]);
 
   function changeSession(next: Session | null, hasExpired = false) {
     setExpired(hasExpired);
@@ -29,19 +37,44 @@ export function App() {
 
   return (
     <>
-      <header className="top">
-        <div>
-          <h1>Krikbuzz Live</h1>
-          <p>{info?.title}</p>
-        </div>
-        {last && (
-          <button type="button" onClick={() => (session ? changeSession(null) : setView('Play'))}>{session ? 'Log out' : 'Log in'}</button>
-        )}
-      </header>
+      <div className="ground" ref={ground}>
+        <header className="top">
+          <div>
+            <h1>Krikbuzz Live</h1>
+            <p>{info?.title}</p>
+          </div>
+          {last && (
+            <button type="button" onClick={() => (session ? changeSession(null) : setView('Play'))}>{session ? 'Log out' : 'Log in'}</button>
+          )}
+        </header>
 
-      {last && info ? (
+        {last && info ? (
+          <Scoreboard innings={balls.filter((b) => b.innings === last.innings)} oversPerInnings={info.oversPerInnings}
+            connection={connection} freshSeq={freshSeq} compact={view === 'Play' || view === 'Chat' || view === 'Ask'} />
+        ) : connection === 'failed' ? (
+          <main className="state" role="alert">
+            <h2>We can't reach the match</h2>
+            <p>Check your internet connection. We'll keep trying in the background.</p>
+            <button type="button" onClick={tryAgain}>Try again</button>
+          </main>
+        ) : info && connection !== 'reconnecting' ? (
+          <main className="state" role="status">
+            <EmptyOver />
+            <h2>No balls yet</h2>
+            <p>The match is about to start. The first ball will appear here.</p>
+          </main>
+        ) : (
+          <main className="state loading" role="status" aria-busy="true">
+            <div className="skeleton team-line" /><div className="skeleton score-line" /><div className="skeleton rate-line" />
+            <EmptyOver />
+            <div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
+            <p>Loading the match…</p>
+          </main>
+        )}
+      </div>
+
+      {last && info && (
         <>
-          <Scoreboard innings={balls.filter((b) => b.innings === last.innings)} oversPerInnings={info.oversPerInnings} connection={connection} />
           <nav aria-label="Match views">
             {VIEWS.map((name) => (
               <button key={name} type="button" aria-current={view === name ? 'page' : undefined} onClick={() => setView(name)}>{name}</button>
@@ -52,8 +85,10 @@ export function App() {
               <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>
             )}
             {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
-            {view === 'Live' && summary && <Summary summary={summary} isThisMatch={summary.round === last.round} />}
-            {view === 'Live' && <BallFeed balls={balls} />}
+            {view === 'Live' && (summary
+              ? <Summary summary={summary} isThisMatch={summary.round === last.round} />
+              : <p className="no-summary">A summary appears here when the innings ends.</p>)}
+            {view === 'Live' && <BallFeed balls={balls} freshSeq={freshSeq} />}
             {view === 'Play' && (
               <Play matchId={MATCH} session={session} last={last} oversPerInnings={info.oversPerInnings}
                 pushed={leaderboard} isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
@@ -67,30 +102,29 @@ export function App() {
           </main>
           <Announcer balls={balls} last={last} />
         </>
-      ) : connection === 'failed' ? (
-        <main className="state" role="alert">
-          <h2>We can't reach the match</h2>
-          <p>Check your internet connection. We'll keep trying in the background.</p>
-          <button type="button" onClick={tryAgain}>Try again</button>
-        </main>
-      ) : info && connection !== 'reconnecting' ? (
-        <main className="state" role="status">
-          <h2>No balls yet</h2>
-          <p>The match is about to start. The first ball will appear here.</p>
-        </main>
-      ) : (
-        <main className="state" role="status" aria-busy="true">
-          <div className="skeleton tall" /><div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
-          <p>Loading the match…</p>
-        </main>
       )}
     </>
   );
 }
 
+/** Six empty slots, the shape of an over that has not started. */
+const EmptyOver = () => (
+  <div className="over" aria-hidden>{Array.from({ length: 6 }, (_, i) => <span key={i} className="mark empty" />)}</div>
+);
+
+/** The seq of a ball that has just arrived live, or 0. A first load, a replay or a change of tab gives 0, so only live balls animate. */
+function useFreshSeq(seq: number, isLive: boolean, view: string): number {
+  const [seen, setSeen] = useState({ seq, isLive, view, fresh: 0 });
+  if (seen.seq !== seq || seen.isLive !== isLive || seen.view !== view) {
+    const arrivedLive = seen.isLive && isLive && seen.view === view && seq === seen.seq + 1;
+    setSeen({ seq, isLive, view, fresh: arrivedLive ? seq : 0 });
+  }
+  return seen.fresh;
+}
+
 function Summary({ summary, isThisMatch }: { summary: InningsSummary; isThisMatch: boolean }) {
   return (
-    <section className="panel" aria-labelledby="summary">
+    <section className="panel summary" aria-labelledby="summary">
       <h2 id="summary">{summary.battingTeam} innings</h2>
       {!isThisMatch && <p className="hint">From the last match</p>}
       <p>{summary.text}</p>

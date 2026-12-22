@@ -4,7 +4,7 @@ import { markOf } from './ballText.js';
 
 const PAGE = 30;
 
-export function BallFeed({ balls }: { balls: LiveBall[] }) {
+export function BallFeed({ balls, freshSeq }: { balls: LiveBall[]; freshSeq: number }) {
   const [shown, setShown] = useState(PAGE);
   const newestFirst = balls.slice(-shown).reverse();
 
@@ -16,7 +16,7 @@ export function BallFeed({ balls }: { balls: LiveBall[] }) {
           return (
             <Fragment key={b.seq}>
               {(b.overComplete || b.inningsComplete) && <OverEnd last={b} balls={balls} />}
-              <li className="ball">
+              <li className={`ball ${b.wicket ? 'out' : ''} ${b.seq === freshSeq ? 'fresh' : ''}`}>
                 <span className="when">{b.over}.{b.ball}</span>
                 <span className={`mark ${mark.tone}`}><span aria-hidden>{mark.short}</span><span className="sr">{mark.words}</span></span>
                 <p>

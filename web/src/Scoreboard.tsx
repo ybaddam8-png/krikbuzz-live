@@ -1,10 +1,13 @@
+import type { CSSProperties } from 'react';
 import type { LiveBall } from '../../src/matches.js';
 import { buildScorecard, runRate } from '../../src/scoring.js';
 import { markOf } from './ballText.js';
 import type { Connection } from './useMatch.js';
 
-export function Scoreboard({ innings, oversPerInnings, connection }: {
+export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, compact }: {
   innings: LiveBall[]; oversPerInnings: number; connection: Connection;
+  freshSeq: number; // the ball that has just arrived live, or 0
+  compact: boolean; // leaves out the players, so the main control of a tab fits on the first screen
 }) {
   const last = innings.at(-1)!;
   const { score } = last;
@@ -13,39 +16,43 @@ export function Scoreboard({ innings, oversPerInnings, connection }: {
   const bowler = card.bowling.find((b) => b.name === last.bowler)!;
   const legal = innings.filter((b) => b.legal).length;
   const ballsLeft = oversPerInnings * 6 - legal;
+  // Wides and no-balls do not use up a slot.
+  const slotsLeft = last.overComplete || last.inningsComplete ? 0 : 6 - thisOver.filter((b) => b.legal).length;
+  const columns = Math.min(Math.max(thisOver.length + slotsLeft, 6), 8);
+  const isLong = `${score.runs}${score.wickets}`.length > 4;
   const needed = score.target === null ? null : score.target - score.runs;
 
   return (
-    <section className="board" aria-label="Score">
+    <section className={`board ${compact ? 'compact' : ''}`} aria-label="Score">
       <p className="team">
-        {last.battingTeam}
+        <span>{last.battingTeam}</span>
         <span className={`status ${connection}`}>{connection === 'live' ? 'Live' : 'Reconnecting'}</span>
       </p>
-      <p className="total">
-        {score.runs}<span className="slash">/</span>{score.wickets}{' '}
-        <span className="overs">{score.overs} overs</span>
+      <p className={`total ${isLong ? 'long' : ''}`}>
+        <span className="figures">{score.runs}<span className="wickets">/{score.wickets}</span></span>{' '}
+        <span className="overs"><b>{score.overs}</b> overs</span>
       </p>
       <p className="rates">
-        Run rate {score.runRate.toFixed(2)}
-        {needed !== null && !last.inningsComplete && (
-          <> · Need {needed} from {ballsLeft} · Required {runRate(needed, ballsLeft).toFixed(2)}</>
-        )}
+        {needed !== null && !last.inningsComplete && <><strong>Need {needed} from {ballsLeft}</strong>{' '}</>}
+        <span>Run rate <b>{score.runRate.toFixed(2)}</b></span>
+        {needed !== null && !last.inningsComplete && <>{' '}<span>Required <b>{runRate(needed, ballsLeft).toFixed(2)}</b></span></>}
       </p>
 
-      <ol className="over" aria-label={`Over ${last.over + 1} so far`}>
+      <ol className="over" style={{ '--columns': columns } as CSSProperties} aria-label={`Over ${last.over + 1} so far`}>
         {thisOver.map((b) => {
           const mark = markOf(b);
-          return <li key={b.seq} className={`mark ${mark.tone}`}><span aria-hidden>{mark.short}</span><span className="sr">{mark.words}</span></li>;
+          return <li key={b.seq} className={`mark ${mark.tone} ${b.seq === freshSeq ? 'fresh' : ''}`}><span aria-hidden>{mark.short}</span><span className="sr">{mark.words}</span></li>;
         })}
+        {Array.from({ length: slotsLeft }, (_, i) => <li key={i} className="mark empty" aria-hidden />)}
       </ol>
 
-      <dl className="players">
+      {!compact && <dl className="players">
         {[last.striker, last.nonStriker].map((name) => {
           const b = card.batting.find((x) => x.name === name)!;
           return <div key={name}><dt>{name}{b.out && ' (out)'}</dt><dd>{b.runs} <small>({b.balls})</small></dd></div>;
         })}
         <div className="bowler"><dt>{bowler.name}</dt><dd>{bowler.wickets}/{bowler.runs} <small>({bowler.overs})</small></dd></div>
-      </dl>
+      </dl>}
     </section>
   );
 }

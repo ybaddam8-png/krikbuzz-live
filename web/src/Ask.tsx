@@ -34,17 +34,17 @@ export function Ask({ matchId }: { matchId: string }) {
         </label>
         <button className="primary" aria-disabled={!!asking || !text.trim()}>Ask</button>
       </form>
-      <div className="examples" role="group" aria-label="Example questions">
-        {EXAMPLES.map((q) => <button key={q} type="button" aria-disabled={!!asking} onClick={() => void ask(q)}>{q}</button>)}
-      </div>
       {error && <p className="error" role="alert">{error}</p>}
       {asking && <p className="hint" role="status">Working it out…</p>}
       <div role="log" aria-label="Answers, newest first">
-        <ol className="messages">
+        <ol className="answers">
           {answers.map((a, i) => (
             <li key={answers.length - i}><span className="who">{a.question}</span>{a.answer}</li>
           ))}
         </ol>
+      </div>
+      <div className="examples" role="group" aria-label="Example questions">
+        {EXAMPLES.map((q) => <button key={q} type="button" aria-disabled={!!asking} onClick={() => void ask(q)}>{q}</button>)}
       </div>
     </section>
   );
