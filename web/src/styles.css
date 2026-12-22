@@ -19,8 +19,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .board :focus-visible, .top :focus-visible { outline-color: #fff; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.top { padding: 12px 16px; background: var(--turf); color: #fff; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; background: var(--turf); color: #fff; }
 .top h1 { font: 700 22px/1 var(--display); white-space: nowrap; }
+.top button { flex: none; min-height: 44px; padding: 0 10px; border: 1px solid rgb(255 255 255 / 0.6); border-radius: 6px; background: none; font-size: 15px; }
 .top p { font-size: 14px; margin-top: 4px; min-height: 1.45em; }
 
 /* The outfield, mown in stripes */
@@ -73,6 +74,29 @@ th:first-child { text-align: left; padding-left: 0; width: 50%; }
 thead th { color: var(--soft); font-size: 13px; }
 th small { display: block; color: var(--soft); font-size: 13px; }
 .extras { padding: 10px 0 18px; font-size: 15px; color: var(--soft); }
+
+.panel { padding: 20px 16px; border-bottom: 1px solid var(--line); }
+.panel h2 { font: 700 30px/1.1 var(--display); }
+.panel h2:focus { outline: none; }
+.panel h3 { font: 700 20px/1.1 var(--display); margin-top: 20px; }
+.hint { color: var(--soft); font-size: 15px; margin: 6px 0; }
+.error { margin: 12px 0; padding: 10px 12px; border-left: 4px solid var(--cherry); background: var(--fill); }
+label { display: block; margin-top: 14px; font-size: 15px; font-weight: 600; }
+input { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--soft); border-radius: 6px; background: var(--bg); color: inherit; font: inherit; }
+.primary { width: 100%; min-height: 50px; margin-top: 20px; border: 0; border-radius: 6px; background: var(--turf); color: #fff; font-weight: 650; }
+.link { min-height: 44px; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+.buckets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
+.buckets button { min-height: 84px; border: 2px solid var(--soft); border-radius: 8px; background: none; font: 700 34px/1 var(--display); }
+.buckets small { display: block; margin-top: 4px; font: 14px/1 system-ui, sans-serif; }
+.buckets [aria-disabled='true'] { border-color: var(--line); color: var(--soft); cursor: default; }
+.buckets [aria-pressed='true'] { border-color: var(--turf); background: var(--turf); color: #fff; }
+.guesses { list-style: none; padding: 0; font-size: 15px; }
+.guesses li { display: grid; grid-template-columns: 1fr auto 64px; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.guesses strong { text-align: right; }
+.guesses strong:not(.won) { font-weight: 400; color: var(--soft); }
+.rank { display: inline-block; min-width: 28px; font: 700 18px/1 var(--display); }
+.me { background: var(--fill); }
+tbody th { overflow-wrap: anywhere; }
 
 .state { padding: 32px 16px; text-align: center; }
 .state h2 { font: 700 30px/1.1 var(--display); margin-bottom: 8px; }

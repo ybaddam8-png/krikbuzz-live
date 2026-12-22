@@ -1,22 +1,37 @@
 import { useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
+import type { Session } from './api.js';
 import { BallFeed } from './BallFeed.js';
+import { Play } from './Play.js';
 import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
 import { useMatch } from './useMatch.js';
 
-const VIEWS = ['Live', 'Scorecard'] as const;
+const MATCH = 'demo';
+const VIEWS = ['Live', 'Play', 'Scorecard'] as const;
 
 export function App() {
-  const { balls, lastResult, info, connection, tryAgain } = useMatch('demo');
+  const { balls, lastResult, info, leaderboard, connection, tryAgain } = useMatch(MATCH);
   const [view, setView] = useState<(typeof VIEWS)[number]>('Live');
+  const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
   const last = balls.at(-1);
+
+  function changeSession(next: Session | null) {
+    if (next) localStorage.setItem('session', JSON.stringify(next));
+    else localStorage.removeItem('session');
+    setSession(next);
+  }
 
   return (
     <>
       <header className="top">
-        <h1>Krikbuzz Live</h1>
-        <p>{info?.title}</p>
+        <div>
+          <h1>Krikbuzz Live</h1>
+          <p>{info?.title}</p>
+        </div>
+        {last && (
+          <button type="button" onClick={() => (session ? changeSession(null) : setView('Play'))}>{session ? 'Log out' : 'Log in'}</button>
+        )}
       </header>
 
       {last && info ? (
@@ -32,7 +47,12 @@ export function App() {
               <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>
             )}
             {view === 'Live' && lastResult && <p className="last-result">Last match: {lastResult}</p>}
-            {view === 'Live' ? <BallFeed balls={balls} /> : <Scorecard balls={balls} />}
+            {view === 'Live' && <BallFeed balls={balls} />}
+            {view === 'Play' && (
+              <Play matchId={MATCH} session={session} last={last} oversPerInnings={info.oversPerInnings}
+                pushed={leaderboard} isLive={connection === 'live'} onSession={changeSession} />
+            )}
+            {view === 'Scorecard' && <Scorecard balls={balls} />}
           </main>
           <Announcer balls={balls} last={last} />
         </>

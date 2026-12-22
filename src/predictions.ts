@@ -78,9 +78,11 @@ export async function myPredictions(pool: pg.Pool, matchId: string, userId: stri
   return rows;
 }
 
+export interface LeaderboardRow { rank: number; userId: string; name: string; points: number; predictions: number; correct: number }
+
 /** The top 50. A fan appears as soon as they predict, and equal points share a rank. */
 export async function leaderboard(pool: pg.Pool, matchId: string) {
-  const { rows } = await pool.query(
+  const { rows } = await pool.query<LeaderboardRow>(
     `SELECT rank() OVER (ORDER BY coalesce(sum(p.points), 0) DESC)::int AS rank,
             u.id AS "userId", u.name,
             coalesce(sum(p.points), 0)::int AS points,
