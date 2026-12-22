@@ -18,6 +18,15 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | Bonus: offline scorecard | Working. Open the site once, and it opens again with no connection, showing the last score you saw. It can be installed from the browser menu |
 | Bonus: voice Ask | Built with the browser's own speech recognition, so it needs Chrome, Edge or Safari. Those browsers may send the audio to Google, Microsoft or Apple. Tested with a stand-in microphone |
 
+## Test logins
+
+| Role | Email | Password | Can do |
+|---|---|---|---|
+| Fan | `fan@krikbuzz.test` | `fan-demo-2026` | Predict, chat |
+| Admin | `demo-admin@krikbuzz.test` | `admin-demo-2026` | Everything a fan can, and `POST /api/matches/demo/simulate` |
+
+These passwords are public on purpose. The owner's admin login is a different account, and its password is only in the server settings.
+
 ## Run it locally
 
 You need Node 22 and Postgres.
@@ -80,6 +89,8 @@ scripts/azure-deploy.sh               # every time you want to ship
 - **The chat limit counts blocked messages too**, so abuse cannot be used to flood the moderator.
 - **If the AI is down, chat stays open** with the word list alone. Commentary uses templates, and Ask uses keywords.
 - **Ask covers the current match only**, needs no login, and counts overs from 1 as fans do.
+- **`POST /ask` also returns `balls`**, the `seq` of every ball behind the answer, so a fan can check it. `answer` is as the brief asks.
+- **How other fans guessed is shown only for an over that has started**, so nobody can copy the crowd. `GET /api/matches/:id/predictions/split` takes no over number for that reason.
 - **`/ws` needs no login.** The score is public. Without `since`, a fan starts at the next ball.
 
 ## Messages on `/ws`
@@ -108,3 +119,4 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Chat, Ask and innings summary screens | Two phone-sized browsers: a message sent on one appears on the other. One went offline while the innings ended, and got the summary and the missed message on return. axe scan, keyboard only |
 | 22 Dec | Claude Code | Visual design of every screen, on a separate branch | Before and after screenshots of 43 screen states at four widths, light and dark. Then a second review against a real server: network cut, silent connection loss, two browsers, keyboard only, axe scan, and a check that only live balls animate |
 | 22 Dec | Claude Code | Theme switch, offline scorecard, voice Ask | Opened the site once, killed the server, opened it again. Published a new version and checked that the saved one was replaced. Voice with a stand-in recogniser, including a blocked microphone |
+| 22 Dec | Claude Code | Demo logins, "While you were away", the balls behind each answer, how fans guessed | Tests that the balls add up to the answer, and that guesses stay hidden until the over starts. Two browsers: five balls missed offline, and the card matched the stored data |

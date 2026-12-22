@@ -5,7 +5,7 @@ import { nextOver } from '../src/predictions.js';
 import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
-import { addBalls, mergeMessages, openOver, retryDelay } from '../web/src/feed.js';
+import { addBalls, awayNews, mergeMessages, openOver, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
   .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
@@ -38,4 +38,14 @@ it('shows a chat message once, in order, whether it was loaded or arrived live',
   const live = mergeMessages([], [m('9', 90)]);
   expect(mergeMessages(live, [m('8', 80), m('9', 90), m('10', 100)]).map((x) => x.id)).toEqual(['8', '9', '10']);
   expect(mergeMessages([], Array.from({ length: 130 }, (_, i) => m(String(i), i)))).toHaveLength(100);
+});
+it('sums up what a returning fan missed', () => {
+  const news = awayNews(balls.slice(0, 10).map((b) => ({ ...b, round: 1 })), { from: 2, to: 6 })!;
+  const missed = balls.slice(2, 6);
+  expect(news.balls).toBe(4);
+  expect(news.newMatch).toBe(false);
+  expect(news.innings.reduce((n, i) => n + i.runs, 0)).toBe(missed.reduce((n, b) => n + b.totalRuns, 0));
+  expect(news.innings.flatMap((i) => i.out)).toEqual(missed.flatMap((b) => b.wicket?.batter ?? []));
+  expect(awayNews(balls.slice(0, 5), { from: 2, to: 6 })).toBeNull(); // still arriving
+  expect(awayNews(balls.slice(7, 10), { from: 2, to: 9 })!.newMatch).toBe(true);
 });

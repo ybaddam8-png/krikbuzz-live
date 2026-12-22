@@ -211,6 +211,20 @@ tr.me { background: var(--mine); }
 .answers li { padding: var(--space-4) 0; border-top: 1px solid var(--line); font-size: 18px; }
 .answers .who { margin-bottom: var(--space-1); }
 
+.answers details { margin-top: var(--space-1); font-size: var(--text-m); }
+.answers summary { min-height: 44px; padding: 10px 0; color: var(--soft); cursor: pointer; }
+.answers details ul { max-height: 240px; overflow-y: auto; margin: 0; padding-left: var(--space-5); }
+.answers details li { padding: var(--space-1) 0; border: 0; font-size: var(--text-m); }
+
+.split { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.split li { display: grid; grid-template-columns: 84px minmax(0, 1fr) 52px; gap: var(--space-3); align-items: center; padding: 6px 0; }
+.split meter { width: 100%; height: 16px; border: 0; border-radius: 8px; background: var(--fill); overflow: hidden; }
+.split meter::-webkit-meter-bar { height: 100%; border: 0; border-radius: 8px; background: var(--fill); }
+.split meter::-webkit-meter-optimum-value, .split meter::-moz-meter-bar { background: var(--action); }
+.split strong { font: 800 var(--text-l)/1 var(--display); text-align: right; }
+.away { background: var(--mine); }
+.away .hint { color: inherit; }
+
 /* Before there is a score, the ground fills the screen */
 .ground:has(.state) { min-height: 100dvh; }
 .state { padding: var(--space-6) var(--space-4); }

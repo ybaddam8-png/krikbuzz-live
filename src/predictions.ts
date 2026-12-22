@@ -78,6 +78,23 @@ export async function myPredictions(pool: pg.Pool, matchId: string, userId: stri
   return rows;
 }
 
+export interface GuessSplit { innings: number; over: number; counts: Partial<Record<Bucket, number>> }
+
+/**
+ * How many fans chose each range for the latest over. The over comes from the last ball bowled, not from
+ * the caller, so it has always started and nobody can see the crowd's guesses before making their own.
+ */
+export async function guessSplit(pool: pg.Pool, matchId: string): Promise<GuessSplit | null> {
+  const { rows } = await pool.query<GuessSplit>(
+    `SELECT b.innings, b.over, coalesce(
+              (SELECT jsonb_object_agg(g.bucket, g.n) FROM (
+                 SELECT bucket, count(*) AS n FROM predictions
+                  WHERE match_id = $1 AND round = b.round AND innings = b.innings AND over_no = b.over GROUP BY bucket) g), '{}') AS counts
+       FROM (SELECT round, innings, (event->>'over')::int AS over FROM balls
+              WHERE match_id = $1 ORDER BY seq DESC LIMIT 1) b`, [matchId]);
+  return rows[0] ?? null;
+}
+
 export interface LeaderboardRow { rank: number; userId: string; name: string; points: number; predictions: number; correct: number }
 
 /** The top 50. A fan appears as soon as they predict, and equal points share a rank. */

@@ -9,13 +9,14 @@ import { Play } from './Play.js';
 import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
 import { ThemeButton } from './ThemeButton.js';
+import { awayNews, type Away } from './feed.js';
 import { useMatch } from './useMatch.js';
 
 const MATCH = 'demo';
 const VIEWS = ['Live', 'Play', 'Chat', 'Ask', 'Scorecard'] as const;
 
 export function App() {
-  const { balls, info, summary, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
+  const { balls, info, summary, away, dismissAway, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
   const [view, setView] = useState<(typeof VIEWS)[number]>('Live');
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
   const [expired, setExpired] = useState(false);
@@ -93,6 +94,7 @@ export function App() {
               <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>
             )}
             {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
+            {view === 'Live' && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
             {view === 'Live' && (summary
               ? <Summary summary={summary} isThisMatch={summary.round === last.round} />
               : <p className="no-summary">A summary appears here when the innings ends.</p>)}
@@ -106,7 +108,7 @@ export function App() {
               <Chat matchId={MATCH} session={session} messages={messages} addMessages={addMessages}
                 isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
             )}
-            {view === 'Ask' && !isOffline && <Ask matchId={MATCH} />}
+            {view === 'Ask' && !isOffline && <Ask matchId={MATCH} balls={balls} />}
             {view === 'Scorecard' && <Scorecard balls={balls} />}
           </main>
           <Announcer balls={balls} last={last} />
@@ -131,6 +133,27 @@ function useFreshSeq(seq: number, isLive: boolean, view: string): number {
     setSeen({ seq, isLive, view, fresh: arrivedLive ? seq : 0 });
   }
   return seen.fresh;
+}
+
+function WhileAway({ balls, away, onClose }: { balls: LiveBall[]; away: Away; onClose: () => void }) {
+  const news = awayNews(balls, away);
+  if (!news) return null;
+  function close() {
+    onClose();
+    document.querySelector<HTMLButtonElement>('nav [aria-current]')?.focus(); // the button is about to go
+  }
+  return (
+    <section className="panel away" role="status">
+      <h2>While you were away</h2>
+      <p className="hint">You missed {news.balls} balls.{news.newMatch && ' A new match has started.'}</p>
+      <ul className="highlights">
+        {news.innings.map((i) => (
+          <li key={i.team}>{i.team}: {i.runs} run{i.runs === 1 ? '' : 's'}, {i.out.length ? `${i.out.length} out (${i.out.join(', ')})` : 'no wickets'}</li>
+        ))}
+      </ul>
+      <button type="button" className="more" onClick={close}>Got it</button>
+    </section>
+  );
 }
 
 function Summary({ summary, isThisMatch }: { summary: InningsSummary; isThisMatch: boolean }) {

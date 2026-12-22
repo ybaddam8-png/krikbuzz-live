@@ -19,6 +19,7 @@ await migrate(pool);
 await seedDemoMatch(pool, config.OVERS_PER_INNINGS);
 await seedUser(pool, config.ADMIN_EMAIL, config.ADMIN_PASSWORD, 'Match Admin', 'admin');
 await seedUser(pool, config.FAN_EMAIL, config.FAN_PASSWORD, 'Test Fan', 'fan');
+if (config.DEMO_ADMIN_PASSWORD) await seedUser(pool, config.DEMO_ADMIN_EMAIL, config.DEMO_ADMIN_PASSWORD, 'Demo Admin', 'admin');
 
 const llm = config.GEMINI_API_KEY ? createGemini(config.GEMINI_API_KEY) : null;
 if (!llm) console.warn('GEMINI_API_KEY is not set. AI features use their fallbacks.');

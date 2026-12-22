@@ -14,7 +14,6 @@ DB_SERVER=krikbuzz-db-$suffix
 DB_PASSWORD=Kb1$(openssl rand -hex 16)
 JWT_SECRET=$(openssl rand -hex 32)
 ADMIN_PASSWORD=admin-$(openssl rand -hex 6)
-FAN_PASSWORD=fan-$(openssl rand -hex 6)
 EOF
   )
 fi
@@ -44,5 +43,5 @@ az webapp config appsettings set -g $GROUP -n "$APP" --output none --settings \
   DATABASE_URL="postgres://krikbuzz:$DB_PASSWORD@$DB_SERVER.postgres.database.azure.com:5432/krikbuzz?sslmode=verify-full" \
   JWT_SECRET="$JWT_SECRET" \
   ADMIN_EMAIL=admin@krikbuzz.test ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-  FAN_EMAIL=fan@krikbuzz.test FAN_PASSWORD="$FAN_PASSWORD"
+  FAN_EMAIL=fan@krikbuzz.test FAN_PASSWORD=fan-demo-2026 DEMO_ADMIN_PASSWORD=admin-demo-2026 # both are public, see the README
 echo "Done. Now run: scripts/azure-deploy.sh"

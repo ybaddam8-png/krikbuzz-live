@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { answerFrom, findPlayer, guessMeaning, INTENTS, REFUSAL } from '../src/ask.js';
+import { answerFrom, ballsBehind, findPlayer, guessMeaning, INTENTS, REFUSAL } from '../src/ask.js';
 import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent } from '../src/scoring.js';
 import { nextDelivery, type Outcome } from '../src/simulator.js';
@@ -49,6 +49,31 @@ describe('answers from the ball data', () => {
   });
 });
 
+it('names the balls behind each answer, and they add up to it', () => {
+  let state = newMatch(TEAMS, 20);
+  const balls: BallEvent[] = [];
+  for (const o of ['four', 'six', 'single', 'wide', 'two', 'wicket', 'four', 'noball', 'dot', 'six'] as Outcome[]) {
+    const { event, next } = applyBall(state, 'demo', nextDelivery(state, () => 0.7, o));
+    balls.push(event);
+    state = next;
+  }
+  const behind = (intent: (typeof INTENTS)[number], over: number | null = null, player: string | null = null) => ballsBehind({ intent, over, player }, balls);
+  const runs = (list: BallEvent[]) => list.reduce((n, x) => n + x.totalRuns, 0);
+  expect(runs(behind('score'))).toBe(state.runs);
+  expect(behind('wickets')).toHaveLength(state.wickets);
+  expect(behind('fours')).toHaveLength(2);
+  expect(behind('sixes')).toHaveLength(2);
+  expect(behind('extras').map((x) => x.extraType)).toEqual(['wide', 'noball']);
+  expect(behind('last_ball')).toEqual([balls.at(-1)]);
+  expect(answerFrom({ intent: 'over', over: 1, player: null }, state, balls)).toContain(` ${runs(behind('over', 1))} runs`);
+  expect(answerFrom({ intent: 'biggest_over', over: null, player: null }, state, balls)).toContain(` ${runs(behind('biggest_over'))} runs`);
+  expect(new Set(behind('top_scorer').map((x) => x.striker))).toEqual(new Set([a]));
+  expect(behind('player', null, a).length).toBeGreaterThan(0);
+  expect(behind('player', null, 'Virat Kohli')).toEqual([]);
+  expect(behind('unknown')).toEqual([]);
+  expect(ballsBehind({ intent: 'score', over: null, player: null }, [])).toEqual([]);
+});
+
 it('finds players by full name or surname, and never guesses between two', () => {
   expect(findPlayer('how is sawant doing')).toBe('Dev Sawant');
   expect(findPlayer('Kohli?')).toBeNull();
@@ -76,6 +101,11 @@ describe('api', () => {
     const before = calls.length;
     await ask('Sabse zyada run kisne banaye');
     expect(calls.length).toBe(before); // the same question is not sent twice
+  });
+  it('sends the seq of each ball behind the answer', async () => {
+    meaning = { intent: 'last_ball', player: null, over: null };
+    const { body } = await api.post('/api/matches/demo/ask').send({ question: 'latest ball?' });
+    expect(body).toEqual({ answer: expect.stringMatching(/^The last ball was/), balls: [30] });
   });
   it('ignores a player the AI made up', async () => {
     meaning = { intent: 'player', player: 'Virat Kohli', over: null };

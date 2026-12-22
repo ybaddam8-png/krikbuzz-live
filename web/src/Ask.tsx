@@ -1,14 +1,16 @@
 import { useState, type SubmitEvent } from 'react';
 import { api } from './api.js';
+import type { LiveBall } from '../../src/matches.js';
+import { markOf } from './ballText.js';
 import { speak, useVoice } from './useVoice.js';
 
 const EXAMPLES = ['What is the score?', 'Who is the top scorer?', 'Which over was the biggest?'];
 
-export function Ask({ matchId }: { matchId: string }) {
+export function Ask({ matchId, balls }: { matchId: string; balls: LiveBall[] }) {
   const [text, setText] = useState('');
   const [asking, setAsking] = useState('');
   const [error, setError] = useState('');
-  const [answers, setAnswers] = useState<{ question: string; answer: string }[]>([]); // newest first
+  const [answers, setAnswers] = useState<{ question: string; answer: string; balls: number[] }[]>([]); // newest first
 
   const voice = useVoice({
     onText: setText,
@@ -21,10 +23,10 @@ export function Ask({ matchId }: { matchId: string }) {
     setAsking(question);
     setError('');
     try {
-      const { answer } = await api<{ answer: string }>(`/matches/${matchId}/ask`, { body: { question } });
-      setAnswers((list) => [{ question, answer }, ...list]);
+      const reply = await api<{ answer: string; balls: number[] }>(`/matches/${matchId}/ask`, { body: { question } });
+      setAnswers((list) => [{ question, ...reply }, ...list]);
       setText('');
-      if (aloud) speak(answer);
+      if (aloud) speak(reply.answer);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -53,7 +55,7 @@ export function Ask({ matchId }: { matchId: string }) {
       <div role="log" aria-label="Answers, newest first">
         <ol className="answers">
           {answers.map((a, i) => (
-            <li key={answers.length - i}><span className="who">{a.question}</span>{a.answer}</li>
+            <li key={answers.length - i}><span className="who">{a.question}</span>{a.answer}<Proof balls={balls.filter((b) => a.balls.includes(b.seq))} /></li>
           ))}
         </ol>
       </div>
@@ -61,5 +63,20 @@ export function Ask({ matchId }: { matchId: string }) {
         {EXAMPLES.map((q) => <button key={q} type="button" aria-disabled={!!asking} onClick={() => void ask(q)}>{q}</button>)}
       </div>
     </section>
+  );
+}
+
+/** The balls behind an answer. Gone once the next match starts, because the page then lets go of the old balls. */
+function Proof({ balls }: { balls: LiveBall[] }) {
+  if (!balls.length) return null;
+  return (
+    <details>
+      <summary>Worked out from {balls.length} ball{balls.length === 1 ? '' : 's'}</summary>
+      <ul tabIndex={0} aria-label="Balls, newest first">
+        {balls.toReversed().map((b) => (
+          <li key={b.seq}>Innings {b.innings}, {b.over}.{b.ball}: {b.bowler} to {b.striker}, <b>{b.wicket ? `${b.wicket.batter} out` : markOf(b).words}</b></li>
+        ))}
+      </ul>
+    </details>
   );
 }

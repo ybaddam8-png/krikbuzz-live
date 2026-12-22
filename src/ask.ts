@@ -62,6 +62,51 @@ export function guessMeaning(question: string): Meaning {
 const thereBe = (n: number) => (n === 1 ? 'There has been' : 'There have been');
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : word.endsWith('x') ? 'es' : 's'}`;
 
+const topScorers = (card: ReturnType<typeof buildScorecard>) => {
+  const best = Math.max(...card.batting.map((b) => b.runs));
+  return card.batting.filter((b) => b.runs === best);
+};
+const bestBowler = (card: ReturnType<typeof buildScorecard>) =>
+  card.bowling.reduce((a, b) => (b.wickets > a.wickets || (b.wickets === a.wickets && b.runs < a.runs) ? b : a));
+
+function biggestOver(balls: BallEvent[]): BallEvent[] {
+  const overs = Object.values(Object.groupBy(balls, (b) => `${b.innings}.${b.over}`)) as BallEvent[][];
+  return overs.reduce((a, b) => (runsIn(b) > runsIn(a) ? b : a));
+}
+const runsIn = (balls: BallEvent[]) => balls.reduce((n, b) => n + b.totalRuns, 0);
+
+/** The balls an answer is worked out from, so a fan can check it. Empty when there is nothing to show. */
+export function ballsBehind(meaning: Meaning, balls: BallEvent[]): BallEvent[] {
+  const last = balls.at(-1);
+  if (!last) return [];
+  const now = balls.filter((b) => b.innings === last.innings);
+  const card = buildScorecard(balls);
+  switch (meaning.intent) {
+    case 'score': case 'chase': case 'result': return balls; // a chase also depends on the first innings
+    case 'run_rate': case 'overs_left': return now;
+    case 'wickets': return now.filter((b) => b.wicket);
+    case 'top_scorer': {
+      const names = topScorers(card).map((b) => b.name);
+      return balls.filter((b) => names.includes(b.striker));
+    }
+    case 'best_bowler': {
+      const best = bestBowler(card);
+      return best.wickets ? balls.filter((b) => b.bowler === best.name) : [];
+    }
+    case 'player': {
+      const name = meaning.player && findPlayer(meaning.player);
+      return balls.filter((b) => name && [b.striker, b.bowler, b.wicket?.batter].includes(name));
+    }
+    case 'extras': return balls.filter((b) => b.extraType);
+    case 'fours': return balls.filter((b) => b.batRuns === 4);
+    case 'sixes': return balls.filter((b) => b.batRuns === 6);
+    case 'over': return now.filter((b) => b.over === (meaning.over ?? 0) - 1);
+    case 'biggest_over': return biggestOver(balls);
+    case 'last_ball': case 'at_the_crease': return [last];
+    default: return [];
+  }
+}
+
 /** Every number here is worked out from the stored balls. The AI never writes any part of an answer. */
 export function answerFrom(meaning: Meaning, s: MatchState, balls: BallEvent[]): string {
   const card = buildScorecard(balls);
@@ -83,13 +128,13 @@ export function answerFrom(meaning: Meaning, s: MatchState, balls: BallEvent[]):
     case 'wickets':
       return `${batting} have lost ${count(s.wickets, 'wicket')}.`;
     case 'top_scorer': {
-      const best = Math.max(...card.batting.map((b) => b.runs));
-      const top = card.batting.filter((b) => b.runs === best);
+      const top = topScorers(card);
+      const best = top[0]!.runs;
       if (top.length > 1) return `${top.map((b) => b.name).join(' and ')} share the top score of the match so far, with ${count(best, 'run')} each.`;
       return `${top[0]!.name} is the top scorer of the match so far, with ${count(best, 'run')} off ${count(top[0]!.balls, 'ball')}.`;
     }
     case 'best_bowler': {
-      const best = card.bowling.reduce((a, b) => (b.wickets > a.wickets || (b.wickets === a.wickets && b.runs < a.runs) ? b : a));
+      const best = bestBowler(card);
       if (best.wickets === 0) return 'Nobody has taken a wicket yet.';
       return `${best.name} has the best figures so far: ${count(best.wickets, 'wicket')} for ${count(best.runs, 'run')} in ${best.overs} overs.`;
     }
@@ -128,13 +173,9 @@ export function answerFrom(meaning: Meaning, s: MatchState, balls: BallEvent[]):
       return `Over ${meaning.over}, from ${bowled[0]!.bowler}, ${done} ${count(bowled.reduce((n, b) => n + b.totalRuns, 0), 'run')} and ${count(wickets, 'wicket')}.`;
     }
     case 'biggest_over': {
-      const overs = new Map<string, { runs: number; b: BallEvent }>();
-      for (const b of balls) {
-        const key = `${b.innings}.${b.over}`;
-        overs.set(key, { b, runs: (overs.get(key)?.runs ?? 0) + b.totalRuns });
-      }
-      const top = [...overs.values()].reduce((a, b) => (b.runs > a.runs ? b : a));
-      return `The biggest over so far was over ${top.b.over + 1} of the ${top.b.battingTeam} innings: ${count(top.runs, 'run')} off ${top.b.bowler}.`;
+      const top = biggestOver(balls);
+      const { over, battingTeam, bowler } = top[0]!;
+      return `The biggest over so far was over ${over + 1} of the ${battingTeam} innings: ${count(runsIn(top), 'run')} off ${bowler}.`;
     }
     case 'at_the_crease': {
       const side = s.teams[s.innings - 1]!.players;
@@ -183,12 +224,14 @@ Question: ${JSON.stringify(question)}`, Meaning, 4000);
     }
   }
 
-  return async function ask(matchId: string, question: string): Promise<string | null> {
+  return async function ask(matchId: string, question: string): Promise<{ answer: string; balls: number[] } | null> {
     const meaning = await understand(question);
     const { rows: [match] } = await pool.query<{ state: MatchState; balls: BallEvent[] | null }>(
       `SELECT m.state, (SELECT jsonb_agg(b.event ORDER BY b.seq) FROM balls b
                          WHERE b.match_id = m.id AND b.round = (m.state->>'round')::int) AS balls
          FROM matches m WHERE m.id = $1`, [matchId]);
-    return match ? answerFrom(meaning, match.state, match.balls ?? []) : null;
+    if (!match) return null;
+    const balls = match.balls ?? [];
+    return { answer: answerFrom(meaning, match.state, balls), balls: ballsBehind(meaning, balls).map((b) => b.seq) };
   };
 }

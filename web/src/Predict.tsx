@@ -4,7 +4,7 @@ import type { Bucket, Prediction } from '../../src/predictions.js';
 import { api, ApiError, type Session } from './api.js';
 import { openOver } from './feed.js';
 
-const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
+export const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
 
 export function Predict({ matchId, session, last, oversPerInnings, scoredAt, onGuess, onExpired }: {
   matchId: string; session: Session; last: LiveBall; oversPerInnings: number;

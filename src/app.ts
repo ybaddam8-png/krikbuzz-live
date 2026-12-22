@@ -6,7 +6,7 @@ import type { createAsker } from './ask.js';
 import { checkLogin, createFan, createToken, requireAuth } from './auth.js';
 import { hasBlockedWord, postMessage, recentMessages, type Moderator } from './chat.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
-import { BUCKETS, leaderboard, myPredictions, predict } from './predictions.js';
+import { BUCKETS, guessSplit, leaderboard, myPredictions, predict } from './predictions.js';
 import { OUTCOMES, type Outcome } from './simulator.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -87,6 +87,11 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
     res.json({ predictions: await myPredictions(pool, String(req.params.id), res.locals.user.id) });
   });
 
+  app.get('/api/matches/:id/predictions/split', async (req, res) => {
+    if (!(await matchExists(req.params.id))) return void notFound(res);
+    res.json({ split: await guessSplit(pool, req.params.id) });
+  });
+
   app.get('/api/matches/:id/leaderboard', async (req, res) => {
     if (!(await matchExists(req.params.id))) return void notFound(res);
     res.json({ leaderboard: await leaderboard(pool, req.params.id) });
@@ -112,9 +117,9 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
   // Open to everyone, like the score. The AI has a daily budget, and keywords take over after that.
   app.post('/api/matches/:id/ask', async (req, res) => {
     const { question } = Question.parse(req.body);
-    const answer = await ask(req.params.id, question);
-    if (answer === null) return void notFound(res);
-    res.json({ answer });
+    const reply = await ask(req.params.id, question);
+    if (!reply) return void notFound(res);
+    res.json(reply);
   });
 
   app.post('/api/matches/:id/simulate', requireAuth(pool, jwtSecret, 'admin'), async (req, res) => {

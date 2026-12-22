@@ -3,6 +3,7 @@ import type { LiveBall } from '../../src/matches.js';
 import type { LeaderboardRow } from '../../src/predictions.js';
 import { api, type Session } from './api.js';
 import { AuthForm } from './AuthForm.js';
+import { GuessSplit } from './GuessSplit.js';
 import { Predict } from './Predict.js';
 
 export function Play({ matchId, session, last, oversPerInnings, pushed, isLive, onLogin, onExpired }: {
@@ -28,6 +29,8 @@ export function Play({ matchId, session, last, oversPerInnings, pushed, isLive, 
         <Predict key={session.user.id} matchId={matchId} session={session} last={last} oversPerInnings={oversPerInnings}
           scoredAt={pushed} onGuess={load} onExpired={onExpired} />
       ) : <AuthForm title="Log in to predict" hint="Guess how many runs the next over brings, and climb the leaderboard." onLogin={onLogin} />}
+
+      <GuessSplit matchId={matchId} last={last} />
 
       <section className="panel" aria-labelledby="board">
         <h2 id="board">Leaderboard</h2>

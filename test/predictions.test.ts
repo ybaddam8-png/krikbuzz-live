@@ -96,6 +96,19 @@ describe('api', () => {
     await bowlAll(...Array<Outcome>(10).fill('wicket')); // all out after 1.4 overs
     expect((await mine(0)).map((p: { over: number; points: number }) => [p.over, p.points])).toEqual([[2, 0], [1, 10]]);
   });
+  it('shows how fans guessed an over only once it has started', async () => {
+    const split = async () => (await api.get('/api/matches/demo/predictions/split')).body.split;
+    expect(await split()).toBeNull();
+    await guess(0, '0-5');
+    await guess(1, '6-10');
+    await guess(2, '6-10');
+    await guess(0, '11+', 1);
+    expect(await split()).toBeNull();
+    await bowlAll('dot');
+    expect(await split()).toEqual({ innings: 1, over: 0, counts: { '0-5': 1, '6-10': 2 } });
+    await bowlAll('dot', 'dot', 'dot', 'dot', 'dot'); // the over is done, and the next one is still open
+    expect((await split()).over).toBe(0);
+  });
   it('rejects bad input and strangers', async () => {
     expect((await guess(0, '7-9')).status).toBe(400);
     expect((await guess(0, '0-5', 2)).status).toBe(400);

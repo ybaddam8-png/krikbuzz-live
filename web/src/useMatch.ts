@@ -4,10 +4,10 @@ import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { LeaderboardRow } from '../../src/predictions.js';
 import { api } from './api.js';
-import { addBalls, mergeMessages, retryDelay } from './feed.js';
+import { addBalls, mergeMessages, retryDelay, type Away } from './feed.js';
 
 export type Connection = 'loading' | 'live' | 'reconnecting' | 'failed';
-interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; latestSummary: InningsSummary | null }
+interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; lastSeq: number; latestSummary: InningsSummary | null }
 
 type LiveEvent =
   | LiveBall
@@ -18,6 +18,7 @@ type LiveEvent =
 interface SavedMatch { balls: LiveBall[]; info: MatchInfo; summary: InningsSummary | null }
 const savedKey = (matchId: string) => `match-v1:${matchId}`; // raise the number when the shape of a ball changes
 
+const MIN_MISSED = 4; // a shorter gap is not worth a card
 const SILENCE_MS = 10_000; // a ball comes every 2.5 seconds, so silence means the connection is dead
 
 /** Follows one match. Every number on screen is worked out from the balls this returns. */
@@ -30,6 +31,7 @@ export function useMatch(matchId: string) {
   const [summary, setSummary] = useState<InningsSummary | null>(null);
   // What this phone saw last time. Shown only when the first connection fails.
   const [saved] = useState(() => JSON.parse(localStorage.getItem(savedKey(matchId)) ?? 'null') as SavedMatch | null);
+  const [away, setAway] = useState<Away | null>(null);
   const [run, setRun] = useState(0); // goes up when the fan presses "Try again"
 
   useEffect(() => {
@@ -50,6 +52,7 @@ export function useMatch(matchId: string) {
         if (stopped || socket) return; // closed, or coming back online already connected us
         setInfo(match);
         setSummary(match.latestSummary);
+        if (lastSeq !== null && match.lastSeq - lastSeq >= MIN_MISSED) setAway({ from: lastSeq, to: match.lastSeq });
         lastSeq ??= match.firstSeq - 1; // start from the first ball of this match
       } catch {
         return lost();
@@ -120,5 +123,5 @@ export function useMatch(matchId: string) {
 
   const tryAgain = () => { setConnection('loading'); setRun((n) => n + 1); };
   const shown = balls.length === 0 && connection === 'failed' && saved ? saved : { balls, info, summary };
-  return { ...shown, leaderboard, messages, addMessages, connection, tryAgain };
+  return { ...shown, away, dismissAway: () => setAway(null), leaderboard, messages, addMessages, connection, tryAgain };
 }
