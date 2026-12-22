@@ -6,6 +6,9 @@ import { TEAMS } from './teams.js';
 
 export const DEMO_MATCH = 'demo';
 
+/** A ball as stored and sent. `at` is the server time in milliseconds, used to measure delay. */
+export type LiveBall = BallEvent & { at: number };
+
 export async function seedDemoMatch(pool: pg.Pool, oversPerInnings: number) {
   const title = `${TEAMS[0].name} vs ${TEAMS[1].name}`;
   // DO NOTHING keeps the running match when the server restarts.
@@ -19,24 +22,25 @@ export async function seedDemoMatch(pool: pg.Pool, oversPerInnings: number) {
  */
 export async function bowl(
   pool: pg.Pool, matchId: string, keepRounds: number, forced?: Outcome, rng: Rng = Math.random,
-): Promise<BallEvent | null> {
+): Promise<LiveBall | null> {
   return inTransaction(pool, async (tx) => {
     const { rows } = await tx.query<{ state: MatchState }>('SELECT state FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
     if (!rows[0]) return null;
     const { event, next } = applyBall(rows[0].state, matchId, nextDelivery(rows[0].state, rng, forced));
+    const ball: LiveBall = { ...event, at: Date.now() };
     await tx.query('INSERT INTO balls (match_id, seq, round, innings, event) VALUES ($1, $2, $3, $4, $5)',
-      [matchId, event.seq, event.round, event.innings, event]);
+      [matchId, event.seq, event.round, event.innings, ball]);
     await tx.query('UPDATE matches SET state = $2 WHERE id = $1', [matchId, next]);
     if (event.matchComplete) {
       // The demo never stops, so drop old matches to keep a replay small.
       await tx.query('DELETE FROM balls WHERE match_id = $1 AND round <= $2', [matchId, next.round - keepRounds]);
     }
-    return event;
+    return ball;
   });
 }
 
-export async function ballsSince(pool: pg.Pool, matchId: string, since: number): Promise<BallEvent[]> {
-  const { rows } = await pool.query<{ event: BallEvent }>(
+export async function ballsSince(pool: pg.Pool, matchId: string, since: number): Promise<LiveBall[]> {
+  const { rows } = await pool.query<{ event: LiveBall }>(
     'SELECT event FROM balls WHERE match_id = $1 AND seq > $2 ORDER BY seq', [matchId, since]);
   return rows.map((r) => r.event);
 }

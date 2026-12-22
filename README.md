@@ -8,7 +8,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 |---|---|
 | M1 Auth and roles | Working |
 | M2 Live feed and scorecard | Working |
-| M3 WebSocket fan-out and replay | Not started |
+| M3 WebSocket fan-out and replay | Working |
 | M4 Predictions and leaderboard | Not started |
 | M5 Fan chat | Not started |
 | M6 AI commentary and Ask the match | Not started |
@@ -37,6 +37,14 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test npm 
 
 `npm run test:unit` runs the scoring and simulator tests without a database.
 
+## Load test
+
+50 fans connect, then 10 of them drop out for three balls and come back. It takes under a minute.
+
+```bash
+npm run load -- http://localhost:8080
+```
+
 ## Deploy to Azure
 
 ```bash
@@ -52,8 +60,11 @@ scripts/azure-deploy.sh               # every time you want to ship
 - **`POST /simulate` bowls one ball now.** The body can force a result, such as `{"outcome": "six"}`.
 - **Signup always creates a fan.** The admin login comes only from environment variables.
 
+- **`/ws` needs no login.** The score is public. Without `since`, a fan starts at the next ball.
+
 ## AI usage log
 
 | Date | Tool | Used for | How it was checked |
 |---|---|---|---|
 | 22 Dec | Claude Code | Scoring engine, simulator, storage, auth, tests, Azure scripts | Unit tests, a 200-match simulation, API tests on real Postgres, a kill-and-restart run |
+| 22 Dec | Claude Code | WebSocket hub, replay, load test | Tests that bowl during a replay and publish balls out of order, a 50-client run |

@@ -2,8 +2,8 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type pg from 'pg';
 import { z } from 'zod';
 import { checkLogin, createFan, createToken, requireAuth } from './auth.js';
-import { ballsSince, bowl, getMatch, listMatches } from './matches.js';
-import { OUTCOMES } from './simulator.js';
+import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
+import { OUTCOMES, type Outcome } from './simulator.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 // The upper limit stops someone sending a huge password to keep the server busy.
@@ -12,14 +12,22 @@ const Login = z.object({ email, password: z.string().max(200) });
 const Since = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
 const Simulate = z.object({ outcome: z.enum(OUTCOMES).optional() });
 
-export interface AppOptions { pool: pg.Pool; jwtSecret: string; keepRounds: number }
+export interface AppOptions {
+  pool: pg.Pool;
+  jwtSecret: string;
+  /** Bowl one ball and send it to the fans. Returns null if there is no such match. */
+  bowlBall: (matchId: string, outcome?: Outcome) => Promise<LiveBall | null>;
+}
 
-export function createApp({ pool, jwtSecret, keepRounds }: AppOptions) {
+export function createApp({ pool, jwtSecret, bowlBall }: AppOptions) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '10kb' }));
 
-  app.get('/api/health', (_req, res) => { res.json({ status: 'ok' }); });
+  app.get('/api/health', (_req, res) => {
+    // The load test compares clocks with this header.
+    res.set('X-Server-Time', String(Date.now())).json({ status: 'ok' });
+  });
 
   app.post('/api/auth/signup', async (req, res) => {
     const body = Signup.parse(req.body);
@@ -52,7 +60,7 @@ export function createApp({ pool, jwtSecret, keepRounds }: AppOptions) {
 
   app.post('/api/matches/:id/simulate', requireAuth(pool, jwtSecret, 'admin'), async (req, res) => {
     const { outcome } = Simulate.parse(req.body ?? {});
-    const ball = await bowl(pool, String(req.params.id), keepRounds, outcome);
+    const ball = await bowlBall(String(req.params.id), outcome);
     if (!ball) return void notFound(res);
     res.status(201).json({ ball });
   });

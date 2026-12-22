@@ -1,0 +1,88 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import { createPool, migrate } from '../src/db.js';
+import { createHub, type Hub } from '../src/hub.js';
+import { bowl, seedDemoMatch, type LiveBall } from '../src/matches.js';
+
+const pool = createPool(process.env.TEST_DATABASE_URL!);
+let server: Server;
+let hub: Hub;
+const sockets: WebSocket[] = [];
+
+const save = async () => (await bowl(pool, 'demo', 1000))!;
+async function live() {
+  const ball = await save();
+  await hub.publish(ball);
+  return ball;
+}
+
+async function fan(query: string) {
+  const { port } = server.address() as AddressInfo;
+  const socket = new WebSocket(`ws://localhost:${port}/ws?${query}`);
+  sockets.push(socket);
+  const balls: LiveBall[] = [];
+  socket.on('message', (data) => balls.push(JSON.parse(String(data))));
+  await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
+  return { socket, balls, seqs: () => balls.map((b) => b.seq) };
+}
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+beforeAll(async () => {
+  await pool.query('DROP TABLE IF EXISTS balls, matches, users CASCADE');
+  await migrate(pool);
+  await seedDemoMatch(pool, 20);
+  for (let i = 0; i < 5; i++) await save();
+  server = createServer();
+  hub = await createHub(pool, server);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+});
+afterEach(() => { for (const s of sockets.splice(0)) s.terminate(); });
+afterAll(async () => {
+  hub.close();
+  server.close();
+  await pool.end();
+});
+
+it('sends one ball to 50 fans', async () => {
+  const fans = await Promise.all(range(1, 50).map(() => fan('matchId=demo')));
+  const ball = await live();
+  await expect.poll(() => fans.every((f) => f.balls.length === 1)).toBe(true);
+  expect(fans[49]!.balls[0]).toEqual(ball);
+});
+
+it('replays missed balls in order, then goes live', async () => {
+  const f = await fan('matchId=demo&since=2');
+  const last = await live();
+  await expect.poll(f.seqs).toEqual(range(3, last.seq));
+});
+
+it('loses and repeats nothing when balls are bowled during the replay', async () => {
+  const bowling = (async () => { for (let i = 0; i < 40; i++) await live(); })();
+  const fans = [];
+  for (let i = 0; i < 20; i++) fans.push(await fan('matchId=demo&since=0'));
+  await bowling;
+  const last = await live();
+  for (const f of fans) await expect.poll(f.seqs).toEqual(range(1, last.seq));
+});
+
+it('sends balls in order even when they are published out of order', async () => {
+  const f = await fan('matchId=demo');
+  const [a, b, c] = [await save(), await save(), await save()];
+  await Promise.all([hub.publish(c), hub.publish(a), hub.publish(b)]);
+  await expect.poll(f.seqs).toEqual([a.seq, b.seq, c.seq]);
+});
+
+it('starts at the next ball when since is missing or in the future', async () => {
+  const fans = [await fan('matchId=demo'), await fan('matchId=demo&since=999999999')];
+  const ball = await live();
+  for (const f of fans) await expect.poll(f.seqs).toEqual([ball.seq]);
+});
+
+it('refuses an unknown match, a bad since and any other path', async () => {
+  await expect(fan('matchId=none')).rejects.toThrow('404');
+  await expect(fan('since=0')).rejects.toThrow('404');
+  await expect(fan('matchId=demo&since=abc')).rejects.toThrow('400');
+  await expect(fan('matchId=demo&since=-1')).rejects.toThrow('400');
+});

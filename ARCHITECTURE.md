@@ -8,6 +8,8 @@ flowchart LR
   A[Admin: POST /simulate] --> B
   B -->|one transaction| P[(Postgres)]
   F[Fan] -->|REST| API[Express API] --> P
+  B -->|after saving| H[Hub] -->|WebSocket| F
+  P -->|missed balls| H
 ```
 
 ## How one ball is made
@@ -18,6 +20,19 @@ flowchart LR
 4. The ball and the new match state are saved together. If either fails, neither is saved.
 
 The row lock means two callers can never take the same `seq`, and a crash can never leave a gap.
+
+## How a returning fan gets missed balls
+
+The code is `join()` in `src/hub.ts`. A phone reconnects to `/ws?matchId=demo&since=120`.
+
+1. The fan joins the room at once, but live balls are held in a list.
+2. Every saved ball after 120 is read from Postgres and sent in order.
+3. The held balls are sent, skipping any the replay already covered.
+4. The fan is now live.
+
+Joining before reading is what makes this safe. If the server read first, a ball bowled between the read and the join would be lost.
+
+Balls can also reach the hub in the wrong order when an admin and the simulator bowl together. The hub sees the jump in `seq` and reads the missing ball from Postgres before sending.
 
 ## Data model
 

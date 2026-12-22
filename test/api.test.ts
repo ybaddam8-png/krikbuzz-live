@@ -14,7 +14,7 @@ if (!new URL(url).pathname.includes('test')) throw new Error('The test database 
 
 const secret = 'test-secret-that-is-32-characters-long';
 const pool = createPool(url);
-const app = createApp({ pool, jwtSecret: secret, keepRounds: 2 });
+const app = createApp({ pool, jwtSecret: secret, bowlBall: (id, outcome) => bowl(pool, id, 2, outcome) });
 const api = request(app);
 let admin: string;
 let fan: string;
