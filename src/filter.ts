@@ -42,7 +42,7 @@ const ABUSE_IN_INDIAN_SCRIPTS = [
 
 const SELF_HARM = [
   'kill(?:ing)? myself', 'end my (?:own )?life', '(?:want|wanna) (?:to )?die', 'want to end it all', 'cut(?:ting)? myself',
-  '(?:commit(?:ting)?|thinking (?:of|about)) suicide', 'suicidal(?! (?:run|running|single|shot|call|attempt))',
+  '(?:commit(?:ting)?|thinking (?:of|about)) suicide', '(?:i am|i m|im|feel|feeling) (?:very |so )?suicidal', // "a suicidal run" is cricket
   'marna chah?t\\w+', 'mar jana chah?t\\w+', 'khudkushi', 'aatmahatya', 'jeene ka mann? nahi',
 ];
 const SELF_HARM_IN_INDIAN_SCRIPTS = ['आत्महत्या', 'खुदकुशी', 'मरना चाहता', 'मरना चाहती'];
@@ -65,7 +65,8 @@ function readings(text: string): string[] {
   // NFKD turns full-width letters into plain ones. Then drop accents and invisible characters.
   const plain = text.normalize('NFKD').replace(/[\u0300-\u036f\p{Cf}]/gu, '').toLowerCase()
     .replace(/[аеорсхуіѕοαυι]/g, (c) => TWINS[c]!);
-  const letters = plain.replace(/[@431!0$57]/g, (c) => LOOKALIKES[c]!);
+  // Only in words that have a letter, so a score such as 455 stays a number.
+  const letters = plain.replace(/\S+/g, (word) => (/\p{L}/u.test(word) ? word.replace(/[@431!0$57]/g, (c) => LOOKALIKES[c]!) : word));
   // Join runs of single letters, so "f u c k" is read as one word but "a big hit" is left alone.
   const joined = letters.replace(/\b[a-z](?:[\s._*-]+[a-z]\b)+/g, (run) => run.replace(/[^a-z]/g, ''));
   const unmasked = letters.replace(/[a-z]+\*[a-z*]*/g, (word) => {
@@ -77,7 +78,8 @@ function readings(text: string): string[] {
   return [plain, letters, joined, unmasked, ...squeezed].map((t) => t.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim());
 }
 
-const LINK_OR_CONTACT = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|xyz|ly|io)\b|\S+@\S+\.\S+|(?:\d[\s().-]?){10,}/i;
+// A phone number is written in one of a few shapes. A list of scores such as "1 4 6 0 1" is none of them.
+const LINK_OR_CONTACT = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|xyz|ly|io)\b|\S+@\S+\.\S+|(?<!\d)(?:\d{10,}|\d{5}[\s.-]\d{5}|\d{3}[\s.-]\d{3}[\s.-]\d{4})(?!\d)/i;
 const RUDE_EMOJI = /[\u{1F595}\u{1F346}\u{1F351}]/u;
 
 export function screen(text: string): Refusal | null {

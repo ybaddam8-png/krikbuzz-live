@@ -27,11 +27,12 @@ describe('abuse the first list missed', () => {
     'i hope you die', 'nazi', 'terrorist community', 'you people are pigs', 'black monkey', 'chinki', 'piss off', 'screw you', 'you loser', 'shut up you stupid fool', '🖕'])(
     'blocks %s', (text) => expect(screen(text)).toBe('abusive'));
   it.each(['chakka!', 'kya chakka maara', 'chauka chakka', 'pass the bat', 'Dick Fernandes bowling', 'die hard fan', 'kill the run rate', 'the assist was class',
-    'peacock', 'shoot', 'sheet', 'chhod do yaar', 'dengue season', 'लंदन से', 'good*', '*great* shot', 'we are not losers', 'stupid shot', 'Sussex by the sea', 'won by 10 runs'])(
+    'peacock', 'shoot', 'sheet', 'chhod do yaar', 'dengue season', 'लंदन से', 'good*', '*great* shot', 'we are not losers', 'stupid shot', 'Sussex by the sea', 'won by 10 runs',
+    'Last 10 balls: 1 4 6 0 1 1 2 4 6 1', '6 6 6 4 4 1 0 0 2 4', '30 40 50 60 70', 'Need 455 to win', 'This over is suicidal'])(
     'still allows %s', (text) => expect(screen(text)).toBeNull());
-  it.each(['visit www.spam.com', 'free money http://bit.ly/x', 'join spam.xyz now', 'call me 98765 43210', 'mail me at a.b@example.in'])(
+  it.each(['visit www.spam.com', 'free money http://bit.ly/x', 'join spam.xyz now', 'call me 98765 43210', 'ring +91 9876543210', '987-654-3210 is my number', 'mail me at a.b@example.in'])(
     'refuses the link or contact detail in %s', (text) => expect(screen(text)).toBe('contact'));
-  it.each(['I want to die', 'i am going to kill myself', 'thinking about suicide', 'mujhe marna chahta hu', 'आत्महत्या'])(
+  it.each(['I want to die', 'i am going to kill myself', 'thinking about suicide', 'I feel so suicidal', 'mujhe marna chahta hu', 'आत्महत्या'])(
     'reads %s as someone who needs help', (text) => expect(screen(text)).toBe('self-harm'));
   it.each(['suicidal running there', 'that was a suicide run', 'this match is killing me'])(
     'does not take %s for that', (text) => expect(screen(text)).toBeNull());
