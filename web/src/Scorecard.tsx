@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
 import { buildScorecard, oversOf, runRate } from '../../src/scoring.js';
 import { TEAMS } from '../../src/teams.js';
+import { Badge } from './Badge.js';
 import { howOut, markOf } from './ballText.js';
 import { Graphs } from './Graphs.js';
 
@@ -25,7 +26,7 @@ export function Scorecard({ balls }: { balls: LiveBall[] }) {
 
 function Heading({ balls }: { balls: LiveBall[] }) {
   const { battingTeam, score } = balls.at(-1)!;
-  return <h2>{battingTeam} <span>{score.runs}/{score.wickets} ({score.overs})</span></h2>;
+  return <h2><Badge team={battingTeam} />{battingTeam} <span>{score.runs}/{score.wickets} ({score.overs})</span></h2>;
 }
 
 function Card({ balls }: { balls: LiveBall[] }) {

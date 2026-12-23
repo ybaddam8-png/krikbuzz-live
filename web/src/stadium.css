@@ -15,7 +15,6 @@
 }
 [data-theme='dark'] { --shade: none; }
 body { font-family: var(--display); }
-#root, #root:has(nav) { display: block; max-width: none; padding: 0; }
 .status, .buckets small { font-family: var(--display); }
 .panel h2, .card h2 { font-size: 22px; font-weight: 750; letter-spacing: -0.015em; }
 .panel h3, .card h3 { font-size: 17px; font-weight: 750; }
@@ -28,12 +27,12 @@ body { font-family: var(--display); }
 .top .login { padding: 0 20px; border-radius: 99px; background: var(--action); color: var(--on-action); font-weight: 700; font-size: 15px; }
 .top :focus-visible, .ground :focus-visible { outline-color: var(--action); }
 .top nav { position: static; gap: 4px; padding: 0; border: 0; background: none; }
-.top nav button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 99px; color: var(--soft); font: 650 16px/1 var(--display); }
+.top nav button { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 99px; color: var(--soft); font: 650 16px/1 var(--display); }
 .top nav button[aria-current] { background: var(--fill); color: var(--action); font-weight: 750; }
 
 /* The picture */
-.ground, #root:has(nav) .ground {
-  position: relative; isolation: isolate; min-height: 0; container-type: inline-size; color: #fff;
+.ground {
+  position: relative; isolation: isolate; container-type: inline-size; color: #fff;
   background: linear-gradient(90deg, rgb(2 28 24 / 0.93) 0, rgb(2 28 24 / 0.8) 30%, rgb(2 28 24 / 0.12) 62%, rgb(2 28 24 / 0.05)), url('./stadium.webp') 50% 12% / cover #0b3a35;
 }
 .ground { --on-turf-soft: #d5e9de; }
@@ -52,7 +51,7 @@ body { font-family: var(--display); }
 [data-wide='true'] .ground { padding: 28px max(24px, (100% - 1240px) / 2) 0; }
 [data-wide='true'] .fixture { position: static; color: var(--on-turf-soft); font-weight: 600; }
 [data-wide='true'] .board { display: grid; grid-template-columns: 480px minmax(0, 1fr); padding: 12px 0 0; }
-[data-wide='true'] .board > * { grid-column: 1; }
+[data-wide='true'] .board > *, [data-wide='true'] .under > * { grid-column: 1; }
 [data-wide='true'] .team { justify-content: flex-start; }
 [data-wide='true'] .total { justify-content: flex-start; gap: 16px; margin-top: 10px; }
 [data-wide='true'] .overs { text-align: left; padding-bottom: 10px; }
@@ -75,7 +74,7 @@ body { font-family: var(--display); }
 [data-wide='true'] .board .over .mark.wicket { background: var(--cherry); color: #fff; box-shadow: none; }
 
 /* Cards */
-.shell nav + main, .shell main { min-height: 0; }
+.shell main { min-height: 0; }
 .shell > main { max-width: 1288px; margin: 0 auto; padding: 60px 24px 48px; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; align-items: start; }
 .stack, .side { display: grid; gap: 16px; position: relative; }
@@ -141,10 +140,8 @@ td b, td strong, .rank, .lines b, .guesses strong, .split strong { font-family: 
 [data-wide='false'] .top nav { position: fixed; inset: auto 0 0; z-index: 5; justify-content: space-around; gap: 0; padding: 4px 2px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--card); }
 [data-wide='false'] .top nav button { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 4px; min-height: 56px; padding: 0; background: none; font-size: 13px; }
 [data-wide='false'] .top nav button[aria-current]::before { content: ''; position: absolute; }
-[data-wide='false'] .ground { background: linear-gradient(rgb(2 28 24 / 0.5), rgb(2 28 24 / 0.72) 34%, rgb(2 28 24 / 0.62) 66%, rgb(2 28 24 / 0.86)), url('./stadium.webp') 58% 0 / auto 118% #0b3a35; }
 [data-wide='false'] .fixture { display: none; }
 /* The team and the "Rewound" label stay on one line at 320 px, so the rewind buttons do not move */
-[data-wide='false'] .team { font-size: min(22px, 6cqi); }
 [data-wide='false'] .board { padding: 16px 16px 18px; }
 [data-wide='false'] .total { font-size: min(25cqi, 120px); }
 [data-wide='false'] .total.long { font-size: min(22cqi, 120px); }
@@ -178,7 +175,6 @@ td b, td strong, .rank, .lines b, .guesses strong, .split strong { font-family: 
 @media (prefers-reduced-motion: reduce) { .status.live::before { animation: none; } .slim { transition: none; } }
 .hint { text-wrap: pretty; }
 @media (min-width: 1500px) { [data-wide='true'] .ground { background-position: 0 0, 50% 52% !important; } }
-[data-wide='false'] .ground { background-image: linear-gradient(rgb(2 28 24 / 0.72), rgb(2 28 24 / 0.72) 45%, rgb(2 28 24 / 0.5) 70%, rgb(2 28 24 / 0.86)), url('./stadium.webp'); }
 [data-wide='false'] .wickets { opacity: 0.85; }
 [data-wide='false'] .feed-bar { flex-wrap: wrap; gap: 0 8px; padding: 6px 10px; }
 /* Match rewind, as a card of its own */
@@ -187,5 +183,46 @@ td b, td strong, .rank, .lines b, .guesses strong, .split strong { font-family: 
 /* A short window cannot hold the whole side column, so there it scrolls with the page */
 @media (max-height: 960px) { .side { position: static; } }
 /* No win chance in the first innings: keep the banner the same height */
-[data-wide='true'] .board:not(:has(.chance)) .rates { min-height: 86px; align-content: flex-start; }
+[data-wide='true'] .board:not(:has(.chance)) .rates { min-height: 122px; align-content: flex-start; }
 [data-wide='false'] .summary.short { padding-top: 12px; }
+
+/* Wraps everything under the score. It only becomes a box of its own on a phone. */
+.under { display: contents; }
+[data-wide='false'] .under { display: block; margin: 14px -16px -18px; padding: 12px 16px 18px; background: #06261f; }
+[data-wide='false'] .under > :first-child { margin-top: 0; }
+[data-wide='false'] .ground { background: linear-gradient(rgb(2 28 24 / 0.68), rgb(2 28 24 / 0.6)), url('./stadium.webp') 58% -96px / auto 430px #0b3a35; }
+
+/* Team badges */
+.badge { flex: none; width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
+.team .name { display: flex; align-items: center; gap: 8px; }
+[data-wide='false'] .team { font-size: min(22px, 5.4cqi); }
+.chance b .badge { margin-right: 5px; }
+.card h2 { justify-content: flex-start; align-items: center; gap: 10px; }
+.card h2 span { margin-left: auto; }
+
+/* The chase: thicker than the win chance meter, pale green, with a white line for balls used */
+.chase { margin-top: 12px; color: var(--on-turf-soft); font-size: var(--text-s); }
+.chase .track { position: relative; display: block; height: 12px; margin-bottom: 6px; border-radius: 3px; background: rgb(0 0 0 / 0.45); }
+.chase i { display: block; height: 100%; border-radius: 3px; background: #7fdfab; }
+.chase .track b { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; background: #fff; }
+[data-wide='false'] .compact .chase { display: none; }
+
+/* FOUR, SIX or WICKET for two seconds. It floats, so nothing moves to make room. */
+.flash { position: absolute; top: 14px; left: 12px; z-index: 2; padding: 6px 14px; border-radius: 99px; background: #fff; color: #07492e; font-size: 16px; font-weight: 700; white-space: nowrap; pointer-events: none; animation: flash 2s var(--ease-out) forwards; }
+.flash b { margin-right: 4px; font-weight: 900; }
+.flash.six { background: var(--lamp); color: var(--on-lamp); }
+.flash.wicket { background: var(--cherry); color: #fff; }
+/* On a phone it takes the team's line for those two seconds */
+[data-wide='false'] .flash { right: 12px; text-align: center; }
+[data-wide='false'] .chance { flex-wrap: wrap; }
+[data-wide='false'] .chance > span:first-child { flex-basis: 100%; }
+[data-wide='true'] .flash { top: 40%; left: auto; right: max(24px, (100% - 1240px) / 2); padding: 14px 28px; font-size: 32px; }
+@keyframes flash { from { opacity: 0; transform: translateY(8px); } 10%, 90% { opacity: 1; transform: none; } to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .flash { display: none; } }
+
+/* Filters, Listen and Wicket alerts on one row. On a phone the last two show their icon alone. */
+.feed-bar button svg { vertical-align: -4px; margin-right: 6px; }
+[data-wide='false'] .feed-bar button { padding: 0 9px; }
+[data-wide='false'] .feed-bar button svg { margin-right: 0; }
+[data-wide='false'] .feed-bar .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-wide='false'] .feed-bar button:has(svg) { position: relative; min-width: 44px; }

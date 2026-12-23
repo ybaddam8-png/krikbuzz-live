@@ -3,6 +3,7 @@ import { chaseChance } from '../../src/chance.js';
 import type { LiveBall } from '../../src/matches.js';
 import { buildScorecard, runRate } from '../../src/scoring.js';
 import { TEAMS } from '../../src/teams.js';
+import { Badge } from './Badge.js';
 import { markOf, onStrike } from './ballText.js';
 import type { Connection } from './useMatch.js';
 
@@ -28,10 +29,12 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
   // In the first innings, where the total is heading if the run rate holds. Too early to say in over one.
   const projected = score.target === null && legal >= 6 && !last.inningsComplete ? Math.round(score.runs + (score.runs / legal) * ballsLeft) : null;
 
+  const tone = markOf(last).tone;
+
   return (
     <section className={`board ${compact ? 'compact' : ''}`} aria-label="Score">
       <p className="team">
-        <span>{last.battingTeam}</span>
+        <span className="name"><Badge team={last.battingTeam} />{last.battingTeam}</span>
         <span className={`status ${rewound ? 'rewound' : connection}`}>{rewound ? 'Rewound' : connection === 'live' ? 'Live' : connection === 'failed' ? 'Offline' : 'Reconnecting'}</span>
       </p>
       <p className={`total ${isLong ? 'long' : ''}`}>
@@ -44,8 +47,18 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
         {needed !== null && !last.inningsComplete && <>{' '}<span>Required <b>{runRate(needed, ballsLeft).toFixed(2)}</b></span></>}
         {projected !== null && <>{' '}<span>Projected <b>{projected}</b></span></>}
       </p>
+      {/* A big ball that has just arrived live. Hidden from screen readers, which hear about it from the page. */}
+      {last.seq === freshSeq && tone !== 'plain' && (
+        <p key={last.seq} className={`flash ${tone}`} aria-hidden><b>{tone.toUpperCase()}</b> {last.wicket?.batter ?? last.striker}</p>
+      )}
+
+      {/* On a phone this is a plain dark strip under the picture, so small text is easy to read */}
+      <div className="under">
       {needed !== null && !last.inningsComplete && (
-        <WinChance chasing={last.battingTeam} {...chaseChance(needed, ballsLeft, 10 - score.wickets)} />
+        <>
+          <ChaseBar runs={score.runs} target={score.target!} used={legal} total={oversPerInnings * 6} />
+          <WinChance chasing={last.battingTeam} {...chaseChance(needed, ballsLeft, 10 - score.wickets)} />
+        </>
       )}
 
       <ol className="over" style={{ '--columns': columns } as CSSProperties} aria-label={`Over ${last.over + 1} so far`}>
@@ -65,21 +78,35 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
         ))}
         <div className="bowler"><dt>{bowler.name}</dt><dd>{bowler.wickets}/{bowler.runs} <small>({bowler.overs})</small></dd></div>
       </dl>
+      </div>
     </section>
+  );
+}
+
+/** How far the chase has come: the fill is runs made, and the white line is the share of balls used. */
+function ChaseBar({ runs, target, used, total }: { runs: number; target: number; used: number; total: number }) {
+  return (
+    <p className="chase">
+      <span className="track" aria-hidden>
+        <i style={{ width: `${(runs * 100) / target}%` }} />
+        <b style={{ left: `${(used * 100) / total}%` }} />
+      </span>
+      Chase: {runs} of {target} runs, with {used} of {total} balls used
+    </p>
   );
 }
 
 /** Worked out from the same odds the simulator bowls with. See src/chance.ts. */
 function WinChance({ chasing, win, tie }: { chasing: string; win: number; tie: number }) {
-  const short = (isChasing: boolean) => TEAMS.find((t) => (t.name === chasing) === isChasing)!.short;
+  const side = (isChasing: boolean) => TEAMS.find((t) => (t.name === chasing) === isChasing)!;
   const ours = Math.round(win * 100);
   const theirs = Math.round((1 - win - tie) * 100);
   const level = 100 - ours - theirs; // shown, so the three always add up
   return (
     <p className="chance">
-      <span>Win chance</span> <b>{short(true)} {ours}%</b>
+      <span>Win chance</span> <b><Badge team={side(true).name} />{side(true).short} {ours}%</b>
       <meter min={0} max={100} value={ours} aria-hidden />
-      <b>{short(false)} {theirs}%</b>
+      <b><Badge team={side(false).name} />{side(false).short} {theirs}%</b>
       {level > 0 && <span>Tie {level}%</span>}
     </p>
   );

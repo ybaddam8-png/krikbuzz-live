@@ -4,6 +4,12 @@ import { isShown, markOf, type Filter } from './ballText.js';
 
 const PAGE = 30;
 
+// Line icons to match the tabs
+const SPEAKER = 'M3 9v6h4l5 5V4L7 9H3Zm7 .8v4.4L7.8 13H5v-2h2.800L10 9.800ZM14 8v2a2.200 2.200 0 0 1 0 4v2a4.200 4.200 0 0 0 0-8Zm0-4v2a6 6 0 0 1 0 12v2a8 8 0 0 0 0-16Z';
+const BELL = 'M12 22a2.500 2.500 0 0 0 2.400-2H9.600a2.500 2.500 0 0 0 2.400 2Zm7-6v-5a7 7 0 0 0-5.500-6.800V3a1.500 1.500 0 0 0-3 0v1.200A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Zm-2 1H7v-6a5 5 0 0 1 10 0v6Z';
+
+const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" fillRule="evenodd" aria-hidden><path d={d} /></svg>;
+
 export function BallFeed({ balls, freshSeq, aloud, alerts }: {
   balls: LiveBall[]; freshSeq: number; aloud: { on: boolean; toggle: () => void } | null;
   alerts: { on: boolean; problem: string; toggle: () => void } | null;
@@ -22,8 +28,8 @@ export function BallFeed({ balls, freshSeq, aloud, alerts }: {
           ))}
         </div>
         <div className="filter">
-          {aloud && <button type="button" aria-pressed={aloud.on} onClick={aloud.toggle}><span aria-hidden>🔊 </span>Listen</button>}
-          {alerts && <button type="button" aria-pressed={alerts.on} onClick={alerts.toggle}><span aria-hidden>🔔 </span>Wicket alerts</button>}
+          {aloud && <button type="button" aria-pressed={aloud.on} title="Listen to each ball" onClick={aloud.toggle}><Icon d={SPEAKER} /><span className="label">Listen</span></button>}
+          {alerts && <button type="button" aria-pressed={alerts.on} title="Wicket alerts" onClick={alerts.toggle}><Icon d={BELL} /><span className="label">Wicket alerts</span></button>}
         </div>
       </div>
       {alerts?.problem && <p className="notice" role="alert">{alerts.problem}</p>}
