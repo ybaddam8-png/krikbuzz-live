@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import compression from 'compression';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import type pg from 'pg';
 import { z } from 'zod';
@@ -35,6 +36,8 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
     (await pool.query('SELECT 1 FROM matches WHERE id = $1', [id])).rowCount === 1;
 
   app.disable('x-powered-by');
+  // The ball history and the page's code shrink to about a quarter, which matters on a phone.
+  app.use(compression());
   app.use(express.json({ limit: '10kb' }));
 
   app.get('/api/health', (_req, res) => {

@@ -103,7 +103,7 @@ export function App() {
             {view === 'Live' && <BallFeed balls={balls} freshSeq={freshSeq} />}
             {isOffline && <p className="panel">This needs a connection. The scorecard still works offline.</p>}
             {view === 'Play' && !isOffline && (
-              <Play matchId={MATCH} session={session} last={last} oversPerInnings={info.oversPerInnings}
+              <Play matchId={MATCH} session={session} balls={balls} last={last} oversPerInnings={info.oversPerInnings}
                 pushed={leaderboard} isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
             )}
             {view === 'Chat' && !isOffline && (

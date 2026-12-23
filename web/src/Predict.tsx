@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
 import type { Bucket, Prediction } from '../../src/predictions.js';
 import { api, ApiError, type Session } from './api.js';
-import { openOver } from './feed.js';
+import { openOver, overSoFar } from './feed.js';
 
 export const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
 
-export function Predict({ matchId, session, last, oversPerInnings, scoredAt, onGuess, onExpired }: {
-  matchId: string; session: Session; last: LiveBall; oversPerInnings: number;
+export function Predict({ matchId, session, balls, last, oversPerInnings, scoredAt, onGuess, onExpired }: {
+  matchId: string; session: Session; balls: LiveBall[]; last: LiveBall; oversPerInnings: number;
   scoredAt: unknown; // changes each time points were given out
   onGuess: () => void; onExpired: () => void;
 }) {
@@ -90,6 +90,7 @@ export function Predict({ matchId, session, last, oversPerInnings, scoredAt, onG
                 <span>Innings {p.innings}, over {p.over + 1}</span>
                 <span>{p.bucket.replace('-', '–')} runs</span>
                 <strong className={p.points ? 'won' : ''}>{p.points === null ? 'Waiting' : p.points ? `+${p.points}` : '0'}</strong>
+                {p.points === null && <span className="so-far">{overSoFar(balls, p)}</span>}
               </li>
             ))}
           </ul>

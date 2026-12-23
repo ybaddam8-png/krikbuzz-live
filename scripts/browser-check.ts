@@ -1,0 +1,69 @@
+// Opens a running server in a real browser, as a phone and as a laptop, and goes through every screen.
+// Usage: npm run check:browser -- <url>
+import { createRequire } from 'node:module';
+import { chromium, type Page } from 'playwright';
+
+const url = process.argv[2] ?? 'http://localhost:8080';
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+const SCREENS = [
+  { name: 'phone', viewport: { width: 375, height: 740 }, colorScheme: 'light' },
+  { name: 'laptop', viewport: { width: 1280, height: 720 }, colorScheme: 'dark' },
+] as const;
+
+/** No sideways scrolling, and no accessibility violations that axe can find. */
+async function checkScreen(page: Page, what: string) {
+  const overflow = await page.evaluate<number>('document.documentElement.scrollWidth - window.innerWidth');
+  if (overflow > 0) problems.push(`${what}: scrolls sideways by ${overflow} px`);
+  await page.addScriptTag({ path: AXE });
+  const found = await page.evaluate<string[]>(
+    `axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })
+       .then((r) => r.violations.map((v) => v.id + ' on ' + v.nodes.map((n) => n.target).join(', ')))`);
+  problems.push(...found.map((violation) => `${what}: ${violation}`));
+  console.log(`checked ${what}`);
+}
+
+const tab = (page: Page, name: string) => page.locator('nav').getByRole('button', { name, exact: true }).click();
+
+const problems: string[] = [];
+const browser = await chromium.launch();
+try {
+  for (const { name, viewport, colorScheme } of SCREENS) {
+    const page = await (await browser.newContext({ viewport, colorScheme })).newPage();
+    page.setDefaultTimeout(30_000);
+    page.on('pageerror', (err) => problems.push(`${name}: ${err.message}`));
+
+    await page.goto(url);
+    await page.locator('.ball').first().waitFor(); // the first ball of the feed
+    await checkScreen(page, `${name} Live`);
+
+    await tab(page, 'Play');
+    await page.getByRole('button', { name: 'Try as a demo fan' }).click();
+    await page.locator('.buckets button').nth(1).click();
+    await page.getByText(/Your guess is in|already started/).waitFor();
+    await checkScreen(page, `${name} Play`);
+
+    await tab(page, 'Chat');
+    const message = `Go team! (${name} check)`;
+    await page.getByLabel('Your message').fill(message);
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByRole('log').getByText(message).waitFor();
+    await checkScreen(page, `${name} Chat`);
+
+    await tab(page, 'Ask');
+    await page.getByRole('button', { name: 'What is the score?' }).click();
+    await page.getByText(/ are \d+\/\d+ after /).waitFor();
+    await checkScreen(page, `${name} Ask`);
+
+    await tab(page, 'Scorecard');
+    await page.locator('main table').first().waitFor();
+    await checkScreen(page, `${name} Scorecard`);
+  }
+} catch (err) {
+  problems.push((err as Error).message);
+} finally {
+  await browser.close();
+}
+
+for (const p of problems) console.error(`PROBLEM: ${p}`);
+console.log(problems.length ? 'FAILED' : 'PASSED: every screen works on a phone and a laptop');
+process.exit(problems.length ? 1 : 0);

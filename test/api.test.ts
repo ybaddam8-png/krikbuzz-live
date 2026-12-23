@@ -94,6 +94,12 @@ describe('auth', () => {
 });
 
 describe('live feed', () => {
+  it('compresses a long ball history for clients that accept it', async () => {
+    for (let i = 0; i < 6; i++) await bowl(pool, 'demo', 2);
+    const res = await api.get('/api/matches/demo/balls').set('Accept-Encoding', 'gzip');
+    expect(res.headers['content-encoding']).toBe('gzip');
+    expect(res.body.balls.length).toBeGreaterThanOrEqual(6);
+  });
   it('returns every ball after since, in order', async () => {
     for (let i = 0; i < 4; i++) await bowl(pool, 'demo', 2);
     const all = (await api.get('/api/matches/demo/balls')).body.balls as BallEvent[];

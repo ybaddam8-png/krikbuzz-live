@@ -209,6 +209,8 @@ input { display: block; width: 100%; min-height: 48px; margin-top: var(--space-1
 .guesses li { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; gap: var(--space-3); align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .guesses strong { font: 800 var(--text-l)/1 var(--display); text-align: right; }
 .guesses strong:not(.won) { color: var(--soft); font-weight: 600; }
+.guesses .so-far { grid-column: 1 / -1; font-size: var(--text-s); font-weight: 600; }
+.guesses .so-far:empty { display: none; }
 .rank { display: inline-block; min-width: 28px; font: 800 var(--text-l)/1 var(--display); }
 tr.me { background: var(--mine); }
 

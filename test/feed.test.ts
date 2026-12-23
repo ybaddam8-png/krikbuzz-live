@@ -6,7 +6,7 @@ import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
 import { isShown, onStrike } from '../web/src/ballText.js';
-import { addBalls, awayNews, mergeMessages, openOver, retryDelay } from '../web/src/feed.js';
+import { addBalls, awayNews, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
   .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
@@ -71,4 +71,18 @@ it('filters the feed to wickets, or to fours and sixes off the bat', () => {
     state = next;
   }
   expect(seen).toEqual({ Wickets: 1, Boundaries: 2 });
+});
+
+it('says how the over being bowled stands against a guess', () => {
+  const guess = { round: 1, innings: 1, over: 0 };
+  const over = balls.filter((b) => b.round === 1 && b.innings === 1 && b.over === 0);
+  let runs = 0;
+  over.slice(0, -1).forEach((b, i) => {
+    runs += b.totalRuns;
+    for (const [bucket, low, high] of [['0-5', 0, 5], ['6-10', 6, 10], ['11+', 11, Infinity]] as const) {
+      const words = runs > high ? 'past your range' : runs < low ? `${low - runs} short of your range` : 'in your range';
+      expect(overSoFar(over.slice(0, i + 1), { ...guess, bucket })).toBe(`${runs} so far, ${words}`);
+    }
+  });
+  expect(overSoFar(over, { ...guess, over: 5, bucket: '0-5' })).toBeNull(); // not started
 });

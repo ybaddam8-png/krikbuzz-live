@@ -52,6 +52,10 @@ TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test npm 
 
 `npm run test:unit` runs the scoring and simulator tests without a database.
 
+With the server running, `npm run check:browser -- http://localhost:8080` opens every screen as a phone and as a laptop, and runs an accessibility scan on each. It needs a browser once: `npx playwright install chromium`. Run it against your own server, because it posts a chat message and makes a guess.
+
+On every push, GitHub runs the tests, then the 50-fan load test and this browser check against the built server.
+
 ## Load test
 
 50 fans connect, then 10 of them drop out for three balls and come back. It takes under a minute.
@@ -136,3 +140,4 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Demo fan button, wickets and boundaries filter, load results, the 100,000 fans section | A test of the demo limit. Two browsers guessed the same over as two new fans. Local runs with 1,000 and 5,000 fans, and speed tests of page loads and guesses |
 | 22 Dec | Claude Code | Fixed Ask questions the live site got wrong or refused, and stricter commentary checks | 25 judge-style questions to the live site, then a failing test for each problem |
 | 23 Dec | Claude Code | A second model when the AI is slow, stricter commentary, no old scores on first load | A check of the live site found abuse getting through, invented shots and flashing scores. A failing test or browser run for each, then the fix |
+| 23 Dec | Claude Code | Stricter Ask answers, runs so far against a guess, compression, browser and load tests in CI | 52 test questions, a browser run of a guess during its over, and the replay size before and after |

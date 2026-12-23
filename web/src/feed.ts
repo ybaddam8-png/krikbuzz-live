@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../../src/chat.js';
 import type { LiveBall } from '../../src/matches.js';
+import type { Prediction } from '../../src/predictions.js';
 
 /** Add new balls in order. Repeats are ignored, and a new round starts a fresh match. */
 export function addBalls(balls: LiveBall[], incoming: LiveBall[]): LiveBall[] {
@@ -43,6 +44,17 @@ export function openOver(last: LiveBall, oversPerInnings: number): { round: numb
   if (last.matchComplete) return { round: round + 1, innings: 1, over: 0 };
   if (!last.inningsComplete && last.over + 1 < oversPerInnings) return { round, innings, over: last.over + 1 };
   return innings === 1 ? { round, innings: 2, over: 0 } : null;
+}
+
+const RANGES = { '0-5': [0, 5], '6-10': [6, 10], '11+': [11, Infinity] } as const;
+
+/** How the runs of a guessed over stand while it is being bowled, or null before its first ball. */
+export function overSoFar(balls: LiveBall[], guess: Pick<Prediction, 'round' | 'innings' | 'over' | 'bucket'>): string | null {
+  const bowled = balls.filter((b) => b.round === guess.round && b.innings === guess.innings && b.over === guess.over);
+  if (!bowled.length) return null;
+  const runs = bowled.reduce((n, b) => n + b.totalRuns, 0);
+  const [low, high] = RANGES[guess.bucket];
+  return `${runs} so far, ${runs > high ? 'past your range' : runs < low ? `${low - runs} short of your range` : 'in your range'}`;
 }
 
 /** 1, 2, 4 ... up to 15 seconds, spread out so a crowd does not reconnect at the same moment. */

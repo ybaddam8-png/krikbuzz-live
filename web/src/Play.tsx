@@ -6,8 +6,8 @@ import { AuthForm } from './AuthForm.js';
 import { GuessSplit } from './GuessSplit.js';
 import { Predict } from './Predict.js';
 
-export function Play({ matchId, session, last, oversPerInnings, pushed, isLive, onLogin, onExpired }: {
-  matchId: string; session: Session | null; last: LiveBall; oversPerInnings: number;
+export function Play({ matchId, session, balls, last, oversPerInnings, pushed, isLive, onLogin, onExpired }: {
+  matchId: string; session: Session | null; balls: LiveBall[]; last: LiveBall; oversPerInnings: number;
   pushed: LeaderboardRow[] | null; // sent by the server each time points are given out
   isLive: boolean; onLogin: (session: Session) => void; onExpired: () => void;
 }) {
@@ -26,7 +26,7 @@ export function Play({ matchId, session, last, oversPerInnings, pushed, isLive, 
   return (
     <>
       {session ? (
-        <Predict key={session.user.id} matchId={matchId} session={session} last={last} oversPerInnings={oversPerInnings}
+        <Predict key={session.user.id} matchId={matchId} session={session} balls={balls} last={last} oversPerInnings={oversPerInnings}
           scoredAt={pushed} onGuess={load} onExpired={onExpired} />
       ) : <AuthForm title="Log in to predict" hint="Guess how many runs the next over brings, and climb the leaderboard." onLogin={onLogin} />}
 

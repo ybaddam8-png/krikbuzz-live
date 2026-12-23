@@ -81,7 +81,7 @@ Bowling only does a database lookup. If the AI is slow or down, fans see templat
 
 ## How the AI is stopped from inventing stats
 
-- **Ask the match:** the AI only sorts the question into one of 18 kinds, and names the player, team or over asked about. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused.
+- **Ask the match:** the AI only sorts the question into a fixed list of kinds, and names the player, team or over asked about. Questions that code can read for certain, such as the score after six overs or the worst economy, skip the AI. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused. Without the AI, keywords take over, and a question with a word they do not know is refused too. `test/questions.test.ts` holds 52 questions with the answer or refusal each must get.
 - **Commentary:** the AI may not write digits, and code checks its claims against the ball. Words about length, shot, field position or spell are rejected, because the ball data holds none of them.
 - **Summaries:** every number and name must appear in facts that code worked out. The 3 highlights are written by code.
 
@@ -98,7 +98,7 @@ The numbers below come from one server and Postgres on one 4-core machine, with 
 | What | Measured | At 100,000 fans |
 |---|---|---|
 | Asking for the match | 1,900 a second | 53 seconds of queue. Pages give up after 10 seconds and ask again, which makes the queue longer |
-| Replaying a match | 546 bytes a ball, so up to 130 KB for 240 balls | Up to 13 GB in one rush |
+| Replaying a match | 240 balls are 132 KB, or 7 KB compressed, which takes under 1 ms | Under 1 GB in one rush, and over a minute of processor time just to compress it |
 | Sending one ball to everyone | 5,000 fans: slowest 74 ms, and at most 0.03 ms of processor time each | About 3 seconds of work every 2.5 seconds, so one server falls behind |
 | Saving guesses | 1,600 a second | 63 seconds if everyone guesses at once |
 
@@ -106,7 +106,7 @@ Two limits also come from the hosting. Azure allows [about 50,000 WebSockets per
 
 What I would change, in this order:
 
-1. **Answer the rush from memory.** Each server already hears every ball. It would keep the current match in memory and replay from there, so a new fan costs no query. Postgres would only fill the gap after a restart. Compressing the replay would cut the 13 GB.
+1. **Answer the rush from memory.** Each server already hears every ball. It would keep the current match in memory, compressed once after each ball, and replay from there, so a new fan costs no query and no compressing. Postgres would only fill the gap after a restart.
 2. **Run about ten servers.** That is 10,000 fans each, or roughly 0.3 seconds of sending per ball. The hub already works on several servers. The database would need a larger size to accept their connections.
 3. **Save guesses in batches.** Each guess holds a shared lock on the match row, and the next ball waits for it. A flood of guesses would make a ball late. Collecting guesses for 50 ms and saving them in one statement means far fewer locks. The server would confirm a guess only after it is saved.
 4. **Limit chat for the room, not only for each fan.** 100 messages a second to 100,000 fans is 10 million sends a second. I would send chat in groups twice a second and show each fan a sample when it is busy.
