@@ -96,6 +96,7 @@ scripts/azure-deploy.sh               # every time you want to ship
 - **Ball history covers the current match and the two before it** (`KEEP_ROUNDS`). `?since=0` returns every ball in that window.
 - **Nobody can choose what happens in the match.** The admin-only `POST /simulate` brings the next ball early, but a secret seed has already decided that ball.
 - **Signup always creates a fan.** The admin login comes only from environment variables.
+- **Ten failed logins block that email from that address for 10 minutes** (429). Other addresses are not affected, so guessing at a public test login locks out nobody else.
 
 - **Fans can predict any over of the current match that has not started.** `predictionWindow` on `GET /api/matches/:id` gives the next one. An over starts with its first delivery, even a wide.
 - **"3 for the next one" means the bucket beside the right one, on either side.**
@@ -141,3 +142,4 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Fixed Ask questions the live site got wrong or refused, and stricter commentary checks | 25 judge-style questions to the live site, then a failing test for each problem |
 | 23 Dec | Claude Code | A second model when the AI is slow, stricter commentary, no old scores on first load | A check of the live site found abuse getting through, invented shots and flashing scores. A failing test or browser run for each, then the fix |
 | 23 Dec | Claude Code | Stricter Ask answers, runs so far against a guess, compression, browser and load tests in CI | 52 test questions, a browser run of a guess during its over, and the replay size before and after |
+| 23 Dec | Claude Code | Instant blocking of threats and insults, failed-login limit, security headers, wickets 5% a ball, "runs needed" question | A failing test for each, including cricket talk that must still be allowed, then the load test and browser check on the built server |

@@ -136,7 +136,7 @@ function byKeywords(question: string): Meaning {
     [/\b(sixes|six|chh?akk?[ae])\b/, 'sixes'],
     [/\b(fours|four|boundaries|chauk[ae])\b/, 'fours'],
     [/last ball|previous ball|latest ball/, 'last_ball'],
-    [/\b(target|need|chas\w+|required|chahiye)\b/, 'chase'],
+    [/\b(target|need(s|ed)?|chas\w+|required|chahiye)\b/, 'chase'],
     [/run.?rate/, 'run_rate'],
     [/overs? (are |is )?(left|remain)|remaining overs|how many overs/, 'overs_left'],
     [/\bextras?\b|\bwides?\b|no.?balls?/, 'extras'],

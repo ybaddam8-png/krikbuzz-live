@@ -49,6 +49,35 @@ export async function checkLogin(pool: pg.Pool, email: string, password: string)
   return user;
 }
 
+const LOGIN_WINDOW_MS = 10 * 60_000;
+const MAX_FAILED_LOGINS = 10;
+const MAX_LOGINS_AT_ONCE = 50;
+
+/**
+ * Stops password guessing. Counted per address and email together, so guessing at a public test
+ * login does not lock out anyone else. Kept in memory: each server counts for itself.
+ */
+export function createLoginLimit() {
+  const seen = new Map<string, { failed: number; checking: number; until: number }>();
+  /** Returns null if this login may not be tried. Otherwise call the result with how it went. */
+  return (key: string): ((ok: boolean) => void) | null => {
+    const now = Date.now();
+    // Oldest first, because every entry lives equally long.
+    for (const [old, entry] of seen) {
+      if (entry.until > now && seen.size < 10_000) break;
+      seen.delete(old);
+    }
+    const entry = seen.get(key) ?? { failed: 0, checking: 0, until: now + LOGIN_WINDOW_MS };
+    if (entry.failed >= MAX_FAILED_LOGINS || entry.failed + entry.checking >= MAX_LOGINS_AT_ONCE) return null;
+    seen.set(key, entry);
+    entry.checking++;
+    return (ok) => {
+      entry.checking--;
+      if (!ok) entry.failed++;
+    };
+  };
+}
+
 const DEMO_FANS_PER_10_MINUTES = 60;
 
 /**

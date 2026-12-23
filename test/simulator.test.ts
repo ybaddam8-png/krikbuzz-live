@@ -41,6 +41,15 @@ it('plays 200 full matches where every total agrees with its balls', () => {
   expect(average).toBeLessThan(210);
 });
 
+it('takes a wicket about once in twenty balls', () => {
+  const rng = seeded(11);
+  const state = newMatch(TEAMS, 20);
+  let wickets = 0;
+  for (let i = 0; i < 20_000; i++) if (nextDelivery(state, rng).wicket) wickets++;
+  expect(wickets / 20_000).toBeGreaterThan(0.045);
+  expect(wickets / 20_000).toBeLessThan(0.055);
+});
+
 it('bowls exactly the outcome a test asks for', () => {
   const state = newMatch(TEAMS, 20);
   for (const outcome of OUTCOMES) {

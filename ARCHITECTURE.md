@@ -50,7 +50,9 @@ Missed balls are replayed over the WebSocket. Missed chat messages, points and s
 
 **Offline.** A service worker (`web/public/sw.js`) keeps a copy of the page, its scripts and its fonts. The page saves the balls of the current match in `localStorage`, and works the scorecard out from them as usual. The service worker never stores API answers, so an old score is always labelled "Offline" with its time, and cannot pass for a live one. The newest page is fetched first whenever there is a connection, so a deploy is not hidden behind an old copy.
 
-The login token is kept in `localStorage`. It is simple and survives a reload, but a script injected into the page could read it. React escapes every name and message, and the page loads no outside scripts. A cookie that scripts cannot read would be safer, and would need protection against forged requests.
+The login token is kept in `localStorage`. It is simple and survives a reload, but a script injected into the page could read it. React escapes every name and message, and the page loads no outside scripts. A cookie that scripts cannot read would be safer, and would need protection against forged requests. A Content-Security-Policy header narrows the risk: the browser runs only scripts this server sends, plus the one inline theme script, allowed by its hash.
+
+The failed-login limit is kept in memory, so with two servers each would count for itself.
 
 ## Data model
 
@@ -87,7 +89,7 @@ Bowling only does a database lookup. If the AI is slow or down, fans see templat
 
 ## Chat
 
-The rate limit counts and saves a message under a per-fan lock, so sending twelve at once still lets only five through. A word list catches plain abuse at once, and the AI judges the rest. If it has not answered in 1.5 seconds, a second free model is asked too and the first answer counts. After 6 seconds with no answer, the message is allowed. No lock is held while the AI thinks.
+The rate limit counts and saves a message under a per-fan lock, so sending twelve at once still lets only five through. A word list catches plain abuse, threats and insults at once, and the AI judges the rest. If it has not answered in 1.5 seconds, a second free model is asked too and the first answer counts. After 6 seconds with no answer, the message is allowed. No lock is held while the AI thinks.
 
 ## What breaks first at 100,000 fans
 

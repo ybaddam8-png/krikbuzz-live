@@ -13,6 +13,12 @@ const BLOCKED = new RegExp(`\\b(?:${[
   'whores?', 'sluts?', 'fagg?ots?', 'retards?', 'niggers?', 'niggas?', 'kys', 'kill yourself', 'go die',
   'madar ?ch?od\\w*', 'behen ?ch?od\\w*', 'bhen ?ch?od\\w*', 'bhosd\\w*', 'bhosad\\w*', 'ch+u+t+i+y+\\w*', 'ch?utiy\\w*',
   'gaa?ndu?', 'randi', 'harami\\w*', 'haraam\\w*', 'kamin[ae]\\w*', 'lund', 'lauda', 'lavda', 'lawda',
+  // Threats and insults aimed at a person. Whole phrases, because "chhakke maarunga" is only about sixes.
+  '(?:i|we) (?:will |ll |am going to |m going to |gonna |m gonna )(?:kill|find|hurt) (?:you|u)(?! an? )',
+  '(?:tujhe|tumhe|tereko) (?:jaan se )?maar ?(?:u|d|dal)\\w*', 'jaan se maar\\w*',
+  '(?:you are|you re|ur|u r) (?:a |such a )?(?:worthless|pathetic|useless)(?! (?:at|with|review|shot))',
+  '(?:tu|tum|tum log) (?:\\w+ ){0,3}(?:bewaku?o*f|gadh[ae]) (?:ho|hai)',
+  '(?:hates|nobody likes|no one likes) (?:you|u)', '(?:nikamm?[ae]|ghatiya) (?:insaan|aadmi|admi|ladka|ladki)',
 ].join('|')})\\b`);
 
 const LOOKALIKES: Record<string, string> = { '@': 'a', '4': 'a', '3': 'e', '1': 'i', '!': 'i', '0': 'o', '$': 's', '5': 's', '7': 't' };

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedUser } from '../src/auth.js';
@@ -66,6 +68,26 @@ describe('auth', () => {
     expect((await api.post('/api/auth/login').send({ email: 'ghost@example.com', password: 'wrong' })).status).toBe(401);
     expect((await api.post('/api/auth/login').type('json').send('{oops')).status).toBe(400);
   });
+  it('stops password guessing, without locking the owner out from elsewhere', async () => {
+    const login = (password: string, ip: string, email = 'fan@example.com') =>
+      api.post('/api/auth/login').set('X-Forwarded-For', ip).send({ email, password });
+    for (let i = 0; i < 10; i++) expect((await login('wrong', `1.1.1.1:${5000 + i}`)).status).toBe(401);
+    // Azure adds the port, which changes with every connection, and the guesser cannot fake the last address.
+    const res = await login('secret1', '9.9.9.9, 1.1.1.1:6000');
+    expect(res.status).toBe(429);
+    expect(res.headers['retry-after']).toBe('600');
+    expect((await login('secret1', '2.2.2.2:1')).status).toBe(200);
+  });
+  it('counts only failed logins', async () => {
+    for (let i = 0; i < 15; i++) {
+      expect((await api.post('/api/auth/login').set('X-Forwarded-For', '3.3.3.3').send({ email: 'fan@example.com', password: 'secret1' })).status).toBe(200);
+    }
+  });
+  it('limits guesses that arrive all at once', async () => {
+    const results = await Promise.all(Array.from({ length: 80 }, () =>
+      api.post('/api/auth/login').set('X-Forwarded-For', '4.4.4.4').send({ email: 'fan@example.com', password: 'wrong' })));
+    expect(results.filter((r) => r.status === 401).length).toBeLessThanOrEqual(50);
+  });
   it('refuses missing, forged, unsigned and expired tokens', async () => {
     expect((await api.post('/api/matches/demo/simulate')).status).toBe(401);
     const payload = { role: 'admin' };
@@ -91,6 +113,16 @@ describe('auth', () => {
       expect(ball).toMatchObject(applyBall(match.state, 'demo', due).event);
     }
   });
+});
+
+it('tells the browser to run only our own scripts and never frame the page', async () => {
+  const { headers } = await api.get('/api/health');
+  const inline = /<script>(.*?)<\/script>/s.exec(readFileSync('web/index.html', 'utf8'))![1]!;
+  expect(headers['content-security-policy']).toContain(`script-src 'self' 'sha256-${createHash('sha256').update(inline).digest('base64')}'`);
+  expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['referrer-policy']).toBe('no-referrer');
+  expect(headers['strict-transport-security']).toContain('max-age=');
 });
 
 describe('live feed', () => {

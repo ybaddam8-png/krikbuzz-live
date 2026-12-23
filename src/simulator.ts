@@ -18,7 +18,7 @@ export type Outcome = (typeof OUTCOMES)[number];
 
 // Rough T20 frequencies, in percent. They add up to 100.
 const WEIGHTS: Record<Outcome, number> = {
-  dot: 33, single: 36, two: 7, three: 0.5, four: 11, six: 5, wide: 2.5, noball: 0.5, bye: 0.5, legbye: 1, wicket: 3,
+  dot: 31, single: 36, two: 7, three: 0.5, four: 11, six: 5, wide: 2.5, noball: 0.5, bye: 0.5, legbye: 1, wicket: 5,
 };
 
 function pickOutcome(rng: Rng): Outcome {

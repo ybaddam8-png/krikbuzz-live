@@ -1,10 +1,11 @@
 // Opens a running server in a real browser, as a phone and as a laptop, and goes through every screen.
 // Usage: npm run check:browser -- <url>
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { chromium, type Page } from 'playwright';
 
 const url = process.argv[2] ?? 'http://localhost:8080';
-const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const SCREENS = [
   { name: 'phone', viewport: { width: 375, height: 740 }, colorScheme: 'light' },
   { name: 'laptop', viewport: { width: 1280, height: 720 }, colorScheme: 'dark' },
@@ -14,7 +15,7 @@ const SCREENS = [
 async function checkScreen(page: Page, what: string) {
   const overflow = await page.evaluate<number>('document.documentElement.scrollWidth - window.innerWidth');
   if (overflow > 0) problems.push(`${what}: scrolls sideways by ${overflow} px`);
-  await page.addScriptTag({ path: AXE });
+  await page.evaluate(AXE); // run this way, the page's security policy stays on for everything else
   const found = await page.evaluate<string[]>(
     `axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })
        .then((r) => r.violations.map((v) => v.id + ' on ' + v.nodes.map((n) => n.target).join(', ')))`);
@@ -31,6 +32,7 @@ try {
     const page = await (await browser.newContext({ viewport, colorScheme })).newPage();
     page.setDefaultTimeout(30_000);
     page.on('pageerror', (err) => problems.push(`${name}: ${err.message}`));
+    page.on('console', (m) => { if (m.text().includes('Content Security Policy')) problems.push(`${name}: ${m.text()}`); });
 
     await page.goto(url);
     await page.locator('.ball').first().waitFor(); // the first ball of the feed

@@ -4,7 +4,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type pg from 'pg';
 import { z } from 'zod';
 import type { createAsker } from './ask.js';
-import { checkLogin, createDemoFan, createFan, createToken, requireAuth } from './auth.js';
+import { checkLogin, createDemoFan, createFan, createLoginLimit, createToken, requireAuth } from './auth.js';
 import { hasBlockedWord, postMessage, recentMessages, type Moderator } from './chat.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
 import { BUCKETS, guessSplit, leaderboard, myPredictions, predict } from './predictions.js';
@@ -17,6 +17,15 @@ const Since = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).defaul
 const Guess = z.object({ innings: z.int().min(1).max(2), over: z.int().min(0), bucket: z.enum(BUCKETS) });
 const Chat = z.object({ text: z.string().trim().min(1).max(300) });
 const Question = z.object({ question: z.string().trim().min(1).max(300) });
+
+// The page may load and run only what this server sends. The hash allows the one small script in
+// index.html that sets the theme before the first paint; a test fails if that script changes.
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self' 'sha256-LFCOUusi/eGhRU89QXwZ5LQF0QguJwgH8mjTNiV6bnc='; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=31536000',
+};
 
 const WEB_DIR = fileURLToPath(new URL('./web', import.meta.url));
 
@@ -35,7 +44,12 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
   const matchExists = async (id: string) =>
     (await pool.query('SELECT 1 FROM matches WHERE id = $1', [id])).rowCount === 1;
 
+  const loginLimit = createLoginLimit();
+
   app.disable('x-powered-by');
+  // Azure's front door adds the fan's real address to the end of X-Forwarded-For.
+  app.set('trust proxy', 1);
+  app.use((_req, res, next) => { res.set(SECURITY_HEADERS); next(); });
   // The ball history and the page's code shrink to about a quarter, which matters on a phone.
   app.use(compression());
   app.use(express.json({ limit: '10kb' }));
@@ -54,7 +68,15 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
 
   app.post('/api/auth/login', async (req, res) => {
     const body = Login.parse(req.body);
-    const user = await checkLogin(pool, body.email, body.password);
+    const address = (req.ip ?? '').replace(/^([\d.]+|\[.*\]):\d+$/, '$1'); // Azure adds the port
+    const done = loginLimit(`${address} ${body.email}`);
+    if (!done) return void res.status(429).set('Retry-After', '600').json({ error: 'Too many failed logins. Wait 10 minutes and try again.' });
+    let user = null;
+    try {
+      user = await checkLogin(pool, body.email, body.password);
+    } finally {
+      done(user !== null);
+    }
     if (!user) return void res.status(401).json({ error: 'Wrong email or password' });
     res.json({ token: createToken(user, jwtSecret), user });
   });

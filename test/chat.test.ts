@@ -5,6 +5,13 @@ import { seedDemoMatch } from '../src/matches.js';
 import { createApi, fakeLlm, pool, resetDatabase, signup } from './helpers.js';
 
 describe('word list', () => {
+  it.each(['tera ghar aake tujhe maarunga', 'You are a worthless person and everyone here hates you', 'tu ekdum nikamma aur ghatiya insaan hai',
+    'i will kill you', "I'll find you", 'jaan se maar dunga', 'tujhe maar dalenge', 'you are pathetic', 'nobody likes you', 'ghatiya aadmi',
+    'tum log bilkul bekaar aur bewakoof ho', 'tu bewakoof hai'])(
+    'blocks the threat or insult %s', (text) => expect(hasBlockedWord(text)).toBe(true));
+  it.each(['Rohit aaj chhakke maarunga', 'Bumrah will kill you with that yorker', 'ghatiya shot tha', 'what a worthless review',
+    'you are a legend', 'everyone here hates that umpire', 'nikamma fielding today', 'we will find you a better keeper', 'I will kill time till the next over', 'bewakoof shot selection', 'tum dekhna, Hawks jeetenge'])(
+    'allows the cricket talk %s', (text) => expect(hasBlockedWord(text)).toBe(false));
   it.each(['fuck off', 'FUUUCK', 'f u c k you', 'f.u.c.k', 'sh1t umpire', 'you b!tch', 'madarchod', 'behen chod', 'tu chutiya hai', 'kill yourself'])(
     'blocks %s', (text) => expect(hasBlockedWord(text)).toBe(true));
   it.each(['What a shot!', 'Six and out', 'a big hit', 'Scunthorpe', 'class act', 

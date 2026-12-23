@@ -83,6 +83,8 @@ it.each([
   ['kitne chauke lage?', 'fours'],
   ['kitne run chahiye?', 'chase'],
   ['kitne wicket gire?', 'wickets'],
+  ['How many runs are needed to win?', 'chase'],
+  ['How many runs needs to win?', 'chase'],
 ])('understands %s without the AI', (question, intent) => expect(guessMeaning(question).intent).toBe(intent));
 
 it('finds players by full name or surname, and never guesses between two', () => {
