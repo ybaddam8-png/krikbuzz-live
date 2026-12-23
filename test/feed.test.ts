@@ -5,7 +5,7 @@ import { nextOver } from '../src/predictions.js';
 import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
-import { isShown, onStrike } from '../web/src/ballText.js';
+import { howOut, isShown, onStrike } from '../web/src/ballText.js';
 import { addBalls, awayNews, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
@@ -90,4 +90,10 @@ it('says how the over being bowled stands against a guess', () => {
 it('takes a removed message off the list', () => {
   const message = (id: string) => ({ id, userId: '1', name: 'A', text: 'hi', at: Number(id) });
   expect(mergeMessages([message('1'), message('2')], { removed: '1' })).toEqual([message('2')]);
+});
+
+it('writes dismissals the way a scorecard does', () => {
+  expect(howOut({ out: 'caught', bowler: 'B', fielder: 'F' })).toBe('c F b B');
+  expect(howOut({ out: 'runout', bowler: null, fielder: 'F' })).toBe('run out (F)');
+  expect(howOut({ out: null, bowler: null, fielder: null })).toBe('not out');
 });

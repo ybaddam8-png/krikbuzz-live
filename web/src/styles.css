@@ -269,3 +269,33 @@ tr.me { background: var(--mine); }
 @media (prefers-reduced-motion: reduce) {
   .mark.fresh, .ball.fresh, .loading .skeleton, .loading .mark { animation: none; }
 }
+
+.card h3 { margin-top: var(--space-5); font: 800 var(--text-l)/1.1 var(--display); }
+.batting th:first-child { width: 44%; }
+.batting th, .batting td { padding-left: var(--space-2); }
+.batting th:first-child { padding-left: 0; }
+abbr[title] { text-decoration: none; }
+.lines { list-style: none; margin-top: var(--space-2); padding: 0; }
+.lines > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.lines span:not(.sr, [aria-hidden]) { margin-left: auto; color: var(--soft); font-size: var(--text-s); }
+.lines b { font: 800 var(--text-l)/1.1 var(--display); font-variant-numeric: tabular-nums; }
+.by-over > li { display: block; }
+.by-over p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); }
+.marks { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin-top: var(--space-2); padding: 0; }
+
+/* Two series colours, checked for colour-blind fans against both backgrounds */
+.charts { --one: light-dark(#2a78d6, #3987e5); --two: light-dark(#eb6834, #d95926); }
+.charts svg { display: block; width: 100%; height: auto; margin-top: var(--space-2); }
+.charts .one { fill: var(--one); stroke: var(--one); }
+.charts .two { fill: var(--two); stroke: var(--two); }
+.charts rect { stroke: none; }
+.charts polyline { fill: none; stroke-width: 2; stroke-linejoin: round; }
+.charts circle { stroke: var(--bg); stroke-width: 2; }
+.charts .fell { fill: var(--alert); }
+.charts .grid line { stroke: var(--line); }
+.charts .grid text { fill: var(--soft); font-size: 11px; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-4); list-style: none; padding: 0; font-size: var(--text-s); }
+.legend span { display: inline-block; width: 14px; height: 4px; vertical-align: middle; border-radius: 2px; }
+.legend .one { background: var(--one); }
+.legend .two { background: var(--two); }
+.marks .mark { width: 36px; }

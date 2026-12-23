@@ -181,18 +181,30 @@ function describeResult(s: MatchState): string {
   return `${s.teams[0].name} won by ${plural(target - 1 - s.runs, 'run')}`;
 }
 
-export interface BattingLine { name: string; runs: number; balls: number; fours: number; sixes: number; out: string | null }
+export interface BattingLine {
+  name: string; runs: number; balls: number; fours: number; sixes: number;
+  out: WicketKind | null; bowler: string | null; fielder: string | null; // the last two say how they got out
+}
 export interface BowlingLine { name: string; overs: string; runs: number; wickets: number }
-export interface Scorecard { batting: BattingLine[]; bowling: BowlingLine[]; extras: number }
+export interface FallOfWicket { wicket: number; runs: number; overs: string; batter: string }
+export interface Partnership { batters: [string, string]; runs: number; balls: number }
+export interface Scorecard {
+  batting: BattingLine[]; bowling: BowlingLine[]; extras: number; byType: Record<ExtraType, number>;
+  fallOfWickets: FallOfWicket[]; partnerships: Partnership[];
+}
 
 /** Rebuild the full scorecard from the stored balls of one innings. */
 export function buildScorecard(balls: BallEvent[]): Scorecard {
   const batting = new Map<string, BattingLine>();
   const bowling = new Map<string, BowlingLine & { legal: number }>();
   let extras = 0;
+  const byType = { wide: 0, noball: 0, bye: 0, legbye: 0 };
+  const fallOfWickets: FallOfWicket[] = [];
+  const partnerships: Partnership[] = [];
+  let stand: Partnership | null = null;
 
   const batter = (name: string) => {
-    if (!batting.has(name)) batting.set(name, { name, runs: 0, balls: 0, fours: 0, sixes: 0, out: null });
+    if (!batting.has(name)) batting.set(name, { name, runs: 0, balls: 0, fours: 0, sixes: 0, out: null, bowler: null, fielder: null });
     return batting.get(name)!;
   };
 
@@ -203,8 +215,19 @@ export function buildScorecard(balls: BallEvent[]): Scorecard {
     if (b.extraType !== 'wide') striker.balls++; // a no-ball counts as faced, a wide does not
     if (b.batRuns === 4) striker.fours++;
     if (b.batRuns === 6) striker.sixes++;
-    if (b.wicket) batter(b.wicket.batter).out = b.wicket.kind;
     extras += b.extraRuns;
+    if (b.extraType) byType[b.extraType] += b.extraRuns;
+    if (!stand) partnerships.push(stand = { batters: [b.striker, b.nonStriker], runs: 0, balls: 0 });
+    stand.runs += b.totalRuns;
+    if (b.extraType !== 'wide') stand.balls++;
+    if (b.wicket) {
+      const out = batter(b.wicket.batter);
+      out.out = b.wicket.kind;
+      out.bowler = b.wicket.kind === 'runout' ? null : b.bowler;
+      out.fielder = b.wicket.fielder;
+      fallOfWickets.push({ wicket: b.score.wickets, runs: b.score.runs, overs: b.score.overs, batter: b.wicket.batter });
+      stand = null; // the next ball starts a new pair
+    }
 
     if (!bowling.has(b.bowler)) bowling.set(b.bowler, { name: b.bowler, overs: '0.0', runs: 0, wickets: 0, legal: 0 });
     const bowler = bowling.get(b.bowler)!;
@@ -219,5 +242,29 @@ export function buildScorecard(balls: BallEvent[]): Scorecard {
     batting: [...batting.values()],
     bowling: [...bowling.values()].map(({ legal: _legal, ...line }) => line),
     extras,
+    byType,
+    fallOfWickets,
+    partnerships,
   };
+}
+
+export interface Over<B extends BallEvent = BallEvent> {
+  over: number; bowler: string; runs: number; wickets: number;
+  total: number; totalWickets: number; // the score when the over ended, or so far
+  balls: B[];
+}
+
+/** One innings cut into overs, oldest first. */
+export function oversOf<B extends BallEvent>(balls: B[]): Over<B>[] {
+  const overs: Over<B>[] = [];
+  for (const b of balls) {
+    let over = overs.at(-1);
+    if (!over || over.over !== b.over) overs.push(over = { over: b.over, bowler: b.bowler, runs: 0, wickets: 0, total: 0, totalWickets: 0, balls: [] });
+    over.runs += b.totalRuns;
+    if (b.wicket) over.wickets++;
+    over.total = b.score.runs;
+    over.totalWickets = b.score.wickets;
+    over.balls.push(b);
+  }
+  return overs;
 }

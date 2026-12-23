@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyBall, buildScorecard, currentBowler, newMatch, runRate, type BallEvent, type Delivery, type MatchState } from '../src/scoring.js';
+import { applyBall, buildScorecard, currentBowler, newMatch, oversOf, runRate, type BallEvent, type Delivery, type MatchState } from '../src/scoring.js';
 import { TEAMS } from '../src/teams.js';
 
 const d = (over: Partial<Delivery> = {}): Delivery => ({ batRuns: 0, extraType: null, extraRuns: 0, wicket: null, ...over });
@@ -117,4 +117,34 @@ describe('scorecard', () => {
     // 4 + (6 + 1) + 1, without the leg-bye. The run-out is not the bowler's.
     expect(card.bowling).toEqual([{ name: events[0]!.bowler, overs: '0.4', runs: 12, wickets: 1 }]);
   });
+});
+
+it('adds dismissals, extras, fall of wickets, partnerships and an over-by-over list', () => {
+  let state = newMatch(TEAMS, 20);
+  const balls: BallEvent[] = [];
+  const bowled = (d: Partial<Delivery>) => {
+    const { event, next } = applyBall(state, 'demo', { batRuns: 0, extraType: null, extraRuns: 0, wicket: null, ...d });
+    balls.push(event);
+    state = next;
+  };
+  bowled({ batRuns: 4 });
+  bowled({ extraType: 'wide', extraRuns: 1 });
+  bowled({ wicket: { kind: 'caught', fielder: 'Arjun Reddy' } });
+  bowled({ extraType: 'legbye', extraRuns: 1 });
+  for (let i = 0; i < 3; i++) bowled({ batRuns: 1 });
+  bowled({ wicket: { kind: 'runout', fielder: 'Charan Teja' } });
+
+  const card = buildScorecard(balls);
+  const [first, , third] = balls;
+  expect(card.batting[0]).toMatchObject({ name: first!.striker, out: 'caught', bowler: first!.bowler, fielder: 'Arjun Reddy' });
+  expect(card.byType).toEqual({ wide: 1, noball: 0, bye: 0, legbye: 1 });
+  expect(card.fallOfWickets).toEqual([
+    { wicket: 1, runs: 5, overs: '0.2', batter: third!.wicket!.batter },
+    { wicket: 2, runs: 9, overs: '1.1', batter: balls.at(-1)!.wicket!.batter },
+  ]);
+  expect(card.partnerships.map(({ runs, balls: faced }) => [runs, faced])).toEqual([[5, 2], [4, 5]]);
+  expect(oversOf(balls)).toEqual([
+    { over: 0, bowler: first!.bowler, runs: 9, wickets: 1, total: 9, totalWickets: 1, balls: balls.slice(0, 7) },
+    { over: 1, bowler: balls[7]!.bowler, runs: 0, wickets: 1, total: 9, totalWickets: 2, balls: balls.slice(7) },
+  ]);
 });

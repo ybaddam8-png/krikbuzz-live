@@ -59,6 +59,10 @@ try {
     await tab(page, 'Scorecard');
     await page.locator('main table').first().waitFor();
     await checkScreen(page, `${name} Scorecard`);
+    for (const view of ['Overs', 'Graphs']) {
+      await page.getByRole('group', { name: 'Scorecard view' }).getByRole('button', { name: view }).click();
+      await checkScreen(page, `${name} ${view}`);
+    }
   }
 } catch (err) {
   problems.push((err as Error).message);
