@@ -77,7 +77,8 @@ export function Chat({ matchId, session, messages, addMessages, isLive, onLogin,
         )}
         {messages.length === 0 && state === 'loading' && <p className="hint" role="status">Loading the chat…</p>}
         {messages.length === 0 && state === 'ready' && <p className="hint">No messages yet. Say the first word.</p>}
-        <div role="log" aria-label="Messages, newest first">
+        {/* Focusable, because beside the ball feed it scrolls on its own. */}
+        <div role="log" aria-label="Messages, newest first" tabIndex={0}>
           <ol className="messages">
             {messages.toReversed().map((m) => (
               <li key={m.id} className={m.userId === session?.user.id ? 'me' : undefined}>

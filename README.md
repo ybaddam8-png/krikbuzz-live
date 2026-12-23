@@ -154,3 +154,5 @@ Only balls have a `seq`.
 | 23 Dec | Claude Code | Win chance and projected score | A test that 20,000 simulated finishes agree with the calculation to within about 1 point |
 | 23 Dec | Claude Code | Spoken commentary (the Listen button) | Browser run with a stand-in speech engine: live balls are spoken, replayed ones are not |
 | 23 Dec | Claude Code | Wicket push notifications | Tests for who may be called, the saved subscriptions and dropping dead ones. A browser run delivered a test push to the service worker |
+| 23 Dec | Claude Code | Match rewind | Tests that replaying the balls gives the same state the server had, and that Ask sees nothing later. A browser run at phone and laptop sizes |
+| 23 Dec | Claude Code | A new look: an original drawing of a floodlit ground behind the score, white cards below, tabs at the bottom on phones | The browser check with axe, and screenshots of every tab at 320, 390, 1000 and 1440 px, light and dark, offline and unreachable |

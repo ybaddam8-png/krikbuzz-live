@@ -6,10 +6,11 @@ import { openOver, overSoFar } from './feed.js';
 
 export const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
 
-export function Predict({ matchId, session, balls, last, oversPerInnings, scoredAt, onGuess, onExpired }: {
+export function Predict({ matchId, session, balls, last, oversPerInnings, scoredAt, onGuess, onExpired, beside = false }: {
   matchId: string; session: Session; balls: LiveBall[]; last: LiveBall; oversPerInnings: number;
   scoredAt: unknown; // changes each time points were given out
   onGuess: () => void; onExpired: () => void;
+  beside?: boolean; // shown next to the ball feed, where it must not pull the keyboard to itself
 }) {
   const [mine, setMine] = useState<Prediction[]>([]); // newest first
   const [error, setError] = useState('');
@@ -22,7 +23,7 @@ export function Predict({ matchId, session, balls, last, oversPerInnings, scored
   const chosen = guess?.bucket ?? sending;
 
   // The login form has just gone, so take the keyboard to what replaced it.
-  useEffect(() => { if (document.activeElement === document.body) heading.current?.focus(); }, []);
+  useEffect(() => { if (!beside && document.activeElement === document.body) heading.current?.focus(); }, []);
 
   function failed(err: unknown) {
     if (err instanceof ApiError && err.status === 401) return onExpired();

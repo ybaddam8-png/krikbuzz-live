@@ -17,7 +17,7 @@ async function saveApp() {
     if (pathname !== '/' && !wanted.has(pathname)) await cache.delete(old); // left over from an earlier version
   }
 }
-const filesIn = (text) => text.match(/\/assets\/[\w.-]+\.(?:js|css|woff2)\b/g) ?? [];
+const filesIn = (text) => text.match(/\/assets\/[\w.-]+\.(?:js|css|woff2|webp)\b/g) ?? [];
 
 self.addEventListener('install', (event) => event.waitUntil(saveApp().then(() => self.skipWaiting())));
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));

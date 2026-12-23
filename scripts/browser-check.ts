@@ -49,7 +49,8 @@ try {
     await page.locator('.guesses li').or(page.getByText(/already started/)).first().waitFor();
     await checkScreen(page, `${name} Play`);
 
-    await tab(page, 'Chat');
+    // On a laptop the chat sits beside the balls on Live. A phone gives it a tab.
+    await tab(page, viewport.width >= 1000 ? 'Live' : 'Chat');
     const message = `Go team! (${name} check)`;
     await page.getByLabel('Your message').fill(message);
     await page.getByRole('button', { name: 'Send' }).click();

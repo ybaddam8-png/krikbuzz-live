@@ -1,49 +1,60 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { Session } from './api.js';
 import { Ask } from './Ask.js';
 import { BallFeed } from './BallFeed.js';
 import { Chat } from './Chat.js';
+import { GuessTeaser } from './GuessTeaser.js';
 import { Play } from './Play.js';
+import { Predict } from './Predict.js';
 import { Rewind, pointOf } from './Rewind.js';
 import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
+import { SlimScore } from './SlimScore.js';
 import { ThemeButton } from './ThemeButton.js';
 import { asOf, awayNews, type Away } from './feed.js';
 import { useMatch } from './useMatch.js';
 import { useReadAloud } from './useReadAloud.js';
 import { useWicketAlerts } from './useWicketAlerts.js';
+import { useWide } from './useWide.js';
 
 const MATCH = 'demo';
 const VIEWS = ['Live', 'Play', 'Chat', 'Ask', 'Scorecard'] as const;
+type View = (typeof VIEWS)[number];
+
+const ICONS: Record<View, string> = {
+  Live: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM6.3 4.9 4.9 3.5a12 12 0 0 0 0 17l1.4-1.4a10 10 0 0 1 0-14.2Zm11.4 0a10 10 0 0 1 0 14.2l1.4 1.4a12 12 0 0 0 0-17l-1.4 1.4Z',
+  Play: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z',
+  Chat: 'M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v11h2v2l2.3-2H20V5H4Z',
+  Ask: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm-1 11h2v2h-2v-2Zm1-8a4 4 0 0 0-4 4h2a2 2 0 1 1 3 1.7c-1.3.8-2 1.3-2 2.3h2c0-.5.4-.8 1-1.2A4 4 0 0 0 12 7Z',
+  Scorecard: 'M4 3h16v18H4V3Zm2 2v3h12V5H6Zm0 5v3h5v-3H6Zm7 0v3h5v-3h-5Zm-7 5v4h5v-4H6Zm7 0v4h5v-4h-5Z',
+};
 
 export function App() {
   const { balls, info, summary, away, dismissAway, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
-  const [view, setView] = useState<(typeof VIEWS)[number]>('Live');
+  const wide = useWide();
+  const [view, setView] = useState<View>('Live');
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
   const [expired, setExpired] = useState(false);
+  // On a laptop the chat sits beside the balls, so it has no tab of its own.
+  const tabs = VIEWS.filter((v) => !(wide && v === 'Chat'));
+  const current = tabs.includes(view) ? view : 'Live';
   const last = balls.at(-1);
   const [at, setAt] = useState<number | null>(null); // the ball the fan has rewound to
-  // Guessing and chat are about now, so only these three go back in time.
-  const past = view === 'Play' || view === 'Chat' ? balls : asOf(balls, at);
+  // Guessing and chat are about now, so only the other views go back in time.
+  const past = current === 'Play' || current === 'Chat' ? balls : asOf(balls, at);
   const rewound = past.length < balls.length;
   const shown = past.at(-1);
-  const freshSeq = useFreshSeq(last?.seq ?? 0, connection === 'live', view);
+  const freshSeq = useFreshSeq(last?.seq ?? 0, connection === 'live', current);
   const aloud = useReadAloud(rewound ? undefined : last, freshSeq);
   const alerts = useWicketAlerts();
-  const content = useRef<HTMLElement>(null);
 
-  // A fan who opens a tab from far down the page starts at the top of that tab.
-  useLayoutEffect(() => {
-    if (!content.current) return;
-    const tabs = content.current.previousElementSibling as HTMLElement;
-    const top = content.current.offsetTop - tabs.offsetHeight;
-    if (window.scrollY > top) window.scrollTo(0, top);
-  }, [view]);
+  // A new tab starts at the top.
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [view]);
 
-  const compact = view === 'Play' || view === 'Chat' || view === 'Ask';
-  const isOffline = compact && connection === 'failed'; // these three need the server
+  const isLive = connection === 'live';
+  const isOffline = connection === 'failed';
 
   function changeSession(next: Session | null, hasExpired = false) {
     setExpired(hasExpired);
@@ -51,90 +62,132 @@ export function App() {
     else localStorage.removeItem('session');
     setSession(next);
   }
+  const expire = () => changeSession(null, true);
+
+  const header = (
+    <header className="top">
+      <div className="brand">
+        <svg viewBox="0 0 32 32" width="34" height="34" aria-hidden><circle cx="16" cy="16" r="15" fill="#c1122f" /><path d="M13 2c5 9 5 19 0 28M19 2c5 9 5 19 0 28" fill="none" stroke="#fff" strokeWidth="1.6" strokeDasharray="2.4 1.6" /></svg>
+        <h1>Krikbuzz Live</h1>
+      </div>
+      {last && info && (
+        <nav aria-label="Match views">
+          {tabs.map((name) => (
+            <button key={name} type="button" aria-current={current === name ? 'page' : undefined} onClick={() => setView(name)}>
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" fillRule="evenodd" aria-hidden><path d={ICONS[name]} /></svg>
+              {name}
+            </button>
+          ))}
+        </nav>
+      )}
+      <ThemeButton />
+      {last && (
+        <button type="button" className="login" onClick={() => (session ? changeSession(null) : setView('Play'))}>{session ? 'Log out' : 'Log in'}</button>
+      )}
+    </header>
+  );
+
+  if (!last || !info || !shown) {
+    return (
+      <div className="shell" data-wide={wide}>
+        {header}
+        <div className="ground">
+          {connection === 'failed' ? (
+            <main className="state" role="alert">
+              <h2>We can't reach the match</h2>
+              <p>Check your internet connection. We'll keep trying in the background.</p>
+              <button type="button" onClick={tryAgain}>Try again</button>
+            </main>
+          ) : info && connection !== 'reconnecting' ? (
+            <main className="state" role="status">
+              <EmptyOver />
+              <h2>No balls yet</h2>
+              <p>The match is about to start. The first ball will appear here.</p>
+            </main>
+          ) : (
+            <main className="state loading" role="status" aria-busy="true">
+              <div className="skeleton team-line" /><div className="skeleton score-line" /><div className="skeleton rate-line" />
+              <EmptyOver />
+              <div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
+              <p>Loading the match…</p>
+            </main>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const newer = balls.length - past.length;
+  const rewoundNotice = rewound && (
+    <div className="notice rewound">
+      <p>The match as it stood at {pointOf(shown)}. {newer} newer ball{newer === 1 ? '' : 's'}.</p>
+      <button type="button" onClick={() => setAt(null)}>Back to live</button>
+    </div>
+  );
+  const needServer = <p className="panel">This needs a connection. The scorecard still works offline.</p>;
+  const chat = (
+    <Chat matchId={MATCH} session={session} messages={messages} addMessages={addMessages}
+      isLive={isLive} onLogin={changeSession} onExpired={expire} />
+  );
+  const live = (
+    <>
+      <Rewind balls={balls} index={past.length - 1} onGo={setAt} />
+      {/* Under the slider, so its buttons do not move under a finger when the notice appears. */}
+      {rewoundNotice}
+      {!rewound && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
+      {!rewound && (summary
+        ? <Summary summary={summary} last={last} />
+        : <p className="no-summary">A summary appears here when the innings ends.</p>)}
+      <BallFeed balls={past} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />
+    </>
+  );
 
   return (
-    <>
-      <div className="ground">
-        <header className="top">
-          <div>
-            <h1>Krikbuzz Live</h1>
-            <p>{info?.title}</p>
-          </div>
-          <ThemeButton />
-          {last && (
-            <button type="button" onClick={() => (session ? changeSession(null) : setView('Play'))}>{session ? 'Log out' : 'Log in'}</button>
-          )}
-        </header>
-
-        {shown && info ? (
-          <Scoreboard innings={past.filter((b) => b.innings === shown.innings)} oversPerInnings={info.oversPerInnings}
-            connection={connection} freshSeq={freshSeq} compact={compact} rewound={rewound} />
-        ) : connection === 'failed' ? (
-          <main className="state" role="alert">
-            <h2>We can't reach the match</h2>
-            <p>Check your internet connection. We'll keep trying in the background.</p>
-            <button type="button" onClick={tryAgain}>Try again</button>
-          </main>
-        ) : info && connection !== 'reconnecting' ? (
-          <main className="state" role="status">
-            <EmptyOver />
-            <h2>No balls yet</h2>
-            <p>The match is about to start. The first ball will appear here.</p>
-          </main>
-        ) : (
-          <main className="state loading" role="status" aria-busy="true">
-            <div className="skeleton team-line" /><div className="skeleton score-line" /><div className="skeleton rate-line" />
-            <EmptyOver />
-            <div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
-            <p>Loading the match…</p>
-          </main>
-        )}
+    <div className="shell" data-wide={wide}>
+      {header}
+      <div className="ground" role="region" aria-label="Match">
+        <p className="fixture">{info.title}</p>
+        <Scoreboard innings={past.filter((b) => b.innings === shown.innings)} oversPerInnings={info.oversPerInnings}
+          connection={connection} freshSeq={freshSeq} compact={!wide && current !== 'Live'} rewound={rewound} />
       </div>
+      {!wide && <SlimScore balls={past} />}
 
-      {last && info && (
-        <>
-          <nav aria-label="Match views">
-            {VIEWS.map((name) => (
-              <button key={name} type="button" aria-current={view === name ? 'page' : undefined} onClick={() => setView(name)}>{name}</button>
-            ))}
-          </nav>
-          <main ref={content}>
-            {connection === 'failed' && (
-              <p className="notice" role="status">You're offline. This is the score from {savedTime(last.at)}. It will update when you're back.</p>
-            )}
-            {connection === 'reconnecting' && (
-              <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>
-            )}
-            {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
-            {/* Above the notice, so the buttons do not move under a finger when it appears. */}
-            {view === 'Live' && <Rewind balls={balls} index={past.length - 1} onGo={setAt} />}
-            {rewound && (
-              <div className="notice rewound">
-                <p>The match as it stood at {pointOf(shown!)}. {balls.length - past.length} newer ball{balls.length - past.length === 1 ? '' : 's'}.</p>
-                <button type="button" onClick={() => setAt(null)}>Back to live</button>
-              </div>
-            )}
-            {view === 'Live' && !rewound && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
-            {view === 'Live' && !rewound && (summary
-              ? <Summary summary={summary} last={last} />
-              : <p className="no-summary">A summary appears here when the innings ends.</p>)}
-            {view === 'Live' && <BallFeed balls={past} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />}
-            {isOffline && <p className="panel">This needs a connection. The scorecard still works offline.</p>}
-            {view === 'Play' && !isOffline && (
+      <main>
+        {isOffline && <p className="notice" role="status">You're offline. This is the score from {savedTime(last.at)}. It will update when you're back.</p>}
+        {connection === 'reconnecting' && <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>}
+        {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
+        {current !== 'Live' && rewoundNotice}
+        {wide && current === 'Live' ? (
+          <div className="columns">
+            <div className="stack">{live}</div>
+            <div className="side">
+              {isOffline ? needServer : (
+                <>
+                  {session ? (
+                    <Predict key={session.user.id} beside matchId={MATCH} session={session} balls={balls} last={last}
+                      oversPerInnings={info.oversPerInnings} scoredAt={leaderboard} onGuess={() => {}} onExpired={expire} />
+                  ) : <GuessTeaser last={last} oversPerInnings={info.oversPerInnings} onPick={() => setView('Play')} />}
+                  <div className="talk">{chat}</div>
+                </>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className={`stack only-${current.toLowerCase()}`}>
+            {current === 'Live' && live}
+            {current === 'Scorecard' && <Scorecard balls={past} />}
+            {isOffline && (current === 'Play' || current === 'Chat' || current === 'Ask') && needServer}
+            {!isOffline && current === 'Play' && (
               <Play matchId={MATCH} session={session} balls={balls} last={last} oversPerInnings={info.oversPerInnings}
-                pushed={leaderboard} isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
+                pushed={leaderboard} isLive={isLive} onLogin={changeSession} onExpired={expire} />
             )}
-            {view === 'Chat' && !isOffline && (
-              <Chat matchId={MATCH} session={session} messages={messages} addMessages={addMessages}
-                isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
-            )}
-            {view === 'Ask' && !isOffline && <Ask matchId={MATCH} balls={balls} at={rewound ? shown! : null} />}
-            {view === 'Scorecard' && <Scorecard balls={past} />}
-          </main>
-          <Announcer balls={balls} last={last} />
-        </>
-      )}
-    </>
+            {!isOffline && current === 'Chat' && chat}
+            {!isOffline && current === 'Ask' && <Ask matchId={MATCH} balls={balls} at={rewound ? shown : null} />}
+          </div>
+        )}
+      </main>
+      <Announcer balls={balls} last={last} />
+    </div>
   );
 }
 

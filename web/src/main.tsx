@@ -1,9 +1,9 @@
-import '@fontsource/barlow-condensed/latin-600.css';
-import '@fontsource/barlow-condensed/latin-800.css';
+import '@fontsource-variable/figtree/wght.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import './styles.css';
+import './stadium.css'; // the look, on top of the structure in styles.css
 
 // Only in a build: in development it would serve old files.
 if (import.meta.env.PROD) {
