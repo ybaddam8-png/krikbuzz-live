@@ -4,8 +4,9 @@ import { isShown, markOf, type Filter } from './ballText.js';
 
 const PAGE = 30;
 
-export function BallFeed({ balls, freshSeq, aloud }: {
+export function BallFeed({ balls, freshSeq, aloud, alerts }: {
   balls: LiveBall[]; freshSeq: number; aloud: { on: boolean; toggle: () => void } | null;
+  alerts: { on: boolean; problem: string; toggle: () => void } | null;
 }) {
   const [shown, setShown] = useState(PAGE);
   const [filter, setFilter] = useState<Filter>('All');
@@ -20,12 +21,12 @@ export function BallFeed({ balls, freshSeq, aloud }: {
             <button key={f} type="button" aria-pressed={f === filter} onClick={() => { setFilter(f); setShown(PAGE); }}>{f}</button>
           ))}
         </div>
-        {aloud && (
-          <div className="filter">
-            <button type="button" aria-pressed={aloud.on} onClick={aloud.toggle}><span aria-hidden>🔊 </span>Listen</button>
-          </div>
-        )}
+        <div className="filter">
+          {aloud && <button type="button" aria-pressed={aloud.on} onClick={aloud.toggle}><span aria-hidden>🔊 </span>Listen</button>}
+          {alerts && <button type="button" aria-pressed={alerts.on} onClick={alerts.toggle}><span aria-hidden>🔔 </span>Wicket alerts</button>}
+        </div>
       </div>
+      {alerts?.problem && <p className="notice" role="alert">{alerts.problem}</p>}
       {picked.length === 0 && <p className="hint">No {filter.toLowerCase()} in this match yet.</p>}
       <ol className="feed">
         {newestFirst.map((b) => {

@@ -16,7 +16,7 @@ export const secret = 'test-secret-that-is-32-characters-long';
 
 export async function resetDatabase() {
   await pool.query(
-    'DROP TABLE IF EXISTS innings_summaries, commentary, chat_reports, chat_messages, predictions, balls, matches, users CASCADE');
+    'DROP TABLE IF EXISTS push_subscriptions, settings, innings_summaries, commentary, chat_reports, chat_messages, predictions, balls, matches, users CASCADE');
   await migrate(pool);
   await migrate(pool); // safe to run on every start
 }

@@ -9,6 +9,7 @@ import { postMessage, recentMessages, reportMessage, type Moderator, type Verdic
 import { screen } from './filter.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
 import { BUCKETS, guessSplit, leaderboard, myPredictions, predict } from './predictions.js';
+import { pushKeys, subscribe, Subscription, Unsubscribe, unsubscribe } from './push.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 // The upper limit stops someone sending a huge password to keep the server busy.
@@ -179,6 +180,17 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptio
     const reply = await ask(req.params.id, question);
     if (!reply) return void notFound(res);
     res.json(reply);
+  });
+
+  // Wicket alerts need no account, like the score.
+  app.get('/api/push/key', async (_req, res) => { res.json({ publicKey: (await pushKeys(pool)).publicKey }); });
+  app.post('/api/push/subscribe', async (req, res) => {
+    await subscribe(pool, Subscription.parse(req.body));
+    res.status(201).json({ ok: true });
+  });
+  app.delete('/api/push/subscribe', async (req, res) => {
+    await unsubscribe(pool, Unsubscribe.parse(req.body).endpoint);
+    res.status(204).end();
   });
 
   // Brings the next ball early. The seed has already decided it, so not even an admin can choose the result.

@@ -9,6 +9,7 @@ import { createPool, migrate } from './db.js';
 import { createHub } from './hub.js';
 import { createGemini } from './llm.js';
 import { bowl, DEMO_MATCH, seedDemoMatch } from './matches.js';
+import { sendWicketAlert } from './push.js';
 import { publishToRedis } from './redis.js';
 import { startTicker } from './ticker.js';
 
@@ -29,7 +30,12 @@ const stopPublishing = config.REDIS_URL ? await publishToRedis(config.REDIS_URL)
 const hub = await createHub(pool, server, config.DATABASE_URL, config.REDIS_URL);
 
 // Saving a ball also announces it through Postgres or Redis, and the hub sends it on to the fans.
-const bowlBall = (matchId: string) => bowl(pool, matchId, config.KEEP_ROUNDS);
+const bowlBall = async (matchId: string) => {
+  const ball = await bowl(pool, matchId, config.KEEP_ROUNDS);
+  // Only the server that bowled sends alerts, so nobody gets two. Not awaited: a ball never waits.
+  if (ball?.wicket) sendWicketAlert(pool, ball).catch((err: Error) => console.error('wicket alerts failed:', err.message));
+  return ball;
+};
 
 server.on('request', createApp({
   pool, jwtSecret: config.JWT_SECRET, bowlBall, moderate: createModerator(llm), ask: createAsker(pool, llm),

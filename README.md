@@ -17,6 +17,8 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | G1 Hub on several servers | Working with Redis pub/sub when `REDIS_URL` is set, tested with two servers in CI. The live site has one server and uses Postgres `NOTIFY`, so it needs no Redis |
 | Bonus: offline scorecard | Working. Open the site once, and it opens again with no connection, showing the last score you saw. It can be installed from the browser menu |
 | Bonus: voice Ask | Built with the browser's own speech recognition, so it needs Chrome, Edge or Safari. Those browsers may send the audio to Google, Microsoft or Apple. Tried by hand with a real microphone |
+| Bonus: wicket push notifications | Tap "Wicket alerts" on the Live tab. Uses Web Push, so alerts arrive with the app closed. On iPhone, add the app to the Home Screen first. Sending through a real push service has not been tried yet |
+| Match centre extras | Full scorecard (dismissals, strike rates, partnerships, fall of wickets), over-by-over view, run graphs, win chance, projected score, spoken commentary |
 
 ## Test logins
 
@@ -150,3 +152,4 @@ Only balls have a `seq`.
 | 23 Dec | Claude Code | Fuller scorecard, over-by-over view, run graphs | Unit tests for dismissals, fall of wickets and partnerships. Browser check with axe on each new view, screenshots at phone width, chart colours checked for colour blindness |
 | 23 Dec | Claude Code | Win chance and projected score | A test that 20,000 simulated finishes agree with the calculation to within about 1 point |
 | 23 Dec | Claude Code | Spoken commentary (the Listen button) | Browser run with a stand-in speech engine: live balls are spoken, replayed ones are not |
+| 23 Dec | Claude Code | Wicket push notifications | Tests for who may be called, the saved subscriptions and dropping dead ones. A browser run delivered a test push to the service worker |

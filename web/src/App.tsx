@@ -12,6 +12,7 @@ import { ThemeButton } from './ThemeButton.js';
 import { awayNews, type Away } from './feed.js';
 import { useMatch } from './useMatch.js';
 import { useReadAloud } from './useReadAloud.js';
+import { useWicketAlerts } from './useWicketAlerts.js';
 
 const MATCH = 'demo';
 const VIEWS = ['Live', 'Play', 'Chat', 'Ask', 'Scorecard'] as const;
@@ -24,6 +25,7 @@ export function App() {
   const last = balls.at(-1);
   const freshSeq = useFreshSeq(last?.seq ?? 0, connection === 'live', view);
   const aloud = useReadAloud(last, freshSeq);
+  const alerts = useWicketAlerts();
   const content = useRef<HTMLElement>(null);
 
   // A fan who opens a tab from far down the page starts at the top of that tab.
@@ -102,7 +104,7 @@ export function App() {
             {view === 'Live' && (summary
               ? <Summary summary={summary} last={last} />
               : <p className="no-summary">A summary appears here when the innings ends.</p>)}
-            {view === 'Live' && <BallFeed balls={balls} freshSeq={freshSeq} aloud={aloud} />}
+            {view === 'Live' && <BallFeed balls={balls} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />}
             {isOffline && <p className="panel">This needs a connection. The scorecard still works offline.</p>}
             {view === 'Play' && !isOffline && (
               <Play matchId={MATCH} session={session} balls={balls} last={last} oversPerInnings={info.oversPerInnings}

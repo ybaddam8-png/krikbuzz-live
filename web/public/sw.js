@@ -42,3 +42,14 @@ async function refresh(page) {
   if (saved && (await saved.text()) === (await page.text())) return;
   await saveApp();
 }
+
+// A wicket alert from the server. It shows even when the app is closed.
+self.addEventListener('push', (event) => {
+  const { title, body } = event.data.json();
+  // One tag, so a new wicket replaces the last alert and they never pile up.
+  event.waitUntil(self.registration.showNotification(title, { body, tag: 'wicket', renotify: true, icon: '/icon-192.png' }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window' }).then(([open]) => (open ? open.focus() : self.clients.openWindow('/'))));
+});

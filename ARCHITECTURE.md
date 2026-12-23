@@ -69,6 +69,11 @@ The failed-login limit is kept in memory, so with two servers each would count f
 | `chat_messages` | Every message with a status: `pending`, `visible` or `blocked` |
 | `commentary` | AI lines written ahead of time, each with the facts it was written for |
 | `innings_summaries` | The summary and highlights of each finished innings |
+| `chat_reports` | Which fan reported which message, once each |
+| `push_subscriptions` | Browsers that asked for wicket alerts |
+| `settings` | Values the server makes once, such as the key pair that signs alerts |
+
+**Wicket alerts** use Web Push (`src/push.ts`). The server that bowled the wicket posts an encrypted message to each browser's push service, without holding up the next ball. The server only calls the push services of real browsers, so a fake subscription cannot make it call anything else, and dead subscriptions are deleted.
 
 ## How predictions stay fair
 

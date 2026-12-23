@@ -60,6 +60,14 @@ CREATE TABLE IF NOT EXISTS chat_reports (
   PRIMARY KEY (message_id, user_id) -- one report per fan per message
 );
 
+-- Browsers that asked for wicket alerts, and values the server makes once and keeps.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint   TEXT PRIMARY KEY,
+  keys       JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value JSONB NOT NULL);
+
 -- AI lines written before their ball is bowled. A line is used only if facts match the real ball.
 CREATE TABLE IF NOT EXISTS commentary (
   match_id TEXT NOT NULL REFERENCES matches(id),
