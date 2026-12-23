@@ -3,6 +3,8 @@ import { z } from 'zod';
 const schema = z.object({
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(32, 'must be at least 32 characters'),
+  // Optional: Redis carries events between servers. Without it, Postgres does.
+  REDIS_URL: z.string().optional().transform((url) => url || undefined),
   PORT: z.coerce.number().int().default(8080),
   ADMIN_EMAIL: z.email(),
   ADMIN_PASSWORD: z.string().min(8),

@@ -4,6 +4,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { EVENT_CHANNEL } from './db.js';
 import { ballsSince, listMatches, type LiveBall } from './matches.js';
 import { leaderboard } from './predictions.js';
+import { subscribeToRedis } from './redis.js';
 
 const HEARTBEAT_MS = 25_000;
 const MAX_UNSENT_BYTES = 4_000_000;
@@ -22,7 +23,7 @@ interface Room {
 }
 
 /** Sends every ball to every fan of a match, and replays the ones a returning fan missed. */
-export async function createHub(pool: pg.Pool, server: Server, connectionString: string) {
+export async function createHub(pool: pg.Pool, server: Server, connectionString: string, redisUrl?: string) {
   const rooms = new Map<string, Room>();
   for (const match of await listMatches(pool)) {
     rooms.set(match.id, { fans: new Set(), lastSeq: match.lastSeq, queue: Promise.resolve() });
@@ -99,6 +100,11 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     });
   }
 
+  // Balls bowled while nobody was listening are in the database.
+  function catchUpAll() {
+    for (const [id, room] of rooms) inOrder(room, () => catchUp(id, room));
+  }
+
   async function catchUp(matchId: string, room: Room) {
     for (const ball of await ballsSince(pool, matchId, room.lastSeq)) sendToRoom(room, ball);
   }
@@ -117,7 +123,7 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     }
   }
 
-  // Every server listens to Postgres, so fans get each ball no matter which server bowled it.
+  // Every server listens to Postgres or Redis, so fans get each ball no matter which server bowled it.
   let listener: pg.Client | null = null;
   let closed = false;
 
@@ -139,14 +145,17 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
       await client.query(`LISTEN ${EVENT_CHANNEL}`);
       if (closed) return reconnect();
       listener = client;
-      // Balls bowled while nobody was listening are in the database.
-      for (const [id, room] of rooms) inOrder(room, () => catchUp(id, room));
+      catchUpAll();
     } catch (err) {
       console.error('cannot listen for balls, will retry:', (err as Error).message);
       reconnect();
     }
   }
-  await listen();
+  let unsubscribe: (() => void) | undefined;
+  if (redisUrl) {
+    unsubscribe = await subscribeToRedis(redisUrl, (text) => onEvent(JSON.parse(text)), catchUpAll);
+    catchUpAll();
+  } else await listen();
 
   // Phones that lose signal do not say goodbye. Ping everyone, and drop those who miss a round.
   const heartbeat = setInterval(() => {
@@ -166,6 +175,7 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     closed = true;
     clearInterval(heartbeat);
     listener?.end().catch(() => {});
+    unsubscribe?.();
     // 1001 means "going away". Fans reconnect to the new server with their last seq.
     for (const { fans } of rooms.values()) for (const fan of fans) fan.socket.close(1001, 'Server restarting');
   }

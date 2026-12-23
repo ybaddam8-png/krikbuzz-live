@@ -9,6 +9,7 @@ import { createPool, migrate } from './db.js';
 import { createHub } from './hub.js';
 import { createGemini } from './llm.js';
 import { bowl, DEMO_MATCH, seedDemoMatch } from './matches.js';
+import { publishToRedis } from './redis.js';
 import { startTicker } from './ticker.js';
 
 const config = loadConfig();
@@ -24,9 +25,10 @@ const llm = config.GEMINI_API_KEY ? createGemini(config.GEMINI_API_KEY) : null;
 if (!llm) console.warn('GEMINI_API_KEY is not set. AI features use their fallbacks.');
 
 const server = createServer();
-const hub = await createHub(pool, server, config.DATABASE_URL);
+const stopPublishing = config.REDIS_URL ? await publishToRedis(config.REDIS_URL) : undefined;
+const hub = await createHub(pool, server, config.DATABASE_URL, config.REDIS_URL);
 
-// Saving a ball also announces it through Postgres, and the hub sends it on to the fans.
+// Saving a ball also announces it through Postgres or Redis, and the hub sends it on to the fans.
 const bowlBall = (matchId: string) => bowl(pool, matchId, config.KEEP_ROUNDS);
 
 server.on('request', createApp({
@@ -47,6 +49,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       await stopTicker();
       hub.close();
       await new Promise((resolve) => server.close(resolve));
+      stopPublishing?.();
       await pool.end();
       process.exit(0);
     })();

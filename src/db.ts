@@ -83,9 +83,20 @@ export const createPool = (connectionString: string) => {
 /** The Postgres channel that tells every server what just happened. */
 export const EVENT_CHANNEL = 'events';
 
-/** Postgres sends this only if the transaction commits, so fans never see something that was not saved. */
-export const notify = (tx: pg.PoolClient, event: object & { type: string; matchId: string }) =>
-  tx.query('SELECT pg_notify($1, $2)', [EVENT_CHANNEL, JSON.stringify(event)]);
+// Set when Redis carries the events instead of Postgres. See redis.ts.
+let publish: ((text: string) => void) | null = null;
+export const publishThrough = (send: typeof publish) => { publish = send; };
+const unsent = new WeakMap<pg.PoolClient, string[]>(); // what each open transaction has to say
+
+/**
+ * Tell every server about something. It goes out only if the transaction commits, so fans never see
+ * something that was not saved. Postgres sees to that itself; for Redis, inTransaction waits.
+ */
+export async function notify(tx: pg.PoolClient, event: object & { type: string; matchId: string }) {
+  const text = JSON.stringify(event);
+  if (publish) unsent.get(tx)!.push(text);
+  else await tx.query('SELECT pg_notify($1, $2)', [EVENT_CHANNEL, text]);
+}
 
 export const migrate = (pool: pg.Pool) => pool.query(SCHEMA);
 
@@ -95,8 +106,10 @@ export async function inTransaction<T>(pool: pg.Pool, fn: (tx: pg.PoolClient) =>
   let broken: Error | undefined;
   try {
     await tx.query('BEGIN');
+    unsent.set(tx, []);
     const result = await fn(tx);
     await tx.query('COMMIT');
+    for (const text of unsent.get(tx)!) publish?.(text);
     return result;
   } catch (err) {
     await tx.query('ROLLBACK').catch((e: Error) => { broken = e; });

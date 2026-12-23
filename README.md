@@ -14,7 +14,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.5 seconds, fo
 | M6 AI commentary and Ask the match | Working. Tried with the real Gemini key: Ask and moderation answer correctly, and AI commentary runs on the live site. Plain commentary takes over when Gemini is busy |
 | G2 Innings summary with 3 highlights | Working. Tap "3 highlights" under the summary on the Live tab. The highlights are always worked out from the balls. The AI wording has only been tested with a stand-in AI |
 | M7 Mobile UI | Working: score, ball feed, scorecard, login, predictions, leaderboard, chat, Ask and innings summary |
-| G1 Hub on several servers | Working with Postgres `NOTIFY` in place of Redis, tested with two local servers |
+| G1 Hub on several servers | Working with Redis pub/sub when `REDIS_URL` is set, tested with two servers in CI. The live site has one server and uses Postgres `NOTIFY`, so it needs no Redis |
 | Bonus: offline scorecard | Working. Open the site once, and it opens again with no connection, showing the last score you saw. It can be installed from the browser menu |
 | Bonus: voice Ask | Built with the browser's own speech recognition, so it needs Chrome, Edge or Safari. Those browsers may send the audio to Google, Microsoft or Apple. Tried by hand with a real microphone |
 
@@ -49,6 +49,8 @@ The tests wipe their database, so its name must contain `test`.
 createdb krikbuzz_test
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test npm test
 ```
+
+The two-server Redis tests run when `TEST_REDIS_URL` is set (`redis://localhost:6379`), and are skipped otherwise.
 
 `npm run test:unit` runs the scoring and simulator tests without a database.
 
@@ -143,3 +145,4 @@ Only balls have a `seq`.
 | 23 Dec | Claude Code | A second model when the AI is slow, stricter commentary, no old scores on first load | A check of the live site found abuse getting through, invented shots and flashing scores. A failing test or browser run for each, then the fix |
 | 23 Dec | Claude Code | Stricter Ask answers, runs so far against a guess, compression, browser and load tests in CI | 52 test questions, a browser run of a guess during its over, and the replay size before and after |
 | 23 Dec | Claude Code | Instant blocking of threats and insults, failed-login limit, security headers, wickets 5% a ball, "runs needed" question | A failing test for each, including cricket talk that must still be allowed, then the load test and browser check on the built server |
+| 23 Dec | Claude Code | Optional Redis pub/sub between servers | Tests with two hubs on real Redis: both get each ball, a rolled-back event is never sent, and a ball missed while Redis was cut off arrives on reconnect. Then two real server processes side by side |

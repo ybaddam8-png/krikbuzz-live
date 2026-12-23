@@ -36,6 +36,8 @@ Joining before reading is what makes this safe. If the server read first, a ball
 
 `bowl()` announces each ball with Postgres `NOTIFY`, inside the same transaction that saves it. Every server listens and sends the ball to its own fans. During a deploy, Azure runs the old and new servers together for a while, and only one of them bowls. Without this step, fans on the other server would see nothing until it took over.
 
+With `REDIS_URL` set, the same events travel through Redis pub/sub in place of `NOTIFY` (`src/redis.ts`). Redis knows nothing about the database transaction, so the event is published only after the commit. If a server stops between the two, or Redis is away, the ball is still saved: each hub notices the gap in `seq` at the next ball, or when it reconnects, and reads the missed balls from Postgres.
+
 If a server loses its listening connection, it reconnects and reads the balls it missed from Postgres.
 
 ## The web client
@@ -118,7 +120,7 @@ None of this is built, because the demo does not need it. What already helps: re
 ## Trade-offs
 
 - **Chat stays open when the AI is down.** Closing it would punish every fan for an outage. The cost is that subtle abuse can get through until the AI is back.
-- **Postgres `NOTIFY` over Redis.** One less service to run and pay for, and a ball is announced only if it was saved. Redis would be the better choice at a much larger number of servers or messages.
+- **Postgres `NOTIFY` by default, Redis when asked.** `NOTIFY` is one less service to run and pay for, and Postgres itself guarantees that only saved events go out. Redis is the better choice at a much larger number of servers or messages, so it can be switched on with one setting.
 - **State as JSON.** The match state is always read and written whole, so one JSON column is simpler than twelve columns. The cost is that Postgres does not check its shape.
 - **One process.** It is simple to run and explain, but a restart pauses the feed for a moment. The ticker already uses a Postgres lock, so a second server could take over.
 - **Role read from the database on every request.** This costs one quick query, and in return a role change applies immediately.
