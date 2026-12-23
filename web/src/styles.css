@@ -299,3 +299,11 @@ abbr[title] { text-decoration: none; }
 .legend .one { background: var(--one); }
 .legend .two { background: var(--two); }
 .marks .mark { width: 36px; }
+
+.chance { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--on-turf-soft); font-size: var(--text-s); }
+.chance b { flex: none; color: var(--on-turf); font-variant-numeric: tabular-nums; }
+.chance span { flex: none; }
+.chance meter { flex: 1; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: rgb(0 0 0 / 0.35); }
+.chance meter::-webkit-meter-bar { height: 100%; border: 0; border-radius: 4px; background: rgb(0 0 0 / 0.35); }
+.chance meter::-webkit-meter-optimum-value, .chance meter::-moz-meter-bar { background: var(--lamp); }
+@media (max-width: 899px) { .compact .chance { display: none; } }

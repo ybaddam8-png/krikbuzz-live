@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { NOBALL_BAT_RUNS, OUTCOMES, WEIGHTS, type Outcome } from './odds.js';
 import { bowlingTeam, type Delivery, type MatchState, type WicketKind } from './scoring.js';
 
 export type Rng = () => number; // 0 <= n < 1, like Math.random
@@ -12,14 +13,7 @@ export function rngFor(seed: string, seq: number): Rng {
   return () => createHash('sha256').update(`${seed}:${seq}:${n++}`).digest().readUInt32BE() / 2 ** 32;
 }
 
-/** Everything one ball can bring. Tests force one by name. The API never does. */
-export const OUTCOMES = ['dot', 'single', 'two', 'three', 'four', 'six', 'wide', 'noball', 'bye', 'legbye', 'wicket'] as const;
-export type Outcome = (typeof OUTCOMES)[number];
-
-// Rough T20 frequencies, in percent. They add up to 100.
-const WEIGHTS: Record<Outcome, number> = {
-  dot: 31, single: 36, two: 7, three: 0.5, four: 11, six: 5, wide: 2.5, noball: 0.5, bye: 0.5, legbye: 1, wicket: 5,
-};
+export { OUTCOMES, type Outcome };
 
 function pickOutcome(rng: Rng): Outcome {
   let roll = rng() * 100;
@@ -41,7 +35,7 @@ export function nextDelivery(s: MatchState, rng: Rng, forced?: Outcome): Deliver
     case 'wide':
       return { ...plain, extraType: 'wide', extraRuns: 1 };
     case 'noball':
-      return { ...plain, extraType: 'noball', extraRuns: 1, batRuns: rng() < 0.3 ? 4 : rng() < 0.5 ? 1 : 0 };
+      return { ...plain, extraType: 'noball', extraRuns: 1, batRuns: pickNoballRuns(rng()) };
     case 'bye':
     case 'legbye':
       return { ...plain, extraType: outcome, extraRuns: 1 };
@@ -50,6 +44,14 @@ export function nextDelivery(s: MatchState, rng: Rng, forced?: Outcome): Deliver
     default:
       return plain;
   }
+}
+
+function pickNoballRuns(roll: number): number {
+  for (const { runs, chance } of NOBALL_BAT_RUNS) {
+    roll -= chance;
+    if (roll < 0) return runs;
+  }
+  return 0;
 }
 
 function pickWicket(s: MatchState, rng: Rng): Delivery['wicket'] {

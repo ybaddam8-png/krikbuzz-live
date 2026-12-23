@@ -56,6 +56,8 @@ The login token is kept in `localStorage`. It is simple and survives a reload, b
 
 The failed-login limit is kept in memory, so with two servers each would count for itself.
 
+**Win chance.** During a chase the page shows each side's chance. It is calculated, not guessed (`src/chance.ts`): the simulator bowls with fixed odds (`src/odds.ts`), so dynamic programming over balls left, wickets left and runs needed gives the exact answer in a few milliseconds. A test plays one finish 20,000 times with the real simulator and checks that the two agree. Projected score in the first innings is simply the current run rate carried to the last ball.
+
 ## Data model
 
 | Table | Holds |

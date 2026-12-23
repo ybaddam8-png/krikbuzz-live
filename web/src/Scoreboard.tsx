@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
+import { chaseChance } from '../../src/chance.js';
 import type { LiveBall } from '../../src/matches.js';
 import { buildScorecard, runRate } from '../../src/scoring.js';
+import { TEAMS } from '../../src/teams.js';
 import { markOf, onStrike } from './ballText.js';
 import type { Connection } from './useMatch.js';
 
@@ -22,6 +24,8 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
   const isLong = `${score.runs}${score.wickets}`.length > 4;
   const facing = onStrike(last);
   const needed = score.target === null ? null : score.target - score.runs;
+  // In the first innings, where the total is heading if the run rate holds. Too early to say in over one.
+  const projected = score.target === null && legal >= 6 && !last.inningsComplete ? Math.round(score.runs + (score.runs / legal) * ballsLeft) : null;
 
   return (
     <section className={`board ${compact ? 'compact' : ''}`} aria-label="Score">
@@ -37,7 +41,11 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
         {needed !== null && !last.inningsComplete && <><strong>Need {needed} from {ballsLeft}</strong>{' '}</>}
         <span>Run rate <b>{score.runRate.toFixed(2)}</b></span>
         {needed !== null && !last.inningsComplete && <>{' '}<span>Required <b>{runRate(needed, ballsLeft).toFixed(2)}</b></span></>}
+        {projected !== null && <>{' '}<span>Projected <b>{projected}</b></span></>}
       </p>
+      {needed !== null && !last.inningsComplete && (
+        <WinChance chasing={last.battingTeam} {...chaseChance(needed, ballsLeft, 10 - score.wickets)} />
+      )}
 
       <ol className="over" style={{ '--columns': columns } as CSSProperties} aria-label={`Over ${last.over + 1} so far`}>
         {thisOver.map((b) => {
@@ -57,5 +65,21 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
         <div className="bowler"><dt>{bowler.name}</dt><dd>{bowler.wickets}/{bowler.runs} <small>({bowler.overs})</small></dd></div>
       </dl>
     </section>
+  );
+}
+
+/** Worked out from the same odds the simulator bowls with. See src/chance.ts. */
+function WinChance({ chasing, win, tie }: { chasing: string; win: number; tie: number }) {
+  const short = (isChasing: boolean) => TEAMS.find((t) => (t.name === chasing) === isChasing)!.short;
+  const ours = Math.round(win * 100);
+  const theirs = Math.round((1 - win - tie) * 100);
+  const level = 100 - ours - theirs; // shown, so the three always add up
+  return (
+    <p className="chance">
+      <span>Win chance</span> <b>{short(true)} {ours}%</b>
+      <meter min={0} max={100} value={ours} aria-hidden />
+      <b>{short(false)} {theirs}%</b>
+      {level > 0 && <span>Tie {level}%</span>}
+    </p>
   );
 }
