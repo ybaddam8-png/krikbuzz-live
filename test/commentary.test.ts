@@ -37,6 +37,14 @@ describe('grounding', () => {
     expect(isGrounded('Launched deep into the stands!', ball('dot'))).toBe(false);
     expect(isGrounded('Nobody is running on that one.', ball('dot'))).toBe(true);
   });
+  // All from the live site. The ball data says only that no run came.
+  it('rejects a description of how a dot ball was played', () => {
+    for (const line of [
+      'Plays and misses at that one.', 'Defends solidly with no run resulting.', 'Leaves that one alone for no run.',
+      'Blocks it safely for no run.', 'Solid defense against the bowler.', 'Blocks it firmly into the turf.',
+      'Another solid defensive stroke.', 'Starts with a defensive dot.',
+    ]) expect(isGrounded(line, ball('dot')), line).toBe(false);
+  });
   it('checks every number and name in a summary', () => {
     const facts = 'Mumbai Monsoons finished on 171/4 in 20.0 overs. | Dev Sawant top-scored with 62 off 40 balls';
     expect(isGroundedSummary('Mumbai Monsoons made 171/4. Dev Sawant led the way with 62 off 40.', facts)).toBe(true);

@@ -1,15 +1,19 @@
 import { z } from 'zod';
 
 const MODEL = process.env.GEMINI_MODEL ?? 'gemini-3.5-flash-lite';
-const BACKUP_MODEL = 'gemini-3.1-flash-lite'; // also free; used when the first one is overloaded
+const BACKUP_MODEL = 'gemini-3.1-flash-lite'; // also free, with limits of its own
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-// The free tier is reported to allow about 500 calls a day and 10 a minute. Each job has its own
-// share, so a busy chat can never use up the calls that commentary needs.
+// The free tier is reported to allow about 500 calls a day and 10 a minute, for each model. Each job
+// has its own share, so a busy chat can never use up the calls that commentary needs.
 const DAILY_SHARE = { commentary: 250, moderation: 120, ask: 120 };
 const PER_MINUTE = 9;
 
 export type Job = keyof typeof DAILY_SHARE;
+
+// A fan is waiting on these two, so after this long the backup is asked as well and the first answer wins.
+// Commentary is written ahead of time and is slow by nature, so it moves on only after a failure.
+const ASK_BACKUP_AFTER_MS: Partial<Record<Job, number>> = { moderation: 1500, ask: 1500 };
 
 /** Gemini refused to read the prompt. For chat moderation, that is an answer in itself. */
 export class BlockedError extends Error {}
@@ -20,49 +24,81 @@ export interface Llm {
 }
 
 export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch): Llm {
-  let day = '';
-  let used = { commentary: 0, moderation: 0, ask: 0 };
-  let recent: number[] = [];
+  const budgets = new Map<string, { day: string; used: Record<Job, number>; recent: number[] }>();
 
-  function spend(job: Job) {
+  function spend(model: string, job: Job) {
     // Google resets the daily count at midnight in California.
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
-    if (today !== day) {
-      day = today;
-      used = { commentary: 0, moderation: 0, ask: 0 };
+    let budget = budgets.get(model);
+    if (budget?.day !== today) {
+      budget = { day: today, used: { commentary: 0, moderation: 0, ask: 0 }, recent: [] };
+      budgets.set(model, budget);
     }
-    recent = recent.filter((t) => t > Date.now() - 60_000);
-    if (used[job] >= DAILY_SHARE[job]) throw new Error(`the daily share for ${job} is used up`);
-    if (recent.length >= PER_MINUTE) throw new Error('too many AI calls this minute');
-    used[job]++;
-    recent.push(Date.now());
+    budget.recent = budget.recent.filter((t) => t > Date.now() - 60_000);
+    if (budget.used[job] >= DAILY_SHARE[job]) throw new Error(`the daily share for ${job} is used up`);
+    if (budget.recent.length >= PER_MINUTE) throw new Error('too many AI calls this minute');
+    budget.used[job]++;
+    budget.recent.push(Date.now());
   }
 
   return {
-    async json(job, prompt, shape, timeoutMs) {
-      spend(job);
+    json<T>(job: Job, prompt: string, shape: z.ZodType<T>, timeoutMs: number) {
       const { $schema: _unused, ...schema } = z.toJSONSchema(shape);
       const signal = AbortSignal.timeout(timeoutMs); // covers the backup as well
-      const call = (model: string) => fetchFn(`${URL_BASE}/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
-        }),
-        signal,
+
+      async function call(model: string): Promise<T> {
+        spend(model, job);
+        const res = await fetchFn(`${URL_BASE}/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
+          }),
+          signal,
+        });
+        if (!res.ok) throw new Error(`Gemini answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+        const body = (await res.json()) as {
+          promptFeedback?: { blockReason?: string };
+          candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
+        };
+        const candidate = body.candidates?.[0];
+        if (body.promptFeedback?.blockReason || candidate?.finishReason === 'SAFETY') throw new BlockedError('blocked by Gemini');
+        const text = candidate?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+        return shape.parse(JSON.parse(text)); // never trust the shape, even though we asked for it
+      }
+
+      // Ask the first model. Ask the backup when the first one fails, or is slow and a fan is waiting.
+      return new Promise<T>((resolve, reject) => {
+        const errors: unknown[] = [];
+        let waiting = 0;
+        let backedUp = false;
+        let slow: ReturnType<typeof setTimeout> | undefined;
+        const run = (model: string) => {
+          waiting++;
+          call(model).then((answer) => {
+            clearTimeout(slow);
+            resolve(answer);
+          }, (err: unknown) => {
+            waiting--;
+            errors.push(err);
+            // A refusal to read the prompt is an answer, so the backup is not asked to overrule it.
+            if (err instanceof BlockedError) {
+              clearTimeout(slow);
+              reject(err);
+            } else if (!backedUp) backUp();
+            else if (!waiting) reject(errors[0]);
+          });
+        };
+        const backUp = () => {
+          clearTimeout(slow);
+          backedUp = true;
+          run(BACKUP_MODEL);
+        };
+        const after = ASK_BACKUP_AFTER_MS[job];
+        if (after) slow = setTimeout(backUp, after);
+        run(MODEL);
       });
-      let res = await call(MODEL);
-      if (res.status === 503) res = await call(BACKUP_MODEL); // overloaded
-      if (!res.ok) throw new Error(`Gemini answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
-      const body = (await res.json()) as {
-        promptFeedback?: { blockReason?: string };
-        candidates?: { finishReason?: string; content?: { parts?: { text?: string }[] } }[];
-      };
-      const candidate = body.candidates?.[0];
-      if (body.promptFeedback?.blockReason || candidate?.finishReason === 'SAFETY') throw new BlockedError('blocked by Gemini');
-      const text = candidate?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-      return shape.parse(JSON.parse(text)); // never trust the shape, even though we asked for it
     },
   };
 }

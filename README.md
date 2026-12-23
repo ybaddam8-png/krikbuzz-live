@@ -135,3 +135,4 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | On-strike marker, shorter innings summary, two columns on wide screens | A test that the marker matches the server on 2,000 balls. Browser checks at six widths from 320 to 1600 px |
 | 22 Dec | Claude Code | Demo fan button, wickets and boundaries filter, load results, the 100,000 fans section | A test of the demo limit. Two browsers guessed the same over as two new fans. Local runs with 1,000 and 5,000 fans, and speed tests of page loads and guesses |
 | 22 Dec | Claude Code | Fixed Ask questions the live site got wrong or refused, and stricter commentary checks | 25 judge-style questions to the live site, then a failing test for each problem |
+| 23 Dec | Claude Code | A second model when the AI is slow, stricter commentary, no old scores on first load | A check of the live site found abuse getting through, invented shots and flashing scores. A failing test or browser run for each, then the fix |

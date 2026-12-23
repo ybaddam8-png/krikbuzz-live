@@ -19,7 +19,7 @@ it('throws on an error, a wrong shape and a blocked prompt', async () => {
   await expect(call(reply(text('{"ok":"yes"}')))).rejects.toThrow();
   await expect(call(reply({ promptFeedback: { blockReason: 'SAFETY' } }))).rejects.toThrow(BlockedError);
 });
-it('tries the backup model when Gemini is overloaded, but not when the quota is used up', async () => {
+it('tries the backup model when the first one is overloaded or out of quota', async () => {
   const replies = (...statuses: number[]) => vi.fn(async () => {
     const status = statuses.shift()!;
     return new Response(JSON.stringify(status === 200 ? text('{"ok":true}') : {}), { status });
@@ -33,13 +33,33 @@ it('tries the backup model when Gemini is overloaded, but not when the quota is 
   await expect(createGemini('k', stillDown).json('ask', 'x', shape, 2000)).rejects.toThrow('503');
   expect(stillDown).toHaveBeenCalledTimes(2);
   const overQuota = replies(429, 200);
-  await expect(createGemini('k', overQuota).json('ask', 'x', shape, 2000)).rejects.toThrow('429');
-  expect(overQuota).toHaveBeenCalledTimes(1);
+  expect(await createGemini('k', overQuota).json('ask', 'x', shape, 2000)).toEqual({ ok: true });
 });
-it('stops before the free limits', async () => {
+it('stops before the free limits of each model', async () => {
   const fetchFn = reply(text('{"ok":true}'));
   const gemini = createGemini('k', fetchFn);
-  const results = await Promise.allSettled(Array.from({ length: 12 }, () => gemini.json('ask', 'x', shape, 1000)));
-  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(9);
-  expect(fetchFn).toHaveBeenCalledTimes(9);
+  const results = await Promise.allSettled(Array.from({ length: 20 }, () => gemini.json('ask', 'x', shape, 1000)));
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(18);
+  const urls = (fetchFn.mock.calls as unknown as [string][]).map(([url]) => url);
+  expect(urls.filter((u) => u.includes('gemini-3.5'))).toHaveLength(9);
+  expect(urls.filter((u) => u.includes('gemini-3.1'))).toHaveLength(9);
+});
+
+/** The first model never answers; the backup answers at once. */
+const slowFirst = () => vi.fn((url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+  if (init.signal!.aborted) return reject(new Error('timed out')); // as the real fetch does
+  init.signal!.addEventListener('abort', () => reject(new Error('timed out')));
+  if (url.includes('gemini-3.1')) resolve(new Response(JSON.stringify(text('{"ok":true}'))));
+}));
+
+it.each(['moderation', 'ask'] as const)('asks the backup too when %s is slow', async (job) => {
+  const fetchFn = slowFirst();
+  const started = Date.now();
+  expect(await createGemini('k', fetchFn as unknown as typeof fetch).json(job, 'x', shape, 6000)).toEqual({ ok: true });
+  expect(Date.now() - started).toBeLessThan(3000);
+});
+
+it('does not double up on commentary, which is slow by nature', async () => {
+  const fetchFn = slowFirst();
+  await expect(createGemini('k', fetchFn as unknown as typeof fetch).json('commentary', 'x', shape, 2000)).rejects.toThrow('timed out');
 });

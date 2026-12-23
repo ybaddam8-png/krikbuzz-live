@@ -87,7 +87,7 @@ Bowling only does a database lookup. If the AI is slow or down, fans see templat
 
 ## Chat
 
-The rate limit counts and saves a message under a per-fan lock, so sending twelve at once still lets only five through. A word list catches plain abuse at once, and the AI judges the rest within 2.5 seconds. No lock is held while the AI thinks.
+The rate limit counts and saves a message under a per-fan lock, so sending twelve at once still lets only five through. A word list catches plain abuse at once, and the AI judges the rest. If it has not answered in 1.5 seconds, a second free model is asked too and the first answer counts. After 6 seconds with no answer, the message is allowed. No lock is held while the AI thinks.
 
 ## What breaks first at 100,000 fans
 

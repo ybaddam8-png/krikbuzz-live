@@ -46,12 +46,14 @@ export function useMatch(matchId: string) {
 
     async function connect() {
       clearTimeout(retry);
+      let newest = 0; // the last ball bowled when we asked
       try {
         // Asked on every return too: missed balls are replayed, but a missed summary is not.
         const { match } = await api<{ match: MatchInfo }>(`/matches/${matchId}`);
         if (stopped || socket) return; // closed, or coming back online already connected us
         setInfo(match);
         setSummary(match.latestSummary);
+        newest = match.lastSeq;
         if (lastSeq !== null && match.lastSeq - lastSeq >= MIN_MISSED) setAway({ from: lastSeq, to: match.lastSeq });
         lastSeq ??= match.firstSeq - 1; // start from the first ball of this match
       } catch {
@@ -74,8 +76,10 @@ export function useMatch(matchId: string) {
         if (event.type !== 'ball') return;
         lastSeq = event.seq;
         attempt = 0;
-        // A replay can bring hundreds of balls at once. Draw them together, not one by one.
+        // A replay can bring hundreds of balls, in pieces on a slow network. Draw them once, when we
+        // have caught up, so that old scores do not flash past or get read out.
         waiting.push(event);
+        if (event.seq < newest) return;
         flush ??= setTimeout(() => {
           add(waiting);
           waiting = [];

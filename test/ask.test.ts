@@ -74,6 +74,17 @@ it('names the balls behind each answer, and they add up to it', () => {
   expect(ballsBehind({ intent: 'score', over: null, player: null }, [])).toEqual([]);
 });
 
+// The AI can be slow, so the keywords have to get these right too. The first two failed on the live site.
+it.each([
+  ['sabse zyada wicket kisne liye?', 'best_bowler'],
+  ['How fast was the last ball in km/h?', 'unknown'],
+  ['sabse zyada run kisne banaye?', 'top_scorer'],
+  ['kitne chhakke lage?', 'sixes'],
+  ['kitne chauke lage?', 'fours'],
+  ['kitne run chahiye?', 'chase'],
+  ['kitne wicket gire?', 'wickets'],
+])('understands %s without the AI', (question, intent) => expect(guessMeaning(question).intent).toBe(intent));
+
 it('finds players by full name or surname, and never guesses between two', () => {
   expect(findPlayer('how is sawant doing')).toBe('Dev Sawant');
   expect(findPlayer('Kohli?')).toBeNull();
