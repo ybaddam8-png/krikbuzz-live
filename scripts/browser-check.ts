@@ -41,7 +41,8 @@ try {
     await tab(page, 'Play');
     await page.getByRole('button', { name: 'Try as a demo fan' }).click();
     await page.locator('.buckets button').nth(1).click();
-    await page.getByText(/Your guess is in|already started/).waitFor();
+    // The list keeps a saved guess; the "Your guess is in" line goes as soon as that over starts.
+    await page.locator('.guesses li').or(page.getByText(/already started/)).first().waitFor();
     await checkScreen(page, `${name} Play`);
 
     await tab(page, 'Chat');
