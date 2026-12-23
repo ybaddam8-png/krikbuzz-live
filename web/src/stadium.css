@@ -190,7 +190,9 @@ td b, td strong, .rank, .lines b, .guesses strong, .split strong { font-family: 
 .under { display: contents; }
 [data-wide='false'] .under { display: block; margin: 14px -16px -18px; padding: 12px 16px 18px; background: #06261f; }
 [data-wide='false'] .under > :first-child { margin-top: 0; }
-[data-wide='false'] .ground { background: linear-gradient(rgb(2 28 24 / 0.68), rgb(2 28 24 / 0.6)), url('./stadium.webp') 58% -96px / auto 430px #0b3a35; }
+[data-wide='false'] .ground { background: linear-gradient(rgb(2 28 24 / 0.68), rgb(2 28 24 / 0.6)), url('./stadium.webp') 58% -96px / max(100%, 940px) auto no-repeat #0b3a35; }
+/* The loading, empty and "can't reach" screens are much taller than the picture, so there it covers them */
+[data-wide='false'] .ground:has(.state) { background-position: 0 0, 58% 0; background-size: auto, cover; }
 
 /* Team badges */
 .badge { flex: none; width: 1.3em; height: 1.3em; vertical-align: -0.3em; }
