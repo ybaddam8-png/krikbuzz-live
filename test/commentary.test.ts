@@ -32,6 +32,7 @@ describe('grounding', () => {
     for (const line of [
       'Watchful against this good length delivery.', 'He starts his spell with a tidy one.', 'Found the gap with a clever flick.',
       'Driven hard through the covers!', 'A yorker right at the stumps.', 'Tidy first ball of the over.',
+      'Worked away quietly in the deep.',
     ]) expect(isGrounded(line, ball('dot')), line).toBe(false);
     expect(isGrounded('Launched deep into the stands!', ball('six'))).toBe(true);
     expect(isGrounded('Launched deep into the stands!', ball('dot'))).toBe(false);

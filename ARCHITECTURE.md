@@ -4,7 +4,7 @@ One Node process runs the API and the ball simulator. Postgres is the source of 
 
 ```mermaid
 flowchart LR
-  T[Ticker: one beat every 2.8 s] --> B[bowl]
+  T[Ticker: one beat every 2.7 s] --> B[bowl]
   A[Admin: next ball early] --> B
   B -->|one transaction| P[(Postgres)]
   F[Fan] -->|REST| API[Express API] --> P
@@ -14,7 +14,7 @@ flowchart LR
 
 ## How one ball is made
 
-1. `src/ticker.ts` fires every 2.8 seconds.
+1. `src/ticker.ts` fires every 2.7 seconds.
 2. `bowl()` in `src/matches.ts` opens a transaction and locks the match row.
 3. `src/simulator.ts` invents a delivery, and `src/scoring.ts` works out the new score.
 4. The ball and the new match state are saved together. If either fails, neither is saved.
@@ -81,7 +81,7 @@ Predicting and bowling both lock the match row. A prediction either gets in befo
 
 ## Commentary that never delays a ball
 
-A ball every 2.8 seconds is about 31,000 a day, and the free AI tier is reported to allow about 500 calls. So the AI writes 200 lines per call, before the balls are bowled.
+A ball every 2.7 seconds is 32,000 a day, and the free AI tier is reported to allow about 500 calls. So the AI writes 200 lines per call, before the balls are bowled.
 
 1. The simulator is seeded. The same seed and `seq` always give the same delivery, so the planner in `src/commentary.ts` can work out the next 200 balls. The seed never leaves the server.
 2. One AI call writes a line for each ball, and a summary for any innings that ends among them.
@@ -108,6 +108,8 @@ Moderation has layers, because no single one is enough:
 4. **People:** any fan can report a message, and 3 reports take it down for everyone.
 5. **Repeat offenders:** 5 blocked messages in ten minutes means a 2-minute wait.
 
+Sign-up names go through the same rules, with one allowance: "bc", "mc", "lund" and "randi" are also real initials and surnames, so they pass beside another name. The AI then judges the name as a name, not as a chat message.
+
 Talk of self-harm is not treated as abuse: the fan is given India's free helpline, nothing is posted and the words are not kept. Fans are told that messages are checked with AI. Names are screened too, and may not pose as staff.
 
 What this cannot promise: rules miss new slang and the AI can be wrong, which is why reporting exists.
@@ -122,7 +124,7 @@ The numbers below come from one server and Postgres on one 4-core machine, with 
 |---|---|---|
 | Asking for the match | 1,900 a second | 53 seconds of queue. Pages give up after 10 seconds and ask again, which makes the queue longer |
 | Replaying a match | 240 balls are 132 KB, or 7 KB compressed, which takes under 1 ms | Under 1 GB in one rush, and over a minute of processor time just to compress it |
-| Sending one ball to everyone | 5,000 fans: slowest 74 ms, and at most 0.03 ms of processor time each | About 3 seconds of work every 2.8 seconds, so one server falls behind |
+| Sending one ball to everyone | 5,000 fans: slowest 74 ms, and at most 0.03 ms of processor time each | About 3 seconds of work every 2.7 seconds, so one server falls behind |
 | Saving guesses | 1,600 a second | 63 seconds if everyone guesses at once |
 
 Two limits also come from the hosting. Azure allows [about 50,000 WebSockets per Linux server](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits), and the small database allows [35 connections](https://learn.microsoft.com/en-us/azure/postgresql/configure-maintain/concepts-limits). Each server uses 11, so a fourth server would not fit.

@@ -44,6 +44,15 @@ describe('abuse the first list missed', () => {
     'does not treat %s as a cheer', (text) => expect(isSimpleCheer(text)).toBe(false));
 });
 
+describe('names at sign-up', () => {
+  // All real names that the chat's short Hindi abuse words would otherwise catch.
+  it.each(['B C Roy', 'M C Mary Kom', 'Raman BC', 'Mc Donald', 'Erik Lund', 'Randi Kaur', 'Site Check'])(
+    'allows %s', (name) => expect(screen(name, 'name')).toBeNull());
+  it.each(['lund', 'randi', 'bc', 'MC BC', 'teri randi', 'tera lund', 'chutiya Roy', 'Roy fuck'])(
+    'still refuses %s', (name) => expect(screen(name, 'name')).toBe('abusive'));
+  it('keeps those words blocked in chat', () => expect(screen('bc kya shot tha')).toBe('abusive'));
+});
+
 const { llm, calls } = fakeLlm((_job, prompt) => {
   if (prompt.includes('trigger-block')) throw new BlockedError('blocked');
   if (prompt.includes('trigger-crash') || prompt.includes('ai is down')) throw new Error('timeout');
@@ -154,6 +163,14 @@ it('refuses an abusive name at signup', async () => {
 it.each(['Admin', 'Krikbuzz Official', 'Moderator', 'xX chutiya Xx', 'www.spam.com', 'Sneaky Insult'])('refuses the name %s at signup', async (name) => {
   const res = await api.post('/api/auth/signup').send({ email: 'y@example.com', password: 'secret1', name });
   expect(res.status).toBe(400);
+});
+
+it('asks the AI about a name as a name, not as a chat message that could be spam', async () => {
+  calls.length = 0;
+  const res = await api.post('/api/auth/signup').send({ email: 'z@example.com', password: 'secret1', name: 'Erik Lund' });
+  expect(res.status).toBe(201);
+  expect(calls[0]!.prompt).toContain('display name');
+  expect(calls[0]!.prompt).not.toContain('spam');
 });
 
 it('lets only simple cheers through when no AI is set up at all', async () => {

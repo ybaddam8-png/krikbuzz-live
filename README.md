@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A real-time cricket match centre. A simulator bowls a ball every 2.8 seconds, forever, in a match with id `demo`. The teams and players are invented.
+A real-time cricket match centre. A simulator bowls a ball every 2.7 seconds, forever, in a match with id `demo`. The teams and players are invented.
 
 ## Feature status
 

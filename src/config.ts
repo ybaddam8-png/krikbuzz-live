@@ -14,7 +14,7 @@ const schema = z.object({
   DEMO_ADMIN_EMAIL: z.email().default('demo-admin@krikbuzz.test'),
   DEMO_ADMIN_PASSWORD: z.string().min(8).optional(),
   GEMINI_API_KEY: z.string().optional().transform((key) => key || undefined),
-  BALL_INTERVAL_MS: z.coerce.number().int().min(100).max(3000).default(2800),
+  BALL_INTERVAL_MS: z.coerce.number().int().min(100).max(3000).default(2700),
   OVERS_PER_INNINGS: z.coerce.number().int().min(1).max(50).default(20),
   KEEP_ROUNDS: z.coerce.number().int().min(2).default(3),
 });

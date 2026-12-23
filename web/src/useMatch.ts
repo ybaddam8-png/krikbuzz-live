@@ -20,7 +20,7 @@ interface SavedMatch { balls: LiveBall[]; info: MatchInfo; summary: InningsSumma
 const savedKey = (matchId: string) => `match-v1:${matchId}`; // raise the number when the shape of a ball changes
 
 const MIN_MISSED = 4; // a shorter gap is not worth a card
-const SILENCE_MS = 10_000; // a ball comes every 2.8 seconds, so silence means the connection is dead
+const SILENCE_MS = 10_000; // a ball comes every 2.7 seconds, so silence means the connection is dead
 
 /** Follows one match. Every number on screen is worked out from the balls this returns. */
 export function useMatch(matchId: string) {

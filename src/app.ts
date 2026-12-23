@@ -80,7 +80,7 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptio
   app.post('/api/auth/signup', async (req, res) => {
     const body = Signup.parse(req.body);
     // 'held' passes: signing up must not depend on the AI, and the rules in filter.ts have run by then.
-    const verdict = await moderate(body.name);
+    const verdict = await moderate(body.name, 'name');
     if (STAFF_NAMES.test(body.name) || (verdict && verdict !== 'held')) {
       return void res.status(400).json({ error: 'name: please choose another name' });
     }

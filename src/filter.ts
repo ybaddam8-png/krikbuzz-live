@@ -82,8 +82,16 @@ function readings(text: string): string[] {
 const LINK_OR_CONTACT = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|xyz|ly|io)\b|\S+@\S+\.\S+|(?<!\d)(?:\d{10,}|\d{5}[\s.-]\d{5}|\d{3}[\s.-]\d{3}[\s.-]\d{4})(?!\d)/i;
 const RUDE_EMOJI = /[\u{1F595}\u{1F346}\u{1F351}]/u;
 
-export function screen(text: string): Refusal | null {
-  const all = readings(text);
+// These are also real initials and surnames ("B C Roy", "Erik Lund", "Randi Kaur").
+const ALSO_IN_NAMES = /\b(?:bc|mc|lund|randi)\b/g;
+// A sign-up name may hold them beside another name, but not alone, and not as "tera ..." aimed at someone.
+function asName(reading: string): string {
+  const rest = reading.replace(ALSO_IN_NAMES, '');
+  return /\p{L}{3}/u.test(rest) && !/\b(?:tera|teri|tere|mera|meri)\b/.test(rest) ? rest : reading;
+}
+
+export function screen(text: string, kind: 'chat' | 'name' = 'chat'): Refusal | null {
+  const all = kind === 'name' ? readings(text).map(asName) : readings(text);
   if (all.some((t) => selfHarm.test(t) || selfHarmIndian.test(t))) return 'self-harm';
   if (RUDE_EMOJI.test(text) || all.some((t) => abuse.test(t) || abuseIndian.test(t))) return 'abusive';
   return LINK_OR_CONTACT.test(text) ? 'contact' : null;
