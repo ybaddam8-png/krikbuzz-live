@@ -4,7 +4,9 @@ import { isShown, markOf, type Filter } from './ballText.js';
 
 const PAGE = 30;
 
-export function BallFeed({ balls, freshSeq }: { balls: LiveBall[]; freshSeq: number }) {
+export function BallFeed({ balls, freshSeq, aloud }: {
+  balls: LiveBall[]; freshSeq: number; aloud: { on: boolean; toggle: () => void } | null;
+}) {
   const [shown, setShown] = useState(PAGE);
   const [filter, setFilter] = useState<Filter>('All');
   const picked = balls.filter((b) => isShown(b, filter));
@@ -12,10 +14,17 @@ export function BallFeed({ balls, freshSeq }: { balls: LiveBall[]; freshSeq: num
 
   return (
     <section aria-label="Ball by ball">
-      <div className="filter" role="group" aria-label="Show">
-        {(['All', 'Wickets', 'Boundaries'] as const).map((f) => (
-          <button key={f} type="button" aria-pressed={f === filter} onClick={() => { setFilter(f); setShown(PAGE); }}>{f}</button>
-        ))}
+      <div className="feed-bar">
+        <div className="filter" role="group" aria-label="Show">
+          {(['All', 'Wickets', 'Boundaries'] as const).map((f) => (
+            <button key={f} type="button" aria-pressed={f === filter} onClick={() => { setFilter(f); setShown(PAGE); }}>{f}</button>
+          ))}
+        </div>
+        {aloud && (
+          <div className="filter">
+            <button type="button" aria-pressed={aloud.on} onClick={aloud.toggle}><span aria-hidden>🔊 </span>Listen</button>
+          </div>
+        )}
       </div>
       {picked.length === 0 && <p className="hint">No {filter.toLowerCase()} in this match yet.</p>}
       <ol className="feed">

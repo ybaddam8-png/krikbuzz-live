@@ -149,3 +149,4 @@ Only balls have a `seq`.
 | 23 Dec | Claude Code | Layered moderation: stronger rules, AI, a safe fallback, reports, cool-down, self-harm helpline | The old word list was attacked with about 120 disguised and multilingual messages, each became a test, along with cricket talk that must still pass. Two browsers for reporting |
 | 23 Dec | Claude Code | Fuller scorecard, over-by-over view, run graphs | Unit tests for dismissals, fall of wickets and partnerships. Browser check with axe on each new view, screenshots at phone width, chart colours checked for colour blindness |
 | 23 Dec | Claude Code | Win chance and projected score | A test that 20,000 simulated finishes agree with the calculation to within about 1 point |
+| 23 Dec | Claude Code | Spoken commentary (the Listen button) | Browser run with a stand-in speech engine: live balls are spoken, replayed ones are not |
