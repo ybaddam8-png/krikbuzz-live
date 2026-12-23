@@ -228,3 +228,13 @@ td b, td strong, .rank, .lines b, .guesses strong, .split strong { font-family: 
 [data-wide='false'] .feed-bar button svg { margin-right: 0; }
 [data-wide='false'] .feed-bar .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [data-wide='false'] .feed-bar button:has(svg) { position: relative; min-width: 44px; }
+
+.drill button { min-height: 44px; padding: 0 18px; border: 1px solid var(--edge); border-radius: 22px; background: none; font-weight: 650; }
+.drill button:disabled { opacity: 0.6; }
+.drill .hint { margin: 8px 0 0; }
+.drill ol { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.drill li { display: grid; justify-items: center; gap: 4px; font-size: var(--text-s); animation: drill-in 320ms var(--ease-out) both; }
+/* No fading: half-faded text is hard to read */
+@keyframes drill-in { from { visibility: hidden; transform: scale(0.6); } }
+.drill .mark { width: 36px; }
+@media (prefers-reduced-motion: reduce) { .drill li { animation: none; } }

@@ -48,7 +48,7 @@ If no ball arrives for 10 seconds, the client closes the connection itself and r
 
 The page works out which over is open for guesses, so the buttons change the moment a ball arrives. That is only a convenience: the server checks again, under a lock, when the guess is sent.
 
-Missed balls are replayed over the WebSocket. Missed chat messages, points and summaries are not: the page asks the API for the latest ones each time it reconnects.
+Missed balls are replayed over the WebSocket. The **Test reconnect** button on the Live tab does this on purpose, and checks the `seq` numbers that come back. Missed chat messages, points and summaries are not: the page asks the API for the latest ones each time it reconnects.
 
 **Offline.** A service worker (`web/public/sw.js`) keeps a copy of the page, its scripts and its fonts. The page saves the balls of the current match in `localStorage`, and works the scorecard out from them as usual. The service worker never stores API answers, so an old score is always labelled "Offline" with its time, and cannot pass for a live one. The newest page is fetched first whenever there is a connection, so a deploy is not hidden behind an old copy.
 
@@ -93,7 +93,7 @@ Bowling only does a database lookup. If the AI is slow or down, fans see templat
 ## How the AI is stopped from inventing stats
 
 - **Match rewind:** the page shows the same list of balls, cut at an earlier one. For Ask, the page sends that ball's `seq`, and the server rebuilds the match state by playing the earlier balls through the same scoring function. Nothing extra is stored.
-- **Ask the match:** the AI only sorts the question into a fixed list of kinds, and names the player, team or over asked about. Questions that code can read for certain, such as the score after six overs or the worst economy, skip the AI. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused. Without the AI, keywords take over, and a question with a word they do not know is refused too. `test/questions.test.ts` holds 52 questions with the answer or refusal each must get.
+- **Ask the match:** the AI only sorts the question into a fixed list of kinds, and names the player, team or over asked about. Questions that code can read for certain, such as the score after six overs or the worst economy, skip the AI. Which part of the match is meant ("over 5", "this innings", "पिछले ओवर") is always read by code (`src/scope.ts`), never left to the AI, and an answer that cannot keep to it is refused. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused. Without the AI, keywords take over, and a question with a word they do not know is refused too. `test/questions.test.ts` holds 158 checks, most of them a question with the answer or refusal each must get.
 - **Commentary:** the AI may not write digits, and code checks its claims against the ball. Words about length, shot, field position or spell are rejected, because the ball data holds none of them.
 - **Summaries:** every number and name must appear in facts that code worked out. The 3 highlights are written by code.
 

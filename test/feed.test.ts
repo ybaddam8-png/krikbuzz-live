@@ -6,7 +6,7 @@ import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
 import { howOut, isShown, onStrike } from '../web/src/ballText.js';
-import { addBalls, asOf, awayNews, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
+import { addBalls, asOf, awayNews, caughtUp, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
   .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
@@ -50,6 +50,15 @@ it('sums up what a returning fan missed', () => {
   expect(awayNews(balls.slice(0, 5), { from: 2, to: 6 })).toBeNull(); // still arriving
   expect(awayNews(balls.slice(7, 10), { from: 2, to: 9 })!.newMatch).toBe(true);
 });
+it('says whether a reconnect brought back every ball once', () => {
+  const list = balls.slice(0, 10).map((b) => ({ ...b, round: 1 }));
+  expect(caughtUp(list, { from: 2, to: 6 })).toMatchObject({ whole: true, got: list.slice(2, 6) });
+  expect(caughtUp(list.slice(0, 5), { from: 2, to: 6 })).toBeNull(); // still arriving
+  expect(caughtUp(list.filter((b) => b.seq !== 4), { from: 2, to: 6 })!.whole).toBe(false);
+  expect(caughtUp([...list.slice(0, 4), ...list.slice(3)], { from: 2, to: 6 })!.whole).toBe(false);
+  expect(caughtUp(list.slice(4), { from: 2, to: 6 })!.whole).toBe(true); // a new match began while away
+});
+
 it('marks the batter who faces the next ball, and nobody when a new one is coming in', () => {
   let state = newMatch(TEAMS, 20);
   for (let i = 0; i < 2000; i++) {

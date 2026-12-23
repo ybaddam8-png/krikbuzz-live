@@ -8,6 +8,7 @@ import { Chat } from './Chat.js';
 import { GuessTeaser } from './GuessTeaser.js';
 import { Play } from './Play.js';
 import { Predict } from './Predict.js';
+import { ReconnectTest } from './ReconnectTest.js';
 import { Rewind, pointOf } from './Rewind.js';
 import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
@@ -32,7 +33,7 @@ const ICONS: Record<View, string> = {
 };
 
 export function App() {
-  const { balls, info, summary, away, dismissAway, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
+  const { balls, info, summary, away, dismissAway, drill, testReconnect, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
   const wide = useWide();
   const [view, setView] = useState<View>('Live');
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
@@ -135,6 +136,7 @@ export function App() {
       {/* Under the slider, so its buttons do not move under a finger when the notice appears. */}
       {rewoundNotice}
       {!rewound && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
+      {!rewound && !isOffline && <ReconnectTest balls={balls} drill={drill} onStart={testReconnect} />}
       {!rewound && (summary
         ? <Summary summary={summary} last={last} />
         : <p className="no-summary">A summary appears here when the innings ends.</p>)}

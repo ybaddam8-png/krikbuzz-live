@@ -42,6 +42,11 @@ try {
     await checkScreen(page, `${name} Rewound`);
     await page.getByRole('button', { name: 'Back to live' }).click();
 
+    await page.getByRole('button', { name: 'Test reconnect' }).click();
+    await page.getByText(/Disconnected on purpose/).waitFor();
+    await page.getByText(/missed balls arrived .*none missing or repeated/).waitFor();
+    await checkScreen(page, `${name} Reconnected`);
+
     await tab(page, 'Play');
     await page.getByRole('button', { name: 'Try as a demo fan' }).click();
     await page.locator('.buckets button').nth(1).click();

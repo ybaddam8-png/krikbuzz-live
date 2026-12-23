@@ -28,6 +28,14 @@ export function mergeMessages(list: ChatMessage[], more: ChatMessage[] | { remov
   return [...byId.values()].sort((a, b) => a.at - b.at).slice(-100);
 }
 
+/** The balls a reconnect brought back, or null until the last of them is here. `whole`: none missing or repeated. */
+export function caughtUp(balls: LiveBall[], { from, to }: Away) {
+  if (!balls.length || balls.at(-1)!.seq < to) return null;
+  const got = balls.filter((b) => b.seq > from && b.seq <= to);
+  const first = Math.max(from + 1, balls[0]!.seq); // the list starts again with each match
+  return { got, whole: got.length === to - first + 1 && got.every((b, i) => b.seq === first + i) };
+}
+
 /** The first and last ball missed. `from` is the last ball seen before the connection was lost. */
 export interface Away { from: number; to: number }
 export interface AwayNews { balls: number; newMatch: boolean; innings: { team: string; runs: number; out: string[] }[] }

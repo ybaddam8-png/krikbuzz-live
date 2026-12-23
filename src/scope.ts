@@ -1,0 +1,89 @@
+// Which part of the match a question is about. Code reads this, never the AI, so an answer
+// cannot quietly ignore "in over 5" or "this innings". What cannot be read is refused.
+
+export type Overs = { over: number | 'current' } | { first: number } | { last: number } | { from: number; to: number };
+
+export interface Scope {
+  overs?: Overs;
+  innings?: 1 | 2 | 'current' | 'all';
+  currentBowler?: boolean;
+  unreadable?: boolean; // it names a part of the match that cannot be worked out
+}
+
+const HINDI: Record<string, string> = {
+  'स्कोर': 'score', 'रन': 'run', 'विकेट': 'wicket', 'गिरे': 'gire', 'गिरा': 'gira', 'ओवर': 'over', 'ओवरों': 'over',
+  'पिछले': 'pichle', 'पिछला': 'pichle', 'आखिरी': 'aakhri', 'आख़िरी': 'aakhri', 'पहले': 'pehle', 'में': 'mein',
+  'कितने': 'kitne', 'कितना': 'kitna', 'कितनी': 'kitni', 'क्या': 'kya', 'है': 'hai', 'हैं': 'hain', 'था': 'tha', 'थे': 'the',
+  'हुआ': 'hua', 'हुए': 'hue', 'किसने': 'kisne', 'कौन': 'kaun', 'सबसे': 'sabse', 'ज्यादा': 'zyada', 'ज़्यादा': 'zyada',
+  'छक्के': 'chhakke', 'छक्का': 'chhakka', 'चौके': 'chauke', 'चौका': 'chauka', 'लगे': 'lage', 'लगा': 'laga',
+  'बने': 'bane', 'बनाए': 'banaye', 'बनाये': 'banaye', 'पहली': 'pehli', 'दूसरी': 'dusri', 'पारी': 'innings', 'इस': 'iss',
+  'के': 'ke', 'की': 'ki', 'का': 'ka', 'ने': 'ne', 'बाद': 'baad', 'लिए': 'liye', 'लिये': 'liye', 'चाहिए': 'chahiye',
+  'गेंदबाज': 'bowler', 'गेंदबाज़': 'bowler', 'गेंद': 'ball', 'और': 'aur', 'अभी': 'abhi', 'अब': 'ab', 'तक': 'tak',
+  'वाइड': 'wide', 'डॉट': 'dot', 'बताओ': 'batao',
+};
+
+/** Lower case, with Hindi written the way Hinglish writes it, so one set of patterns reads both. */
+export function normalise(question: string): string {
+  return question.toLowerCase()
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
+    .replace(/[\p{Script=Devanagari}]+/gu, (word) => HINDI[word.replace(/[।॥]/g, '')] ?? word.replace(/[।॥]/g, ''))
+    .replace(/\b(iss|is) (over|innings|bowler)\b(?= (mein|me|ke|ki|ka|ne)\b)/g, 'this $2')
+    .replace(/\biss (over|innings|bowler)\b/g, 'this $1');
+}
+
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+export const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth',
+  'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+export const NUMBER_WORDS = [...NUMBERS, ...ORDINALS];
+const N = `(\\d+(?:st|nd|rd|th|ve|we)?|${[...ORDINALS, ...NUMBERS].join('|')})`;
+const NTH = `(\\d+(?:st|nd|rd|th|ve|we)|${ORDINALS.join('|')})`;
+export const toNumber = (word: string) => Number.parseInt(word, 10) || NUMBERS.indexOf(word) + 1 || ORDINALS.indexOf(word) + 1;
+
+// Tried in this order: the longer phrases first, so "first 6 overs" is not read as "6 over".
+const OVERS: [RegExp, (n: number[]) => Overs][] = [
+  [new RegExp(`\\b(?:between\\s+)?overs?\\s+${N}\\s*(?:to|-|se)\\s*(?:over\\s+)?${N}\\b`), ([a, b]) => ({ from: a!, to: b! })],
+  // "and" joins two ends only after "between": "over 1 and over 3" is not overs 1 to 3
+  [new RegExp(`\\bbetween\\s+overs?\\s+${N}\\s+and\\s+(?:over\\s+)?${N}\\b`), ([a, b]) => ({ from: a!, to: b! })],
+  [new RegExp(`\\b(?:last|previous|past|aakhri|pichle)\\s+(?:${N}\\s+)?(?:(?:complete|completed|full)\\s+)?overs?\\b`), ([n]) => ({ last: n ?? 1 })],
+  [new RegExp(`\\b(?:first|opening|pehle|shuru ke)\\s+${N}\\s+overs?\\b`), ([n]) => ({ first: n! })],
+  [new RegExp(`\\b(?:after|at the end of|by the end of)\\s+(?:the\\s+)?(?:${N}\\s+overs?|overs?\\s+${N})\\b`), ([n]) => ({ first: n! })],
+  [new RegExp(`\\b${N}\\s+overs?\\s+(?:ke\\s+)?baad\\b`), ([n]) => ({ first: n! })],
+  [/\bpower ?play\b/, () => ({ first: 6 })],
+  [/\b(?:this|current|ongoing|present) over\b/, () => ({ over: 'current' })],
+  [new RegExp(`\\bover\\s+(?:number\\s+|no\\.?\\s+)?(\\d+|${NUMBERS.join('|')})\\b`), ([n]) => ({ over: n! })],
+  [new RegExp(`\\b${NTH}\\s+over\\b`), ([n]) => ({ over: n! })],
+];
+
+// Ways of saying "over" that do not pick out a part of the match.
+const NOT_A_PART = /\b(?:overs?\s+(?:are\s+|is\s+)?(?:left|remaining|bache)|remaining overs?|how many (?:more )?overs?|kitne overs?|(?:which|what|konsa|kaunsa) over|(?:biggest|most expensive|best|highest)(?: scoring)? over|(?:per|an|each|every) over|over was (?:the )?(?:biggest|most expensive))\b/g;
+
+/** The scope, and the question with those words taken out, so that "after six overs" is not about sixes. */
+export function readScope(question: string): { scope: Scope; rest: string } {
+  let rest = normalise(question);
+  const scope: Scope = {};
+  const take = (pattern: RegExp) => {
+    const found = pattern.exec(rest);
+    if (found) rest = rest.replace(pattern, ' ');
+    return found;
+  };
+
+  if (take(/\b(?:first|1st|pehli|pahli) innings\b/)) scope.innings = 1;
+  if (take(/\b(?:second|2nd|dusri|doosri) innings\b/)) scope.innings = scope.innings ? 'all' : 2;
+  if (take(/\b(?:this|current|ongoing|present) innings\b/)) scope.innings = 'current';
+  if (take(/\b(?:both|the two|two|dono) innings\b|\b(?:in the|in this|whole|entire|poore|pure) match\b|\bmatch mein\b/)) scope.innings = 'all';
+  if (take(/\b(?:current|this|present) bowler(?:'s)?\b/)) scope.currentBowler = true;
+
+  for (const [pattern, overs] of OVERS) {
+    const found = take(pattern);
+    if (!found) continue;
+    if (scope.overs) scope.unreadable = true; // two different parts at once
+    scope.overs = overs(found.slice(1).filter(Boolean).map((w) => toNumber(w!)));
+  }
+  const leftover = rest.replace(NOT_A_PART, ' ');
+  // An over, a run of balls, or another innings that nothing above could place.
+  if (/\bovers?\b/.test(leftover) && (scope.overs || /\b(in|during|mein|of|from|middle|death|final|between)\b|\d/.test(leftover))) scope.unreadable = true;
+  if (new RegExp(`\\b(?:last|previous|past|first|pichle|pehli)\\s+(?:${N}\\s+)balls?\\b|\\bfirst ball\\b|\\b\\d+\\.\\d\\b`).test(rest)) scope.unreadable = true;
+  if (/\b(?:last|previous|next|pichli) innings\b/.test(rest)) scope.unreadable = true;
+  return { scope, rest: rest.replace(/\s+/g, ' ').trim() };
+}

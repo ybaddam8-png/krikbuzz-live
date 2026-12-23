@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import type { ChatMessage } from '../../src/chat.js';
 import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
@@ -19,6 +19,10 @@ type LiveEvent =
 interface SavedMatch { balls: LiveBall[]; info: MatchInfo; summary: InningsSummary | null }
 const savedKey = (matchId: string) => `match-v1:${matchId}`; // raise the number when the shape of a ball changes
 
+/** A disconnection made on purpose: the last ball seen before it, and the last one missed once we are back. */
+export interface Drill { from: number; to?: number }
+
+const DRILL_MS = 11_000; // long enough to miss about four balls
 const MIN_MISSED = 4; // a shorter gap is not worth a card
 const SILENCE_MS = 10_000; // a ball comes every 2.7 seconds, so silence means the connection is dead
 
@@ -34,6 +38,8 @@ export function useMatch(matchId: string) {
   const [saved] = useState(() => JSON.parse(localStorage.getItem(savedKey(matchId)) ?? 'null') as SavedMatch | null);
   const [away, setAway] = useState<Away | null>(null);
   const [run, setRun] = useState(0); // goes up when the fan presses "Try again"
+  const [drill, setDrill] = useState<Drill | null>(null);
+  const startDrill = useRef(() => {});
 
   useEffect(() => {
     let socket: WebSocket | null = null;
@@ -44,8 +50,19 @@ export function useMatch(matchId: string) {
     let silence: ReturnType<typeof setTimeout>;
     let flush: ReturnType<typeof setTimeout> | undefined;
     let waiting: LiveBall[] = [];
+    let heldUntil = 0; // no reconnecting before this, while testing
+    let testingFrom: number | null = null;
+
+    startDrill.current = () => {
+      if (!socket || lastSeq === null) return;
+      testingFrom = lastSeq;
+      heldUntil = Date.now() + DRILL_MS;
+      setDrill({ from: lastSeq });
+      drop();
+    };
 
     async function connect() {
+      if (Date.now() < heldUntil) return; // the timer set for the end of the test will bring us back
       clearTimeout(retry);
       let newest = 0; // the last ball bowled when we asked
       try {
@@ -55,7 +72,10 @@ export function useMatch(matchId: string) {
         setInfo(match);
         setSummary(match.latestSummary);
         newest = match.lastSeq;
-        if (lastSeq !== null && match.lastSeq - lastSeq >= MIN_MISSED) setAway({ from: lastSeq, to: match.lastSeq });
+        if (testingFrom !== null) {
+          setDrill({ from: testingFrom, to: match.lastSeq });
+          testingFrom = null;
+        } else if (lastSeq !== null && match.lastSeq - lastSeq >= MIN_MISSED) setAway({ from: lastSeq, to: match.lastSeq });
         lastSeq ??= match.firstSeq - 1; // start from the first ball of this match
       } catch {
         return lost();
@@ -106,7 +126,7 @@ export function useMatch(matchId: string) {
       if (stopped) return;
       setConnection(lastSeq !== null ? 'reconnecting' : attempt >= 2 || saved ? 'failed' : 'loading');
       clearTimeout(retry);
-      retry = setTimeout(connect, retryDelay(attempt++));
+      retry = setTimeout(connect, heldUntil > Date.now() ? heldUntil - Date.now() : retryDelay(attempt++));
     }
 
     const online = () => { if (!socket) void connect(); };
@@ -129,5 +149,6 @@ export function useMatch(matchId: string) {
 
   const tryAgain = () => { setConnection('loading'); setRun((n) => n + 1); };
   const shown = balls.length === 0 && connection === 'failed' && saved ? saved : { balls, info, summary };
-  return { ...shown, away, dismissAway: () => setAway(null), leaderboard, messages, addMessages, connection, tryAgain };
+  const testReconnect = () => startDrill.current();
+  return { ...shown, away, dismissAway: () => setAway(null), drill, testReconnect, leaderboard, messages, addMessages, connection, tryAgain };
 }
