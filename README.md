@@ -108,7 +108,7 @@ scripts/azure-deploy.sh               # every time you want to ship
 - **An over cut short is scored on the runs it produced.** Guesses for overs that are never bowled earn 0.
 - **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts.
 - **The chat limit counts blocked messages too**, so abuse cannot be used to flood the moderator.
-- **If the AI is down, chat stays open** with the word list alone. Commentary uses templates, and Ask uses keywords.
+- **If the AI is down or no key is set, chat takes only simple cheers**, so nothing unchecked is posted. Commentary uses templates, and Ask uses keywords.
 - **Ask covers the current match only**, needs no login, and counts overs from 1 as fans do.
 - **`POST /ask` also returns `balls`**, the `seq` of every ball behind the answer, so a fan can check it. `answer` is as the brief asks.
 - **How other fans guessed is shown only for an over that has started**, so nobody can copy the crowd. `GET /api/matches/:id/predictions/split` takes no over number for that reason.

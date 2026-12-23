@@ -25,7 +25,8 @@ export function createModerator(llm: Llm | null): Moderator {
   const seen = new Map<string, Verdict>(); // cheers are repeated a lot, so do not pay for them twice
   return async (text) => {
     const refused = screen(text);
-    if (refused || !llm) return refused;
+    if (refused) return refused;
+    if (!llm) return isSimpleCheer(text) ? null : 'held'; // a missing key must not open the chat to anything
     const key = text.toLowerCase();
     if (seen.has(key)) return seen.get(key)!;
     let verdict: Verdict;

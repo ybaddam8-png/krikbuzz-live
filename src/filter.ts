@@ -20,7 +20,7 @@ const ABUSE = [
   // Sexual
   'whores?', 'sluts?', 'porn\\w*', 'nudes?', 'sex (?:chat|video)', 'penis', 'vagina', 'boobs?', 'xxx',
   // Hindi and Hinglish
-  'mada?e?r ?ch?o[dt]\\w*', 'madar\\w*ch\\w*', 'b[ea]h?e?n ?ch?od\\w*', 'bhn ?ch?od\\w*', 'beti ?ch?od\\w*', 'bhosd\\w*', 'bhosad\\w*',
+  'mada?e?r ?ch?o[dt]\\w*', 'madar\\w*ch\\w*', 'b(?:h?ai|h?[ea]h?[ea]?|h)n ?ch?o+[dt]\\w*', 'maa ?ch?od\\w*', 'maa ki ch(?:u|oo)t', 'beti ?ch?od\\w*', 'bhosd\\w*', 'bhosad\\w*',
   'ch+u+t+i+y*a\\w*', 'ch+u+t+i+y+\\w*', 'ch?utiy\\w*', 'chutya\\w*', 'chu tiya\\w*', 'chodu', 'chodna', 'chudai', 'gaa?nd(?:u|oo)?', 'randi', 'randwa\\w*',
   'harami\\w*', 'haraam\\w*', 'haramkhor', 'kamin[aei]\\w*', 'lund', 'lau[dr]a', 'lavda', 'lawda', 'lawd[ae]', 'laude', 'lodu', 'lode',
   'bsdk', 'bkl', 'mkc', 'bc', 'mc', 'kutt[aei](?:ya)?', 'kutiya', 'suar', 'jhant\\w*', 'tatti',

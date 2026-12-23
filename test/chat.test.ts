@@ -24,11 +24,13 @@ describe('abuse the first list missed', () => {
     'dumbass', 'jackass', 'wtf', 'stfu', 'gtfo', 'bsdk', 'bc', 'mc', 'mkc', 'bkl', 'madarchot', 'maderchod', 'behnchod', 'betichod', 'chodu', 'laude', 'lodu',
     'lawde', 'chutia', 'chutya', 'chu tiya', 'randwa', 'kutta', 'kutte', 'kutiya', 'suar', 'भोसडीके', 'मादरचोद', 'बहनचोद', 'चूतिया', 'गांडू', 'रंडी', 'कुत्ता', 'हरामी',
     'lanja', 'తు లంజ', 'தேவடியா', 'fu\u0441k', 'f\u200buck', 'ｆｕｃｋ', 'asssss', 'idiooot', 'porn', 'send nudes', 'sex chat', 'hang yourself', 'drink poison',
-    'i hope you die', 'nazi', 'terrorist community', 'you people are pigs', 'black monkey', 'chinki', 'piss off', 'screw you', 'you loser', 'shut up you stupid fool', '🖕'])(
+    'i hope you die', 'nazi', 'terrorist community', 'you people are pigs', 'black monkey', 'chinki', 'piss off', 'screw you', 'you loser', 'shut up you stupid fool', '🖕',
+    'bhenchod umpire', 'bhen chod', 'bhainchod', 'bhanchod', 'bhnchod', 'bahenchod', 'bhenchot', 'maa chod', 'teri maa ki chut'])(
     'blocks %s', (text) => expect(screen(text)).toBe('abusive'));
   it.each(['chakka!', 'kya chakka maara', 'chauka chakka', 'pass the bat', 'Dick Fernandes bowling', 'die hard fan', 'kill the run rate', 'the assist was class',
     'peacock', 'shoot', 'sheet', 'chhod do yaar', 'dengue season', 'लंदन से', 'good*', '*great* shot', 'we are not losers', 'stupid shot', 'Sussex by the sea', 'won by 10 runs',
-    'Last 10 balls: 1 4 6 0 1 1 2 4 6 1', '6 6 6 4 4 1 0 0 2 4', '30 40 50 60 70', 'Need 455 to win', 'This over is suicidal'])(
+    'Last 10 balls: 1 4 6 0 1 1 2 4 6 1', '6 6 6 4 4 1 0 0 2 4', '30 40 50 60 70', 'Need 455 to win', 'This over is suicidal',
+    'been chosen to bowl', 'on the bench today', 'maa chhod do yaar'])(
     'still allows %s', (text) => expect(screen(text)).toBeNull());
   it.each(['visit www.spam.com', 'free money http://bit.ly/x', 'join spam.xyz now', 'call me 98765 43210', 'ring +91 9876543210', '987-654-3210 is my number', 'mail me at a.b@example.in'])(
     'refuses the link or contact detail in %s', (text) => expect(screen(text)).toBe('contact'));
@@ -152,4 +154,11 @@ it('refuses an abusive name at signup', async () => {
 it.each(['Admin', 'Krikbuzz Official', 'Moderator', 'xX chutiya Xx', 'www.spam.com', 'Sneaky Insult'])('refuses the name %s at signup', async (name) => {
   const res = await api.post('/api/auth/signup').send({ email: 'y@example.com', password: 'secret1', name });
   expect(res.status).toBe(400);
+});
+
+it('lets only simple cheers through when no AI is set up at all', async () => {
+  const noAi = createApi(null);
+  const post = (text: string) => noAi.post('/api/matches/demo/chat').set(bilal).send({ text });
+  expect((await post('Come on Hawks!')).status).toBe(201);
+  expect((await post('your family is awful')).status).toBe(503);
 });
