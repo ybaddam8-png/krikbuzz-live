@@ -23,7 +23,7 @@ export async function api<T>(path: string, options: { token?: string; body?: obj
   } catch {
     throw new ApiError(0, "We can't reach the server. Check your connection and try again.");
   }
-  const reply = await res.json().catch(() => null); // a proxy error page is not JSON
+  const reply = res.status === 204 ? null : await res.json().catch(() => null); // a proxy error page is not JSON
   if (!res.ok) throw new ApiError(res.status, reply?.error ?? 'Something went wrong. Please try again.');
   return reply as T;
 }

@@ -13,6 +13,7 @@ type LiveEvent =
   | LiveBall
   | { type: 'leaderboard'; leaderboard: LeaderboardRow[] }
   | { type: 'chat'; message: ChatMessage }
+  | { type: 'chat-removed'; id: string }
   | { type: 'summary'; summary: InningsSummary };
 
 interface SavedMatch { balls: LiveBall[]; info: MatchInfo; summary: InningsSummary | null }
@@ -72,6 +73,7 @@ export function useMatch(matchId: string) {
         const event = JSON.parse(message.data) as LiveEvent;
         if (event.type === 'leaderboard') setLeaderboard(event.leaderboard);
         if (event.type === 'chat') addMessages([event.message]);
+        if (event.type === 'chat-removed') addMessages({ removed: event.id });
         if (event.type === 'summary') setSummary(event.summary);
         if (event.type !== 'ball') return;
         lastSeq = event.seq;

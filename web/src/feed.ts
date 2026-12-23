@@ -13,7 +13,8 @@ export function addBalls(balls: LiveBall[], incoming: LiveBall[]): LiveBall[] {
 }
 
 /** Combine loaded and live messages, oldest first. The same message can arrive both ways. */
-export function mergeMessages(list: ChatMessage[], more: ChatMessage[]): ChatMessage[] {
+export function mergeMessages(list: ChatMessage[], more: ChatMessage[] | { removed: string }): ChatMessage[] {
+  if (!Array.isArray(more)) return list.filter((m) => m.id !== more.removed); // taken down after reports
   const byId = new Map([...list, ...more].map((m) => [m.id, m]));
   return [...byId.values()].sort((a, b) => a.at - b.at).slice(-100);
 }

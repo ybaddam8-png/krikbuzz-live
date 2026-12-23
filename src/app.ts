@@ -5,18 +5,35 @@ import type pg from 'pg';
 import { z } from 'zod';
 import type { createAsker } from './ask.js';
 import { checkLogin, createDemoFan, createFan, createLoginLimit, createToken, requireAuth } from './auth.js';
-import { hasBlockedWord, postMessage, recentMessages, type Moderator } from './chat.js';
+import { postMessage, recentMessages, reportMessage, type Moderator, type Verdict } from './chat.js';
+import { screen } from './filter.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
 import { BUCKETS, guessSplit, leaderboard, myPredictions, predict } from './predictions.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
 // The upper limit stops someone sending a huge password to keep the server busy.
-const Signup = z.object({ email, password: z.string().min(6).max(200), name: z.string().trim().min(1).max(60).refine((n) => !hasBlockedWord(n), 'please choose another name') });
+const Signup = z.object({ email, password: z.string().min(6).max(200), name: z.string().trim().min(1).max(60) });
 const Login = z.object({ email, password: z.string().max(200) });
 const Since = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
 const Guess = z.object({ innings: z.int().min(1).max(2), over: z.int().min(0), bucket: z.enum(BUCKETS) });
 const Chat = z.object({ text: z.string().trim().min(1).max(300) });
 const Question = z.object({ question: z.string().trim().min(1).max(300) });
+const MessageId = z.string().regex(/^\d{1,15}$/, 'not a message id');
+
+// Names are shown to everyone, and these would let a fan pose as the people running the site.
+const STAFF_NAMES = /admin|moderator|krikbuzz|official/i;
+
+const HELPLINE = "It sounds like you may be going through something hard. You don't have to face it alone: Tele-MANAS is free and open day and night on 14416.";
+
+// What a fan is told when a message is not posted.
+const REFUSED: Record<Exclude<Verdict, null> | 'too-fast' | 'muted', { status: number; error: string; retryAfter?: number }> = {
+  abusive: { status: 422, error: 'That message breaks the chat rules' },
+  contact: { status: 422, error: 'Links, email addresses and phone numbers are not allowed in chat' },
+  'self-harm': { status: 422, error: `${HELPLINE} Your message was not posted.` },
+  held: { status: 503, error: "We couldn't check that message just now. Simple cheers still go through, or try again in a minute." },
+  'too-fast': { status: 429, error: 'Slow down: 5 messages every 10 seconds', retryAfter: 10 },
+  muted: { status: 429, error: 'Several of your messages were blocked. Wait 2 minutes before chatting again.', retryAfter: 120 },
+};
 
 // The page may load and run only what this server sends. The hash allows the one small script in
 // index.html that sets the theme before the first paint; a test fails if that script changes.
@@ -34,11 +51,11 @@ export interface AppOptions {
   jwtSecret: string;
   /** Bowl the next ball. Returns null if there is no such match. */
   bowlBall: (matchId: string) => Promise<LiveBall | null>;
-  isAbusive: Moderator;
+  moderate: Moderator;
   ask: ReturnType<typeof createAsker>;
 }
 
-export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOptions) {
+export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptions) {
   const app = express();
   const loggedIn = requireAuth(pool, jwtSecret);
   const matchExists = async (id: string) =>
@@ -61,6 +78,11 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
 
   app.post('/api/auth/signup', async (req, res) => {
     const body = Signup.parse(req.body);
+    // 'held' passes: signing up must not depend on the AI, and the rules in filter.ts have run by then.
+    const verdict = await moderate(body.name);
+    if (STAFF_NAMES.test(body.name) || (verdict && verdict !== 'held')) {
+      return void res.status(400).json({ error: 'name: please choose another name' });
+    }
     const user = await createFan(pool, body.email, body.password, body.name);
     if (!user) return void res.status(409).json({ error: 'That email already has an account' });
     res.status(201).json({ token: createToken(user, jwtSecret), user });
@@ -130,12 +152,19 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
     const { text } = Chat.parse(req.body);
     const matchId = String(req.params.id);
     if (!(await matchExists(matchId))) return void notFound(res);
-    const result = await postMessage(pool, matchId, res.locals.user, text, isAbusive);
-    if (result === 'too-fast') {
-      return void res.status(429).set('Retry-After', '10').json({ error: 'Slow down: 5 messages every 10 seconds' });
-    }
-    if (result === 'abusive') return void res.status(422).json({ error: 'That message breaks the chat rules' });
-    res.status(201).json({ message: result });
+    const result = await postMessage(pool, matchId, res.locals.user, text, moderate);
+    if (typeof result !== 'string') return void res.status(201).json({ message: result });
+    const { status, error, retryAfter } = REFUSED[result];
+    if (retryAfter) res.set('Retry-After', String(retryAfter));
+    res.status(status).json({ error });
+  });
+
+  app.post('/api/matches/:id/chat/:messageId/report', loggedIn, async (req, res) => {
+    const messageId = MessageId.parse(req.params.messageId);
+    const result = await reportMessage(pool, String(req.params.id), messageId, res.locals.user.id);
+    if (result === 'no-message') return void res.status(404).json({ error: 'No such message' });
+    if (result === 'own') return void res.status(400).json({ error: 'You cannot report your own message' });
+    res.status(204).end();
   });
 
   app.get('/api/matches/:id/chat', async (req, res) => {
@@ -146,6 +175,7 @@ export function createApp({ pool, jwtSecret, bowlBall, isAbusive, ask }: AppOpti
   // Open to everyone, like the score. The AI has a daily budget, and keywords take over after that.
   app.post('/api/matches/:id/ask', async (req, res) => {
     const { question } = Question.parse(req.body);
+    if (screen(question) === 'self-harm') return void res.json({ answer: HELPLINE });
     const reply = await ask(req.params.id, question);
     if (!reply) return void notFound(res);
     res.json(reply);

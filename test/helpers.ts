@@ -16,7 +16,7 @@ export const secret = 'test-secret-that-is-32-characters-long';
 
 export async function resetDatabase() {
   await pool.query(
-    'DROP TABLE IF EXISTS innings_summaries, commentary, chat_messages, predictions, balls, matches, users CASCADE');
+    'DROP TABLE IF EXISTS innings_summaries, commentary, chat_reports, chat_messages, predictions, balls, matches, users CASCADE');
   await migrate(pool);
   await migrate(pool); // safe to run on every start
 }
@@ -34,7 +34,7 @@ export const fakeLlm = (answer: (job: Job, prompt: string) => unknown) => {
 };
 
 export const createApi = (llm: Llm | null = null, keepRounds = 3) => request(createApp({
-  pool, jwtSecret: secret, isAbusive: createModerator(llm), ask: createAsker(pool, llm),
+  pool, jwtSecret: secret, moderate: createModerator(llm), ask: createAsker(pool, llm),
   bowlBall: (id) => bowl(pool, id, keepRounds),
 }));
 

@@ -77,7 +77,7 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     fan.socket.send(text);
   }
 
-  type FanEvent = LiveBall | { type: 'leaderboard' | 'chat' | 'summary'; matchId: string };
+  type FanEvent = LiveBall | { type: 'leaderboard' | 'chat' | 'chat-removed' | 'summary'; matchId: string };
 
   function onEvent(event: FanEvent) {
     const room = rooms.get(event.matchId);

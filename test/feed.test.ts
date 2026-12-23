@@ -86,3 +86,8 @@ it('says how the over being bowled stands against a guess', () => {
   });
   expect(overSoFar(over, { ...guess, over: 5, bucket: '0-5' })).toBeNull(); // not started
 });
+
+it('takes a removed message off the list', () => {
+  const message = (id: string) => ({ id, userId: '1', name: 'A', text: 'hi', at: Number(id) });
+  expect(mergeMessages([message('1'), message('2')], { removed: '1' })).toEqual([message('2')]);
+});

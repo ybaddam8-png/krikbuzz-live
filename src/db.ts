@@ -54,6 +54,12 @@ CREATE TABLE IF NOT EXISTS chat_messages (
 CREATE INDEX IF NOT EXISTS chat_by_user ON chat_messages (user_id, created_at);
 CREATE INDEX IF NOT EXISTS chat_by_match ON chat_messages (match_id, id) WHERE status = 'visible';
 
+CREATE TABLE IF NOT EXISTS chat_reports (
+  message_id BIGINT NOT NULL REFERENCES chat_messages(id) ON DELETE CASCADE,
+  user_id    BIGINT NOT NULL REFERENCES users(id),
+  PRIMARY KEY (message_id, user_id) -- one report per fan per message
+);
+
 -- AI lines written before their ball is bowled. A line is used only if facts match the real ball.
 CREATE TABLE IF NOT EXISTS commentary (
   match_id TEXT NOT NULL REFERENCES matches(id),

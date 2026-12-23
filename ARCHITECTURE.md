@@ -91,7 +91,19 @@ Bowling only does a database lookup. If the AI is slow or down, fans see templat
 
 ## Chat
 
-The rate limit counts and saves a message under a per-fan lock, so sending twelve at once still lets only five through. A word list catches plain abuse, threats and insults at once, and the AI judges the rest. If it has not answered in 1.5 seconds, a second free model is asked too and the first answer counts. After 6 seconds with no answer, the message is allowed. No lock is held while the AI thinks.
+The rate limit counts and saves a message under a per-fan lock, so sending twelve at once still lets only five through. No lock is held while the AI thinks.
+
+Moderation has layers, because no single one is enough:
+
+1. **Rules** (`src/filter.ts`), instant and free. They undo common disguises (look-alike letters, digits for letters, stars, spacing, stretching) and match abuse in English, Hindi, Hinglish, Telugu and Tamil. They also stop links, email addresses and phone numbers.
+2. **AI** for anything subtler. If the first model is slow, a second free one is asked too and the first answer counts.
+3. **When no AI can answer**, only messages made of known cheering words are posted and the rest are held. A safety check that fails must not let everything through, and the chat still works.
+4. **People:** any fan can report a message, and 3 reports take it down for everyone.
+5. **Repeat offenders:** 5 blocked messages in ten minutes means a 2-minute wait.
+
+Talk of self-harm is not treated as abuse: the fan is given India's free helpline, nothing is posted and the words are not kept. Fans are told that messages are checked with AI. Names are screened too, and may not pose as staff.
+
+What this cannot promise: rules miss new slang and the AI can be wrong, which is why reporting exists.
 
 ## What breaks first at 100,000 fans
 

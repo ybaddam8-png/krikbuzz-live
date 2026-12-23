@@ -32,7 +32,7 @@ const hub = await createHub(pool, server, config.DATABASE_URL, config.REDIS_URL)
 const bowlBall = (matchId: string) => bowl(pool, matchId, config.KEEP_ROUNDS);
 
 server.on('request', createApp({
-  pool, jwtSecret: config.JWT_SECRET, bowlBall, isAbusive: createModerator(llm), ask: createAsker(pool, llm),
+  pool, jwtSecret: config.JWT_SECRET, bowlBall, moderate: createModerator(llm), ask: createAsker(pool, llm),
 }));
 server.listen(config.PORT, () => console.log(`Krikbuzz Live is on port ${config.PORT}`));
 const planCommentary = llm && createPlanner(pool, llm, DEMO_MATCH);
