@@ -21,6 +21,24 @@ A real-time cricket match centre. A simulator bowls a ball every 2.7 seconds, fo
 | Bonus: wicket push notifications | Tap "Wicket alerts" (the bell on a phone) on the Live tab. Uses Web Push, so alerts arrive with the app closed. On iPhone, add the app to the Home Screen first. An alert was received on a real phone on 23 Dec |
 | Match centre extras | Full scorecard (dismissals, strike rates, partnerships, fall of wickets), over-by-over view, run graphs, win chance, projected score, spoken commentary |
 
+## Proof for each item
+
+GitHub runs every test below on each push, and then the load test and the browser check.
+
+| Item | Where it is proven |
+|---|---|
+| M1 Auth and roles | [`test/api.test.ts`](test/api.test.ts): passwords, forged and expired tokens, only an admin can simulate |
+| M2 Live feed and scorecard | [`test/scoring.test.ts`](test/scoring.test.ts) and [`test/simulator.test.ts`](test/simulator.test.ts): the cricket rules, and 200 whole matches whose totals agree with their balls |
+| M3 Fan-out and replay | [`test/hub.test.ts`](test/hub.test.ts): 50 fans, and nothing lost or repeated when balls are bowled during a replay. [30 minutes on the live site](evidence/live-run-2026-12-23T1836.json) |
+| M4 Predictions and leaderboard | [`test/predictions.test.ts`](test/predictions.test.ts): locking at the first ball, scoring, two guesses sent together |
+| M5 Fan chat | [`test/chat.test.ts`](test/chat.test.ts): abuse, the rate limit, reports, what happens when the AI is down |
+| M6 Commentary and Ask | [`test/commentary.test.ts`](test/commentary.test.ts) refuses invented facts, [`test/questions.test.ts`](test/questions.test.ts) and [`test/ask.test.ts`](test/ask.test.ts) check what Ask answers and refuses |
+| G2 Innings summary | [`test/commentary.test.ts`](test/commentary.test.ts) |
+| M7 Mobile UI | [`scripts/browser-check.ts`](scripts/browser-check.ts): every screen at phone and laptop size, with an accessibility scan |
+| G1 Several servers | [`test/redis.test.ts`](test/redis.test.ts) and [`test/hub.test.ts`](test/hub.test.ts) |
+| Offline scorecard, voice Ask | Checked by hand: flight mode and a real microphone |
+| Wicket notifications | [`test/push.test.ts`](test/push.test.ts), and an alert received on a real phone |
+
 ## Try it in two minutes
 
 Open the live site on a phone or a laptop.
@@ -81,6 +99,8 @@ npm run load -- http://localhost:8080
 ```
 
 `npm run live-run -- <url> 50 30` is the longer version: 50 fans stay for 30 minutes, 10 of them are cut off every minute, every ball is checked, and the raw results are written to `evidence/`.
+
+**30 minutes against the live site, 23 Dec 2026** ([summary](evidence/live-run-2026-12-23T1836.json), [every ball](evidence/live-run-2026-12-23T1836.csv)): 50 fans, 669 balls, 33,450 deliveries, and 290 reconnections made on purpose. No ball was missing, repeated or out of order. For balls that arrived live, the delay from bowled to received was 138 ms in the middle, 182 ms for 99%, and 840 ms at the slowest, measured from a cloud machine with a 262 ms round trip to the server.
 
 Results on 22 Dec 2026. In every run, no ball was missing, repeated or out of order, and all 10 returning fans caught up.
 

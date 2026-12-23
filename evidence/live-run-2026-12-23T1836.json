@@ -1,0 +1,21 @@
+{
+  "server": "krikbuzz-live-67639f.azurewebsites.net",
+  "startedAt": "2026-12-23T18:36:19.861Z",
+  "minutes": 30,
+  "fans": 50,
+  "balls": 669,
+  "deliveries": 33450,
+  "reconnects": 290,
+  "lostWithoutBeingCut": 0,
+  "missing": 0,
+  "repeated": 0,
+  "outOfOrder": 0,
+  "liveDelayMs": {
+    "median": 138,
+    "p99": 182,
+    "slowest": 840,
+    "oneSecondOrMore": 0
+  },
+  "clockRoundTripMs": 262,
+  "problems": []
+}
