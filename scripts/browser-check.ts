@@ -38,6 +38,10 @@ try {
     await page.locator('.ball').first().waitFor(); // the first ball of the feed
     await checkScreen(page, `${name} Live`);
 
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Back one ball' }).click();
+    await checkScreen(page, `${name} Rewound`);
+    await page.getByRole('button', { name: 'Back to live' }).click();
+
     await tab(page, 'Play');
     await page.getByRole('button', { name: 'Try as a demo fan' }).click();
     await page.locator('.buckets button').nth(1).click();

@@ -17,6 +17,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.7 seconds, fo
 | G1 Hub on several servers | Working with Redis pub/sub when `REDIS_URL` is set, tested with two servers in CI. The live site has one server and uses Postgres `NOTIFY`, so it needs no Redis |
 | Bonus: offline scorecard | Working. Open the site once, and it opens again with no connection, showing the last score you saw. It can be installed from the browser menu |
 | Bonus: voice Ask | Built with the browser's own speech recognition, so it needs Chrome, Edge or Safari. Those browsers may send the audio to Google, Microsoft or Apple. Tried by hand with a real microphone |
+| Match rewind | Drag the slider on the Live tab, or step a ball at a time. The score, win chance, scorecard and graphs show the match as it stood then, and Ask answers from only the balls up to that point. "Back to live" returns |
 | Bonus: wicket push notifications | Tap "Wicket alerts" on the Live tab. Uses Web Push, so alerts arrive with the app closed. On iPhone, add the app to the Home Screen first. An alert was received on a real phone on 23 Dec |
 | Match centre extras | Full scorecard (dismissals, strike rates, partnerships, fall of wickets), over-by-over view, run graphs, win chance, projected score, spoken commentary |
 

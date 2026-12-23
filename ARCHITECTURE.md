@@ -92,6 +92,7 @@ Bowling only does a database lookup. If the AI is slow or down, fans see templat
 
 ## How the AI is stopped from inventing stats
 
+- **Match rewind:** the page shows the same list of balls, cut at an earlier one. For Ask, the page sends that ball's `seq`, and the server rebuilds the match state by playing the earlier balls through the same scoring function. Nothing extra is stored.
 - **Ask the match:** the AI only sorts the question into a fixed list of kinds, and names the player, team or over asked about. Questions that code can read for certain, such as the score after six overs or the worst economy, skip the AI. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused. Without the AI, keywords take over, and a question with a word they do not know is refused too. `test/questions.test.ts` holds 52 questions with the answer or refusal each must get.
 - **Commentary:** the AI may not write digits, and code checks its claims against the ball. Words about length, shot, field position or spell are rejected, because the ball data holds none of them.
 - **Summaries:** every number and name must appear in facts that code worked out. The 3 highlights are written by code.

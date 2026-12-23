@@ -106,6 +106,18 @@ describe('api', () => {
   });
   afterAll(() => pool.end());
 
+  it('answers from only the balls up to the point a fan has rewound to', async () => {
+    const all = await ballsSince(pool, 'demo', 0);
+    const then = all[9]!;
+    meaning = { intent: 'score', player: null, over: null };
+    const { body } = await api.post('/api/matches/demo/ask').send({ question: 'where were we then?', upto: then.seq });
+    expect(body.answer).toContain(`${then.score.runs}/${then.score.wickets} after ${then.score.overs} overs`);
+    expect(body.balls.at(-1)).toBe(then.seq);
+    meaning = { intent: 'partnership', player: null, over: null };
+    const pair = await api.post('/api/matches/demo/ask').send({ question: 'who was adding runs?', upto: then.seq });
+    expect(Math.max(...pair.body.balls)).toBeLessThanOrEqual(then.seq);
+    expect((await api.post('/api/matches/demo/ask').send({ question: 'score?', upto: -1 })).status).toBe(400);
+  });
   it('agrees with the scorecard, whichever words are used', async () => {
     meaning = { intent: 'top_scorer', player: null, over: null };
     const { scorecard } = (await getMatch(pool, 'demo'))!;

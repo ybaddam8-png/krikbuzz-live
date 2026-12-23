@@ -6,7 +6,7 @@ import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
 import { howOut, isShown, onStrike } from '../web/src/ballText.js';
-import { addBalls, awayNews, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
+import { addBalls, asOf, awayNews, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
   .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
@@ -96,4 +96,12 @@ it('writes dismissals the way a scorecard does', () => {
   expect(howOut({ out: 'caught', bowler: 'B', fielder: 'F' })).toBe('c F b B');
   expect(howOut({ out: 'runout', bowler: null, fielder: 'F' })).toBe('run out (F)');
   expect(howOut({ out: null, bowler: null, fielder: null })).toBe('not out');
+});
+
+it('rewinds to an earlier ball, and is live again once that match is gone', () => {
+  const feed = addBalls([], balls.slice(0, 8));
+  expect(asOf(feed, null)).toBe(feed);
+  expect(asOf(feed, 3).map((b) => b.seq)).toEqual([1, 2, 3]);
+  const next = addBalls([], balls.slice(8, 12)); // the list starts again with a new match
+  expect(asOf(next, 3)).toBe(next);
 });

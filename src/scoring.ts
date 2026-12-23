@@ -268,3 +268,12 @@ export function oversOf<B extends BallEvent>(balls: B[]): Over<B>[] {
   }
   return overs;
 }
+
+/**
+ * The state just after the last of these balls, found by playing them again from the start. `balls` are
+ * the first balls of the match `s` is in. A ball holds everything its delivery did, so nothing extra is stored.
+ */
+export function stateAfter(s: MatchState, balls: BallEvent[]): MatchState {
+  const start = newMatch(s.teams, s.oversPerInnings, s.round, (balls[0]?.seq ?? 1) - 1);
+  return balls.reduce((at, ball) => applyBall(at, ball.matchId, ball).next, start);
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyBall, buildScorecard, currentBowler, newMatch, oversOf, runRate, type BallEvent, type Delivery, type MatchState } from '../src/scoring.js';
+import { applyBall, buildScorecard, currentBowler, newMatch, oversOf, runRate, stateAfter, type BallEvent, type Delivery, type MatchState } from '../src/scoring.js';
 import { TEAMS } from '../src/teams.js';
 
 const d = (over: Partial<Delivery> = {}): Delivery => ({ batRuns: 0, extraType: null, extraRuns: 0, wicket: null, ...over });
@@ -147,4 +147,20 @@ it('adds dismissals, extras, fall of wickets, partnerships and an over-by-over l
     { over: 0, bowler: first!.bowler, runs: 9, wickets: 1, total: 9, totalWickets: 1, balls: balls.slice(0, 7) },
     { over: 1, bowler: balls[7]!.bowler, runs: 0, wickets: 1, total: 9, totalWickets: 2, balls: balls.slice(7) },
   ]);
+});
+
+it('rebuilds the state as it was after any earlier ball, across the innings break', () => {
+  let state = newMatch(TEAMS, 2);
+  const events: BallEvent[] = [];
+  const mixed = [d({ batRuns: 1 }), wide, out, d({ batRuns: 4 }), noball, d({ batRuns: 3 }), d(), d({ batRuns: 6 })];
+  for (let i = 0; i < 20; i++) {
+    const r = applyBall(state, 'demo', mixed[i % mixed.length]!);
+    events.push(r.event);
+    state = r.next;
+    expect(stateAfter(state, events), `after ball ${i + 1}`).toEqual(state);
+    if (r.event.matchComplete) break;
+    // Seen from later on, the same ball still gives the same state.
+    if (i > 0) expect(stateAfter(state, events.slice(0, i)).lastSeq).toBe(i);
+  }
+  expect(events.some((e) => e.innings === 2)).toBe(true);
 });

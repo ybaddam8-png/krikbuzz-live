@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { z } from 'zod';
 import type { Llm } from './llm.js';
-import { buildScorecard, formatOvers, runRate, type BallEvent, type MatchState } from './scoring.js';
+import { buildScorecard, formatOvers, runRate, stateAfter, type BallEvent, type MatchState } from './scoring.js';
 import { TEAMS } from './teams.js';
 
 export const INTENTS = [
@@ -471,7 +471,8 @@ Question: ${JSON.stringify(question)}`, Meaning, 7000);
     }
   }
 
-  return async function ask(matchId: string, question: string): Promise<{ answer: string; balls: number[] } | null> {
+  // `upto` is the seq of the ball a fan has rewound to: the answer then knows nothing that came later.
+  return async function ask(matchId: string, question: string, upto?: number): Promise<{ answer: string; balls: number[] } | null> {
     const read = readByCode(question) ?? (await understand(question));
     const innings = /\b(first|1st|pehli) innings\b/i.test(question) ? 1 : /\b(second|2nd|dusri) innings\b/i.test(question) ? 2 : read.innings;
     const { rows: [match] } = await pool.query<{ state: MatchState; balls: BallEvent[] | null }>(
@@ -479,8 +480,10 @@ Question: ${JSON.stringify(question)}`, Meaning, 7000);
                          WHERE b.match_id = m.id AND b.round = (m.state->>'round')::int) AS balls
          FROM matches m WHERE m.id = $1`, [matchId]);
     if (!match) return null;
-    const balls = match.balls ?? [];
-    const meaning = withInnings({ ...read, innings }, match.state);
-    return { answer: answerFrom(meaning, match.state, balls), balls: ballsBehind(meaning, balls).map((b) => b.seq) };
+    const all = match.balls ?? [];
+    const balls = upto === undefined ? all : all.filter((b) => b.seq <= upto);
+    const state = upto === undefined ? match.state : stateAfter(match.state, balls);
+    const meaning = withInnings({ ...read, innings }, state);
+    return { answer: answerFrom(meaning, state, balls), balls: ballsBehind(meaning, balls).map((b) => b.seq) };
   };
 }

@@ -6,10 +6,11 @@ import { TEAMS } from '../../src/teams.js';
 import { markOf, onStrike } from './ballText.js';
 import type { Connection } from './useMatch.js';
 
-export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, compact }: {
+export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, compact, rewound }: {
   innings: LiveBall[]; oversPerInnings: number; connection: Connection;
   freshSeq: number; // the ball that has just arrived live, or 0
   compact: boolean; // on a phone, leaves out the players, so the main control of a tab fits on the first screen
+  rewound: boolean;
 }) {
   const last = innings.at(-1)!;
   const { score } = last;
@@ -31,7 +32,7 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
     <section className={`board ${compact ? 'compact' : ''}`} aria-label="Score">
       <p className="team">
         <span>{last.battingTeam}</span>
-        <span className={`status ${connection}`}>{connection === 'live' ? 'Live' : connection === 'failed' ? 'Offline' : 'Reconnecting'}</span>
+        <span className={`status ${rewound ? 'rewound' : connection}`}>{rewound ? 'Rewound' : connection === 'live' ? 'Live' : connection === 'failed' ? 'Offline' : 'Reconnecting'}</span>
       </p>
       <p className={`total ${isLong ? 'long' : ''}`}>
         <span className="figures">{score.runs}<span className="wickets">/{score.wickets}</span></span>{' '}

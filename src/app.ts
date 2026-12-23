@@ -18,7 +18,7 @@ const Login = z.object({ email, password: z.string().max(200) });
 const Since = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
 const Guess = z.object({ innings: z.int().min(1).max(2), over: z.int().min(0), bucket: z.enum(BUCKETS) });
 const Chat = z.object({ text: z.string().trim().min(1).max(300) });
-const Question = z.object({ question: z.string().trim().min(1).max(300) });
+const Question = z.object({ question: z.string().trim().min(1).max(300), upto: z.int().min(0).optional() });
 const MessageId = z.string().regex(/^\d{1,15}$/, 'not a message id');
 
 // Names are shown to everyone, and these would let a fan pose as the people running the site.
@@ -175,9 +175,9 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptio
 
   // Open to everyone, like the score. The AI has a daily budget, and keywords take over after that.
   app.post('/api/matches/:id/ask', async (req, res) => {
-    const { question } = Question.parse(req.body);
+    const { question, upto } = Question.parse(req.body);
     if (screen(question) === 'self-harm') return void res.json({ answer: HELPLINE });
-    const reply = await ask(req.params.id, question);
+    const reply = await ask(req.params.id, question, upto);
     if (!reply) return void notFound(res);
     res.json(reply);
   });

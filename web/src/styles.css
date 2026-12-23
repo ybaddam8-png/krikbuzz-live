@@ -153,6 +153,13 @@ nav + main { min-height: calc(100dvh - 53px); }
 .over-end span { font-size: var(--text-s); }
 .over-end .after { margin-left: auto; font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; }
 .over-end .result { flex-basis: 100%; font-weight: 650; font-size: var(--text-m); }
+.rewind { display: flex; align-items: end; gap: var(--space-3); padding: var(--space-3) var(--space-4) 0; }
+.rewind label { flex: 1; min-width: 0; font-weight: 600; font-size: var(--text-s); }
+.rewind input { display: block; width: 100%; height: 44px; accent-color: var(--action); }
+.rewind button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 22px; background: var(--fill); font-size: var(--text-l); }
+.rewound { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.rewound p { flex: 1; min-width: 14em; }
+.rewound button { min-height: 44px; padding: 0 var(--space-4); border: 0; border-radius: 22px; background: var(--action); color: var(--on-action); font-weight: 700; }
 .filter { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4) 0; }
 .filter button { min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: 22px; background: var(--fill); font-weight: 600; font-size: var(--text-s); }
 .filter button[aria-pressed='true'] { background: var(--action); color: var(--on-action); }

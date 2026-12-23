@@ -12,6 +12,15 @@ export function addBalls(balls: LiveBall[], incoming: LiveBall[]): LiveBall[] {
   return balls;
 }
 
+/**
+ * The balls as they stood just after ball `at`. All of them when live (`at` is null), and again once
+ * the match that ball belonged to is over and a new list has started.
+ */
+export function asOf(balls: LiveBall[], at: number | null): LiveBall[] {
+  const past = at === null ? balls : balls.filter((b) => b.seq <= at);
+  return past.length && past.length < balls.length ? past : balls;
+}
+
 /** Combine loaded and live messages, oldest first. The same message can arrive both ways. */
 export function mergeMessages(list: ChatMessage[], more: ChatMessage[] | { removed: string }): ChatMessage[] {
   if (!Array.isArray(more)) return list.filter((m) => m.id !== more.removed); // taken down after reports

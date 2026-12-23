@@ -6,10 +6,11 @@ import { Ask } from './Ask.js';
 import { BallFeed } from './BallFeed.js';
 import { Chat } from './Chat.js';
 import { Play } from './Play.js';
+import { Rewind, pointOf } from './Rewind.js';
 import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
 import { ThemeButton } from './ThemeButton.js';
-import { awayNews, type Away } from './feed.js';
+import { asOf, awayNews, type Away } from './feed.js';
 import { useMatch } from './useMatch.js';
 import { useReadAloud } from './useReadAloud.js';
 import { useWicketAlerts } from './useWicketAlerts.js';
@@ -23,8 +24,13 @@ export function App() {
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
   const [expired, setExpired] = useState(false);
   const last = balls.at(-1);
+  const [at, setAt] = useState<number | null>(null); // the ball the fan has rewound to
+  // Guessing and chat are about now, so only these three go back in time.
+  const past = view === 'Play' || view === 'Chat' ? balls : asOf(balls, at);
+  const rewound = past.length < balls.length;
+  const shown = past.at(-1);
   const freshSeq = useFreshSeq(last?.seq ?? 0, connection === 'live', view);
-  const aloud = useReadAloud(last, freshSeq);
+  const aloud = useReadAloud(rewound ? undefined : last, freshSeq);
   const alerts = useWicketAlerts();
   const content = useRef<HTMLElement>(null);
 
@@ -60,9 +66,9 @@ export function App() {
           )}
         </header>
 
-        {last && info ? (
-          <Scoreboard innings={balls.filter((b) => b.innings === last.innings)} oversPerInnings={info.oversPerInnings}
-            connection={connection} freshSeq={freshSeq} compact={compact} />
+        {shown && info ? (
+          <Scoreboard innings={past.filter((b) => b.innings === shown.innings)} oversPerInnings={info.oversPerInnings}
+            connection={connection} freshSeq={freshSeq} compact={compact} rewound={rewound} />
         ) : connection === 'failed' ? (
           <main className="state" role="alert">
             <h2>We can't reach the match</h2>
@@ -100,11 +106,19 @@ export function App() {
               <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>
             )}
             {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
-            {view === 'Live' && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
-            {view === 'Live' && (summary
+            {/* Above the notice, so the buttons do not move under a finger when it appears. */}
+            {view === 'Live' && <Rewind balls={balls} index={past.length - 1} onGo={setAt} />}
+            {rewound && (
+              <div className="notice rewound">
+                <p>The match as it stood at {pointOf(shown!)}. {balls.length - past.length} newer ball{balls.length - past.length === 1 ? '' : 's'}.</p>
+                <button type="button" onClick={() => setAt(null)}>Back to live</button>
+              </div>
+            )}
+            {view === 'Live' && !rewound && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
+            {view === 'Live' && !rewound && (summary
               ? <Summary summary={summary} last={last} />
               : <p className="no-summary">A summary appears here when the innings ends.</p>)}
-            {view === 'Live' && <BallFeed balls={balls} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />}
+            {view === 'Live' && <BallFeed balls={past} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />}
             {isOffline && <p className="panel">This needs a connection. The scorecard still works offline.</p>}
             {view === 'Play' && !isOffline && (
               <Play matchId={MATCH} session={session} balls={balls} last={last} oversPerInnings={info.oversPerInnings}
@@ -114,8 +128,8 @@ export function App() {
               <Chat matchId={MATCH} session={session} messages={messages} addMessages={addMessages}
                 isLive={connection === 'live'} onLogin={changeSession} onExpired={() => changeSession(null, true)} />
             )}
-            {view === 'Ask' && !isOffline && <Ask matchId={MATCH} balls={balls} />}
-            {view === 'Scorecard' && <Scorecard balls={balls} />}
+            {view === 'Ask' && !isOffline && <Ask matchId={MATCH} balls={balls} at={rewound ? shown! : null} />}
+            {view === 'Scorecard' && <Scorecard balls={past} />}
           </main>
           <Announcer balls={balls} last={last} />
         </>

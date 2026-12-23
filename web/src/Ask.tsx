@@ -2,11 +2,15 @@ import { useState, type SubmitEvent } from 'react';
 import { api } from './api.js';
 import type { LiveBall } from '../../src/matches.js';
 import { markOf } from './ballText.js';
+import { pointOf } from './Rewind.js';
 import { speak, useVoice } from './useVoice.js';
 
 const EXAMPLES = ['What is the score?', 'Who is the top scorer?', 'Which over was the biggest?'];
 
-export function Ask({ matchId, balls }: { matchId: string; balls: LiveBall[] }) {
+export function Ask({ matchId, balls, at }: {
+  matchId: string; balls: LiveBall[];
+  at: LiveBall | null; // the ball the fan has rewound to, or null when live
+}) {
   const [text, setText] = useState('');
   const [asking, setAsking] = useState('');
   const [error, setError] = useState('');
@@ -23,8 +27,8 @@ export function Ask({ matchId, balls }: { matchId: string; balls: LiveBall[] }) 
     setAsking(question);
     setError('');
     try {
-      const reply = await api<{ answer: string; balls: number[] }>(`/matches/${matchId}/ask`, { body: { question } });
-      setAnswers((list) => [{ question, ...reply }, ...list]);
+      const reply = await api<{ answer: string; balls: number[] }>(`/matches/${matchId}/ask`, { body: { question, upto: at?.seq } });
+      setAnswers((list) => [{ question: at ? `${question} (at ${pointOf(at)})` : question, ...reply }, ...list]);
       setText('');
       if (aloud) speak(reply.answer);
     } catch (err) {
