@@ -1,43 +1,11 @@
 // Checks a running server the way the judges will: many fans at once, then a reconnect.
 // Usage: npm run load -- <url> [fans] [balls]
-import { WebSocket } from 'ws';
+import { clockOffset, connect } from './fans.js';
 
 const base = new URL(process.argv[2] ?? 'http://localhost:8080');
 const FANS = Number(process.argv[3] ?? 50);
 const BALLS = Number(process.argv[4] ?? 8);
-const DROPPED = Math.min(10, FANS);
-
-interface Ball { seq: number; at: number }
-interface Client { socket: WebSocket; balls: (Ball & { arrived: number })[] }
-
-/** How far the server clock is ahead of ours, from the quickest of five round trips. */
-async function clockOffset() {
-  let best = { trip: Infinity, offset: 0 };
-  for (let i = 0; i < 5; i++) {
-    const sent = Date.now();
-    const res = await fetch(new URL('/api/health', base));
-    const trip = Date.now() - sent;
-    const server = Number(res.headers.get('x-server-time'));
-    if (!server) throw new Error('No X-Server-Time header. Deploy the latest version first.');
-    if (trip < best.trip) best = { trip, offset: server - (sent + trip / 2) };
-  }
-  return best;
-}
-
-function connect(since?: number): Promise<Client> {
-  const url = new URL('/ws?matchId=demo', base);
-  url.protocol = base.protocol.replace('http', 'ws');
-  if (since !== undefined) url.searchParams.set('since', String(since));
-  const client: Client = { socket: new WebSocket(url), balls: [] };
-  client.socket.on('message', (data) => {
-    const message = JSON.parse(String(data));
-    if (message.type === 'ball') client.balls.push({ seq: message.seq, at: message.at, arrived: Date.now() });
-  });
-  return new Promise((resolve, reject) => {
-    client.socket.once('open', () => resolve(client));
-    client.socket.once('error', reject);
-  });
-}
+const DROPPED = Math.min(10, FANS - 1); // somebody has to stay and see the balls go by
 
 async function until(done: () => boolean, seconds: number, what: string) {
   const end = Date.now() + seconds * 1000;
@@ -48,8 +16,8 @@ async function until(done: () => boolean, seconds: number, what: string) {
 }
 
 const problems: string[] = [];
-const { offset, trip } = await clockOffset();
-const fans = await Promise.all(Array.from({ length: FANS }, () => connect()));
+const { offset, trip } = await clockOffset(base);
+const fans = await Promise.all(Array.from({ length: FANS }, () => connect(base)));
 console.log(`${FANS} fans connected to ${base.host}, round trip ${trip} ms. Watching ${BALLS} balls...`);
 
 // Start from a ball that everyone was connected for.
@@ -76,7 +44,7 @@ const stayer = fans[FANS - 1]!;
 const leftAt = leavers.map((f) => { f.socket.terminate(); return f.balls.at(-1)!.seq; });
 console.log(`${DROPPED} fans lost their connection. Waiting for 3 balls...`);
 await until(() => stayer.balls.at(-1)!.seq >= Math.max(...leftAt) + 3, 20, 'three balls');
-const back = await Promise.all(leftAt.map((seq) => connect(seq)));
+const back = await Promise.all(leftAt.map((seq) => connect(base, seq)));
 const goal = stayer.balls.at(-1)!.seq + 2; // the replay and two live balls
 await until(() => back.every((f) => (f.balls.at(-1)?.seq ?? 0) >= goal), 20, 'the returning fans to catch up');
 for (const [i, fan] of back.entries()) {

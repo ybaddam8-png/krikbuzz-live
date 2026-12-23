@@ -80,6 +80,8 @@ On every push, GitHub runs the tests, then the 50-fan load test and this browser
 npm run load -- http://localhost:8080
 ```
 
+`npm run live-run -- <url> 50 30` is the longer version: 50 fans stay for 30 minutes, 10 of them are cut off every minute, every ball is checked, and the raw results are written to `evidence/`.
+
 Results on 22 Dec 2026. In every run, no ball was missing, repeated or out of order, and all 10 returning fans caught up.
 
 | Where | Fans | Median delay | 99% within | Slowest |
