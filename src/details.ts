@@ -1,6 +1,7 @@
 // Answers about one dismissal, pair, over or milestone. Each comes with the balls it was worked out
 // from, so a fan can check it. As everywhere in Ask, code works out every number.
 import type { Meaning } from './ask.js';
+import { describePlay } from './commentary.js';
 import { buildScorecard, type BallEvent } from './scoring.js';
 import { count } from './words.js';
 
@@ -49,7 +50,7 @@ function lastBoundary(balls: BallEvent[], runs: 4 | 6 | undefined): Detail {
   const b = balls.findLast((x) => (runs ? x.batRuns === runs : isBoundary(x)));
   if (!b) return { answer: `No ${word} has been hit yet.`, balls: [] };
   const what = word === 'boundary' ? `a ${b.batRuns === 4 ? 'four' : 'six'}, ` : '';
-  return { answer: `The last ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings.`, balls: [b] };
+  return { answer: `The last ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings${b.play ? `: ${describePlay(b)}` : ''}.`, balls: [b] };
 }
 
 function overWithMostWickets(balls: BallEvent[]): Detail {
@@ -108,8 +109,33 @@ function matchup(batter: string, bowler: string, balls: BallEvent[]): Detail {
   return { answer: `${batter} has scored ${count(offBat(faced), 'run')} off ${count(legal, 'ball')} from ${bowler} (${count(hit(4), 'four')}, ${count(hit(6), 'six')})${out}.`, balls: faced };
 }
 
+function fallOfWickets(innings: BallEvent[]): Detail {
+  const out = innings.filter((b) => b.wicket);
+  if (!out.length) return { answer: 'No wicket has fallen in this innings yet.', balls: [] };
+  const falls = out.map((b) => `${b.score.runs}/${b.score.wickets} ${b.wicket!.batter} (ball ${ballName(b)})`);
+  return { answer: `${out[0]!.battingTeam} have lost ${count(out.length, 'wicket')}: ${falls.join(', ')}.`, balls: out };
+}
+
+/** The name or names with the most of these balls, such as a fielder's catches. */
+function most(balls: BallEvent[], who: (b: BallEvent) => string, what: string, none: string): Detail {
+  const names = [...new Set(balls.map(who))];
+  if (!names.length) return { answer: none, balls: [] };
+  const has = (name: string) => balls.filter((b) => who(b) === name);
+  const top = Math.max(...names.map((name) => has(name).length));
+  const best = names.filter((name) => has(name).length === top);
+  const answer = best.length > 1 ? `${best.join(' and ')} have the most ${what}, ${top} each.` : `${best[0]} has the most ${what}: ${top}.`;
+  return { answer, balls: best.flatMap(has) };
+}
+
+function ducks(balls: BallEvent[]): Detail {
+  const out = balls.filter((b) => b.wicket && !offBat(balls.filter((x) => x.striker === b.wicket!.batter)));
+  if (!out.length) return { answer: 'Nobody has been out for a duck yet.', balls: [] };
+  const names = out.map((b) => `${b.wicket!.batter} (${b.battingTeam})`);
+  return { answer: `${count(out.length, 'batter')} ${out.length === 1 ? 'has' : 'have'} been out for a duck: ${names.join(', ')}.`, balls: out };
+}
+
 /** The answer to one of the questions above, or null if the question is of another kind. */
-export function detail(meaning: Meaning, balls: BallEvent[], player: string | null, lastResult?: string | null): Detail | null {
+export function detail(meaning: Meaning, balls: BallEvent[], player: string | null, bowled: BallEvent[], lastResult?: string | null): Detail | null {
   // "First innings" and a team's name both narrow the balls to one side's batting.
   const own = meaning.team ? balls.filter((b) => b.battingTeam === meaning.team) : balls;
   switch (meaning.intent) {
@@ -120,6 +146,11 @@ export function detail(meaning: Meaning, balls: BallEvent[], player: string | nu
     case 'over_wickets': return overWithMostWickets(own);
     case 'highest_partnership': return highestPartnership(own);
     case 'milestone': return milestone(own, meaning.mark ?? 50);
+    case 'fall_of_wickets': return fallOfWickets(meaning.team ? own : balls.filter((b) => b.innings === balls.at(-1)?.innings));
+    case 'ducks': return ducks(own);
+    case 'most_dots': return most(bowled.filter((b) => b.legal && b.batRuns === 0), (b) => b.bowler, 'dot balls', 'No dot ball has been bowled yet.');
+    case 'most_catches':
+      return most(bowled.filter((b) => b.wicket?.kind === 'caught'), (b) => b.wicket!.fielder!, 'catches', 'Nobody has taken a catch yet.');
     case 'last_result': return { answer: lastResult ? `The last match: ${lastResult}.` : 'There is no earlier match on record yet.', balls: [] };
     default: return null;
   }

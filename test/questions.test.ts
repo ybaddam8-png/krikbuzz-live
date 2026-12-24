@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answerFrom, ballsBehind, guessMeaning, NOT_HELD, readByCode, REFUSAL } from '../src/ask.js';
+import { answerFrom, ballsBehind, guessMeaning, NOT_HELD, readByCode, REFUSAL, withInnings } from '../src/ask.js';
+import { nextBall } from '../src/play.js';
 import { applyBall, newMatch, type BallEvent } from '../src/scoring.js';
 import { nextDelivery, type Outcome } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
@@ -279,4 +280,95 @@ describe('keeps to the over, innings and bowler asked about', () => {
     const meaning = guessMeaning('How many fours in over 2?');
     expect(ballsBehind(meaning, all, at.innings).map((b) => b.seq)).toEqual(inn(2, 2, 2).filter((b) => b.batRuns === 4).map((b) => b.seq));
   });
+});
+
+// Asked of the live site on 24 December and refused, or answered with something else.
+describe('questions the live site got wrong', () => {
+  // A seeded match, five overs into the chase, with catches and ducks in it.
+  let at = newMatch(TEAMS, 10);
+  const all: BallEvent[] = [];
+  while (at.innings === 1 || at.legalBalls < 30) {
+    const { event, next } = nextBall(at, 'demo', 'more');
+    all.push(event);
+    at = next;
+  }
+  const [mum, hyd] = [TEAMS[0].name, TEAMS[1].name];
+  const inn = (i: number) => all.filter((b) => b.innings === i);
+  const reply = (question: string) => answerFrom(guessMeaning(question), at, all);
+  const madeBy = (name: string) => all.filter((b) => b.striker === name).reduce((n, b) => n + b.batRuns, 0);
+  /** Who comes out on top when each of these balls counts once for a name. */
+  const top = (names: string[]) => {
+    const n = Math.max(...names.map((name) => names.filter((x) => x === name).length));
+    return { n, who: [...new Set(names)].filter((name) => names.filter((x) => x === name).length === n) };
+  };
+  const catchers = all.filter((b) => b.wicket?.kind === 'caught').map((b) => b.wicket!.fielder!);
+  const ducks = all.filter((b) => b.wicket && madeBy(b.wicket.batter) === 0).map((b) => b.wicket!.batter);
+
+  it('has a match worth asking about', () => {
+    expect([at.innings, at.round, catchers.length > 1, ducks.length > 0]).toEqual([2, 1, true, true]);
+  });
+
+  it.each(['Which team is batting first?', 'Which team batted first?', 'who is batting first', 'Who bowled first?', 'pehle batting kisne ki'])(
+    '%s', (question) => expect(reply(question)).toBe(`${mum} batted first, and ${hyd} are batting now.`));
+  it.each(['What is the average score per over?', 'average runs per over', 'runs per over'])(
+    '%s', (question) => expect(reply(question)).toBe(reply('What is the run rate?')));
+  it.each(['List all the wickets', 'Fall of wickets', 'what is the fall of wickets', 'show me the wickets', 'who all are out'])('%s', (question) => {
+    const out = inn(2).filter((b) => b.wicket);
+    expect(reply(question)).toContain(`${hyd} have lost ${out.length} wicket`);
+    for (const b of out) expect(reply(question)).toContain(`${b.score.runs}/${b.score.wickets} ${b.wicket!.batter} (ball ${b.over}.${b.ball})`);
+  });
+  it('lists the wickets of the innings asked about', () => {
+    for (const question of ['fall of wickets in the first innings', `fall of wickets for ${mum}`]) {
+      for (const b of inn(1).filter((x) => x.wicket)) expect(reply(question)).toContain(b.wicket!.batter);
+      expect(reply(question)).toContain(mum);
+    }
+  });
+  it.each(['Who has bowled the most dot balls?', 'most dot balls', 'Which bowler has the most dots?', 'sabse zyada dot ball kisne dali'])('%s', (question) => {
+    const { n, who } = top(all.filter((b) => b.legal && b.batRuns === 0).map((b) => b.bowler));
+    expect(reply(question)).toMatch(new RegExp(`${who.join(' and ')} ha(s|ve) the most dot balls[:,] ${n}`));
+  });
+  it.each(['Any ducks?', 'How many ducks are there?', 'Has anyone got a duck?', 'Who is out for a duck?', 'who got out for 0'])('%s', (question) => {
+    expect(reply(question)).toContain(`${ducks.length} batter`);
+    for (const name of ducks) expect(reply(question)).toContain(name);
+  });
+  it.each(['Who has taken the most catches?', 'most catches', 'Which fielder has the most catches?', 'sabse zyada catch kisne pakde'])('%s', (question) => {
+    const { n, who } = top(catchers);
+    expect(reply(question)).toMatch(new RegExp(`${who.join(' and ')} ha(s|ve) the most catches[:,] ${n}`));
+  });
+  it('knows the players', () => {
+    for (const question of ['How many players are in a team?', 'how many players in each team', 'how many players are there in the team']) {
+      expect(reply(question), question).toContain('Each team has 11 players');
+    }
+    const theirs = reply('Who is in the Hyderabad team?');
+    for (const name of TEAMS[1].players) expect(theirs).toContain(name);
+    expect(theirs).not.toContain(TEAMS[0].players[0]);
+  });
+  it.each(['Give me a quick summary of the match so far', 'summary', 'match summary', 'Summarise the match', 'What has happened so far?', 'ab tak kya hua'])('%s', (question) => {
+    for (const part of ['What is the score?', 'What is the target?', 'Who is the top scorer?', 'Who is the best bowler?']) {
+      expect(reply(question)).toContain(reply(part));
+    }
+  });
+  it.each(['Tell me about the last six', 'How was the last six?'])('%s', (question) => {
+    const six = all.findLast((b) => b.batRuns === 6)!;
+    expect(reply(question)).toContain(`hit by ${six.striker} off ${six.bowler} at ball ${six.over}.${six.ball}`);
+    expect(reply(question)).toContain(`over ${six.play!.place}`);
+  });
+  it.each(['Can they still win?', 'Can Hyderabad still win?', 'can they win this match', 'do they still have a chance?'])(
+    '%s', (question) => expect(reply(question)).toMatch(new RegExp(`^${hyd} have a \\d+% chance of winning`)));
+  it.each(['kaun jeetega', 'kaun jeetega match?', 'Mumbai jeetegi kya'])(
+    'does not predict: %s', (question) => expect(reply(question)).toBe(NOT_HELD));
+  it.each(['most expensive bowler', 'Who is the most expensive bowler?'])(
+    '%s', (question) => expect(reply(question)).toContain('worst economy'));
+
+  // Found while fixing these: "in the first innings" named the bowlers of the second.
+  it.each(['Who is the best bowler in the first innings?', 'best economy in the first innings', 'who conceded the most runs in the first innings',
+    'most dot balls in the first innings', 'most catches in the first innings'])('%s', (question) => {
+    const meaning = withInnings(guessMeaning(question), at);
+    expect(TEAMS[1].players.some((name) => answerFrom(meaning, at, all).includes(name))).toBe(true);
+    expect(TEAMS[0].players.some((name) => answerFrom(meaning, at, all).includes(name))).toBe(false);
+    expect(ballsBehind(meaning, all, at.innings).every((b) => b.innings === 1)).toBe(true);
+  });
+
+  it.each(['Can Virat still win?', 'Who has dropped the most catches?', 'Who has the most ducks in his career?', 'How many players are injured?'])(
+    'still refuses: %s', (question) => expect([REFUSAL, NOT_HELD]).toContain(reply(question)));
 });

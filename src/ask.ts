@@ -14,7 +14,8 @@ export const INTENTS = [
   'score_after', 'last_overs', 'best_economy', 'worst_economy', 'wide', 'noball', 'bye', 'legbye', 'dot_balls',
   'boundaries', 'runs', 'strike_rate', 'fall_of_wicket', 'compare', 'leaders',
   'how_out', 'most_boundaries', 'over_wickets', 'highest_partnership', 'last_result',
-  'projected', 'win_chance', 'balls_left', 'wickets_left', 'not_out', 'yet_to_bat', 'most_conceded', 'maidens', 'unknown',
+  'projected', 'win_chance', 'balls_left', 'wickets_left', 'not_out', 'yet_to_bat', 'most_conceded', 'maidens',
+  'batted_first', 'fall_of_wickets', 'most_dots', 'ducks', 'most_catches', 'players', 'summary', 'unknown',
 ] as const;
 
 const Meaning = z.object({
@@ -34,6 +35,7 @@ export type Meaning = Omit<z.infer<typeof Meaning>, 'intent'> & {
   scope?: Scope;
   bowler?: string; // the question is about what was bowled by this player
   fielding?: boolean; // the team named was bowling, not batting
+  byInnings?: boolean; // the fan named an innings, and code put in the team that batted in it
 };
 
 export const REFUSAL = "I didn't understand that well enough to answer, or it names someone who is not in this match. Try the score, the top scorer, a player, or an over.";
@@ -98,7 +100,7 @@ export function findTeam(text: string): string | null {
 }
 
 // Things no ball records, and things the balls could tell but no answer below is for.
-const NOT_IN_DATA = /\bkm\b|kmph|kph|km\/h|speed|how fast|how far|distance|average|career|season|yesterday|(last|previous) (match|game)|weather|\btoss\b|ticket|stadium|umpire|captain|predict|\bwho will\b|\bwill\b.*\bwin\b|(man|player) of the match|\bvenue\b|where .*(match|play)/;
+const NOT_IN_DATA = /\bkm\b|kmph|kph|km\/h|speed|how fast|how far|distance|average|career|season|yesterday|(last|previous) (match|game)|weather|\btoss\b|ticket|stadium|umpire|captain|predict|\bwho will\b|\bwill\b.*\bwin\b|(man|player) of the match|\bvenue\b|\bjeete(?:ga|gi|nge)\b|where .*(match|play)/;
 const NOT_WORKED_OUT = /(second|third|2nd|3rd)[ -](highest|best|top|most)/;
 
 // Whole questions, with each player's name written as @. Nothing else may be in them, so that a
@@ -117,7 +119,7 @@ const TEMPLATES: Template[] = [
     one('score_and_crease')],
   [/^(?:who|which (?:batter|batsman|player)) (?:has )?(?:hit |scored |got )?(?:the )?most boundaries$|^sabse zyada boundar(?:y|ies) (?:kisne|kiske) (?:mari|maari|mare|lagayi|lagaye)$/,
     one('most_boundaries')],
-  [/^(?:(?:when was|who hit|what was) )?(?:the )?(?:last|latest) (boundary|four|six)(?: hit)?$/,
+  [/^(?:(?:when was|who hit|what was|how was|describe|tell me about|what about) )?(?:the )?(?:last|latest) (boundary|four|six)(?: hit)?$/,
     (found) => ({ intent: 'last_boundary', runs: found[1] === 'four' ? 4 : found[1] === 'six' ? 6 : undefined })],
   [/^(?:which over (?:had|has|saw|got) (?:the )?most wickets|most wickets in (?:an|one) over|kis over (?:mein|me) sabse zyada wickets? gire)$/,
     one('over_wickets')],
@@ -130,6 +132,23 @@ const TEMPLATES: Template[] = [
   [/^(?:what (?:is |s )?)?(?:the )?(?:projected|expected) (?:score|total)$/, one('projected')],
   [/^(?:what (?:is |are |s )?)?(?:the |their )?(?:(?:win|winning) (?:chances?|probability)|(?:chances?|probability)(?: of winning)?)$/,
     one('win_chance')],
+  [/^can (?:(?:they|(?:the )?(?:chasing|batting) (?:team|side)) )?(?:still )?win(?: (?:this|it|(?:the |this )?(?:match|game)|from here))*$|^(?:do|does) (?:they )?(?:still )?have a chance(?: of winning| to win)?$/,
+    one('win_chance')],
+  [/^(?:what (?:is |s )?)?(?:the )?(?:average )?(?:score|runs?) (?:per|an|each|every) over$/, one('run_rate')],
+  [/^(?:(?:which|what) (?:team|side) |who )(?:is |was |has |s )?(?:batting|batted|bat|bowling|bowled|fielding) first$|^pehle (?:batting|bat|bowling) (?:kaun|kisne|kaunsi team|kis team ne)(?: (?:kar|kiya|ki|rahi|raha|hai))*$/,
+    one('batted_first')],
+  [/^(?:what (?:is |s |was )?)?(?:the )?fall of (?:the )?wickets?$|^(?:(?:list|show|name|tell)(?: me)? )(?:all )?(?:the )?(?:fallen )?wickets?(?: (?:that )?(?:have )?(?:fallen|fell))?$|^all (?:the )?wickets$|^who all (?:is|are|got|have got) out$/,
+    one('fall_of_wickets')],
+  [/^(?:(?:who|which bowler) (?:has )?(?:bowled )?(?:the )?)?most dot(?:s| balls?)(?: bowled)?$|^sabse zyada dot balls? kisne (?:dali|dale|daali|daale|phenki|phenke)$/,
+    one('most_dots')],
+  [/^(?:(?:were|are|is|was) there )?(?:any|how many) ducks?(?: (?:are|were|have) there(?: been)?)?$|^(?:did|has) (?:anyone|anybody) (?:got|gotten|get|been)(?: out)?(?: for| on)? (?:a )?(?:duck|zero|0)$|^who (?:is |was |has |got )*(?:been )?(?:out )?(?:for |on )?(?:a )?(?:duck|zero|0)$/,
+    one('ducks')],
+  [/^(?:(?:who|which (?:fielder|player)) (?:has )?(?:taken |took |got )?(?:the )?)?most catches(?: taken)?$|^sabse zyada catch(?:es)? kisne (?:pakde|pakdi|liye|liya)$/,
+    one('most_catches')],
+  [/^how many players (?:are |is )?(?:there )?(?:(?:in|on) )?(?:(?:a|each|the|one|every|both) )?(?:teams?|sides?)?$|^who (?:is|are) (?:in|playing for)(?: the)?(?: team)?$|^(?:show |list )?(?:the )?(?:squads?|line ?ups?|playing (?:xi|eleven|11)|team players)$/,
+    one('players')],
+  [/^(?:(?:give|tell|show)(?: me)? |what is )?(?:a |the )?(?:quick |short |brief )?(?:match )?(?:summary|recap)(?: (?:of )?(?:the |this )?(?:match|game))?$|^summari[sz]e(?: (?:the |this )?(?:match|game))?$|^what (?:has |have )?happened(?: (?:in )?(?:the |this )?(?:match|game))?$|^ab tak kya hua(?: hai)?$/,
+    one('summary')],
   [/^(?:how many balls (?:are |is )?(?:left|remaining|to go)|balls (?:left|remaining)|kitne balls? (?:bache|bacha|baki)(?: hain?)?)$/,
     one('balls_left')],
   [/^(?:how many wickets (?:are |is |do they have |have they )?(?:left|remaining|in hand)|wickets (?:left|remaining|in hand)|kitne wickets? (?:bache|bacha|baki)(?: hain?)?)$/,
@@ -345,7 +364,9 @@ const runsIn = (balls: BallEvent[]) => balls.reduce((n, b) => n + b.totalRuns, 0
 function sides(meaning: Meaning, balls: BallEvent[]) {
   const team = meaning.team ? findTeam(meaning.team) : null;
   if (!team) return { team, batted: balls, bowled: balls };
-  return { team, batted: balls.filter((b) => b.battingTeam === team), bowled: balls.filter((b) => b.battingTeam !== team) };
+  const batted = balls.filter((b) => b.battingTeam === team);
+  // "The best bowler in the first innings" bowled to the team that batted in it.
+  return { team, batted, bowled: meaning.byInnings ? batted : balls.filter((b) => b.battingTeam !== team) };
 }
 
 /** No run off the bat from a legal ball. */
@@ -373,7 +394,7 @@ export function withInnings(meaning: Meaning, s: MatchState): Meaning {
   const asked = meaning.scope?.innings ?? meaning.innings;
   const number = asked === 'current' ? s.innings : asked;
   const side = number === 1 || number === 2 ? s.teams[number - 1] : undefined;
-  return side && !meaning.team ? { ...meaning, team: side.name } : meaning;
+  return side && !meaning.team ? { ...meaning, team: side.name, byInnings: true } : meaning;
 }
 
 /** When only some overs are asked about, the runs in them are worked out by the answer made for that. */
@@ -489,7 +510,7 @@ export function ballsBehind(asked: Meaning, balls: BallEvent[], current?: number
   const last = balls.at(-1);
   if (!last || asked.scope?.unreadable) return [];
   const meaning = shaped(asked);
-  const found = detail(meaning, balls, meaning.player && findPlayer(meaning.player));
+  const found = detail(meaning, balls, meaning.player && findPlayer(meaning.player), sides(meaning, balls).bowled);
   if (found) return found.balls;
   if (isPart(meaning)) {
     const part = partOf(meaning, balls, current ?? last.innings);
@@ -551,6 +572,7 @@ export function ballsBehind(asked: Meaning, balls: BallEvent[], current?: number
     }
     case 'leaders': return meaning.team ? batted : now;
     case 'compare': case 'win_chance': return balls;
+    case 'summary': return batted;
     case 'projected': case 'balls_left': return now;
     case 'wickets_left': return now.filter((b) => b.wicket);
     case 'maidens': return maidenOvers(bowled).flat();
@@ -593,7 +615,7 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
   const batting = s.teams[s.innings - 1]!.name;
   const now = balls.filter((b) => b.innings === s.innings);
   const legalLeft = s.oversPerInnings * 6 - s.legalBalls;
-  if (meaning.intent === 'last_result') return detail(meaning, balls, null, lastResult)!.answer;
+  if (meaning.intent === 'last_result') return detail(meaning, balls, null, balls, lastResult)!.answer;
   if (balls.length === 0) {
     if (meaning.intent === 'result' && lastResult) return `This match has only just started. The one before it: ${lastResult}.`;
     return 'The match has only just started, so there is nothing to report yet.';
@@ -613,7 +635,7 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
     return `${earlier} have not batted yet in this match.`;
   }
 
-  const found = detail(meaning, balls, meaning.player && findPlayer(meaning.player));
+  const found = detail(meaning, balls, meaning.player && findPlayer(meaning.player), bowled);
   if (found) return found.answer;
 
   switch (meaning.intent) {
@@ -651,7 +673,7 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
       if (!bowled.length) return `${team} have not bowled yet in this match.`;
       const best = bestBowler(team ? buildScorecard(bowled) : card);
       if (best.wickets === 0) return 'Nobody has taken a wicket yet.';
-      return `${best.name} has the best figures ${team ? `for ${team}` : 'so far'}: ${count(best.wickets, 'wicket')} for ${count(best.runs, 'run')} in ${best.overs} overs.`;
+      return `${best.name} has the best figures ${meaning.byInnings ? `in the ${team} innings` : team ? `for ${team}` : 'so far'}: ${count(best.wickets, 'wicket')} for ${count(best.runs, 'run')} in ${best.overs} overs.`;
     }
     case 'player': {
       const name = meaning.player && findPlayer(meaning.player);
@@ -834,6 +856,18 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
       const by = [...new Set(overs.map((o) => o[0]!.bowler))].join(' and ');
       return `${thereBe(overs.length)} ${count(overs.length, 'maiden over')}, by ${by}.`;
     }
+    case 'batted_first': {
+      const [first, second] = s.teams;
+      return s.target ? `${first.name} batted first, and ${second.name} are batting now.` : `${first.name} are batting first, and ${second.name} are bowling.`;
+    }
+    case 'players': {
+      const named = team && !meaning.byInnings ? s.teams.filter((t) => t.name === team) : s.teams;
+      return `${named.length > 1 ? 'Each team has' : `${team} have`} ${count(named[0]!.players.length, 'player')}. ${named.map((t) => `${t.name}: ${t.players.join(', ')}.`).join(' ')}`;
+    }
+    case 'summary': {
+      const parts: Meaning['intent'][] = team ? ['score', 'top_scorer'] : s.target ? ['score', 'chase', 'top_scorer', 'best_bowler'] : ['score', 'top_scorer', 'best_bowler'];
+      return parts.map((intent) => answerFrom({ ...meaning, intent }, s, balls)).join(' ');
+    }
     case 'result':
       if (!s.target) return `The match is still going. ${batting} are ${s.runs}/${s.wickets} in the first innings.`;
       return `The match is still going. ${batting} need ${count(s.target - s.runs, 'more run')} to win.`;
@@ -887,6 +921,10 @@ last_result: who won the match before this one.
 projected: the projected total of this innings. win_chance: a side's chance or probability of winning now.
 balls_left, wickets_left: how many remain in this innings. not_out: who is not out. yet_to_bat: who bats next.
 most_conceded: the bowler who has given away the most runs. maidens: maiden overs.
+batted_first: which team bats or batted first. fall_of_wickets: a list of every wicket that has fallen.
+most_dots: the bowler with the most dot balls. ducks: batters out without scoring. most_catches: the fielder with the most catches.
+players: how many players a team has, or who they are. summary: a short summary of the match so far.
+The average runs per over is run_rate. Whether a side can still win is win_chance.
 
 player: the full name from this list if the question names one, otherwise null. ${PLAYERS.join(', ')}.
 over: the over number as the fan said it, otherwise null.
