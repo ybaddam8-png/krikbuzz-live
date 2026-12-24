@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import jwt from 'jsonwebtoken';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { seedUser } from '../src/auth.js';
+import { createPool } from '../src/db.js';
 import { bowl, seedDemoMatch } from '../src/matches.js';
 import { applyBall, type BallEvent } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
@@ -181,6 +183,63 @@ it('runs one ticker at a time and hands over when the leader stops', async () =>
   await stopA();
   await expect.poll(() => beats.includes('b')).toBe(true);
   await stopB();
+});
+
+// Seen live on 24 December: the match froze for good, though the site and the database still answered.
+describe('the ticker never stops for good', () => {
+  const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('bowls the next ball when one never finishes', async () => {
+    const log = quiet();
+    let calls = 0;
+    const stop = startTicker(url, 40, () => (++calls === 2 ? new Promise(() => {}) : Promise.resolve()));
+    await expect.poll(() => calls, { timeout: 5000 }).toBeGreaterThan(4);
+    await stop();
+    expect(log).toHaveBeenCalledWith('ball skipped, will retry:', expect.stringContaining('took too long'));
+  });
+  it('takes over from a server that holds the lock but has stopped bowling', async () => {
+    const log = quiet();
+    const frozen = new pg.Client({ connectionString: url });
+    frozen.on('error', () => {}); // it is about to be cut off
+    await frozen.connect();
+    await frozen.query('SELECT pg_advisory_lock(7265001)');
+    await pool.query("UPDATE balls SET created_at = now() - interval '1 minute'");
+    let calls = 0;
+    const stop = startTicker(url, 40, async () => calls++);
+    await expect.poll(() => calls, { timeout: 5000 }).toBeGreaterThan(2);
+    await stop();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('taking over'));
+  });
+  it('leaves a leader alone while its balls keep coming', async () => {
+    const leader = new pg.Client({ connectionString: url });
+    await leader.connect();
+    await leader.query('SELECT pg_advisory_lock(7265001)');
+    const bowling = setInterval(() => void bowl(pool, 'demo', 3), 50);
+    let calls = 0;
+    const stop = startTicker(url, 100, async () => calls++);
+    await new Promise((r) => setTimeout(r, 1500));
+    clearInterval(bowling);
+    await stop();
+    await leader.end();
+    expect(calls).toBe(0);
+  });
+  it('is not held up when the clock is set back', async () => {
+    let calls = 0;
+    const real = Date.now;
+    const stop = startTicker(url, 40, async () => calls++);
+    await expect.poll(() => calls).toBeGreaterThan(1);
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => real() - 3_600_000);
+    const before = calls;
+    await new Promise((r) => setTimeout(r, 500));
+    clock.mockRestore();
+    await stop();
+    expect(calls).toBeGreaterThan(before + 3);
+  });
+  it('gives up on a query the database never answers', async () => {
+    const short = createPool(url, 300);
+    await expect(short.query('SELECT pg_sleep(5)')).rejects.toThrow(/timeout/i);
+    expect((await short.query('SELECT 1 AS ok')).rows).toEqual([{ ok: 1 }]);
+    await short.end();
+  });
 });
 
 // Seen live: about one ball in 600 was stored 0.4 to 0.5 seconds after its beat.

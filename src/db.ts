@@ -87,8 +87,17 @@ CREATE TABLE IF NOT EXISTS innings_summaries (
 );
 `;
 
-export const createPool = (connectionString: string) => {
-  const pool = new pg.Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000 });
+const QUERY_LIMIT_MS = 8000;
+
+/**
+ * A connection can die without a word, and a query on it would then wait for ever. So every query has a
+ * time limit, and Postgres frees the rows of a transaction whose server has gone quiet.
+ */
+export const createPool = (connectionString: string, queryLimitMs = QUERY_LIMIT_MS) => {
+  const pool = new pg.Pool({
+    connectionString, max: 10, connectionTimeoutMillis: 5000,
+    query_timeout: queryLimitMs, idle_in_transaction_session_timeout: queryLimitMs,
+  });
   // Without this listener, a dropped idle connection would crash the whole process.
   pool.on('error', (err) => console.error('idle database connection failed:', err.message));
   return pool;

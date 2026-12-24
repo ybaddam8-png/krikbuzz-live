@@ -78,6 +78,16 @@ The failed-login limit is kept in memory, so with two servers each would count f
 
 **Wicket alerts** use Web Push (`src/push.ts`). The server that bowled the wicket posts an encrypted message to each browser's push service, without holding up the next ball. The server only calls the push services of real browsers, so a fake subscription cannot make it call anything else, and dead subscriptions are deleted.
 
+## The match never stops for good
+
+On 24 December the live match stopped for 14 minutes while the site still answered. The ticker waited for each ball before setting its next timer, and nothing limited that wait. Now:
+
+- Every database query has 8 seconds. A connection that died without a word is thrown away, and Postgres drops its half-done transaction and frees the match row.
+- The ticker gives a ball four beats (about 11 seconds), then moves on. Whatever goes wrong, the next beat is always set, and never more than one beat ahead even if the server's clock is set back.
+- A server that is refused the ticker's lock looks at the stored balls. If none came for four beats, it closes the connection of whoever holds the lock and takes over.
+
+`test/api.test.ts` freezes a ball, a query, a leader and the clock, and expects the next ball each time.
+
 ## How predictions stay fair
 
 Predicting and bowling both lock the match row. A prediction either gets in before the first ball of the over or sees that the over has started, and there is no moment in between. During the last over of a match the open over is the first of the next match, so guessing never closes. The points are saved in the same transaction as the ball that ends the over, so a crash cannot lose them or give them twice.
