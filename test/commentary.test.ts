@@ -255,6 +255,18 @@ describe('planner', () => {
       vi.useRealTimers();
     }
   });
+  // Seen live once the AI was told that short lines are good: "Kabir Merchant fields." and "Defended toward cover."
+  it('takes the fuller of two true lines', async () => {
+    const { llm } = fakeLlm((_job, prompt) => ({
+      lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m) => ({
+        n: Number(m[1]), first: 'On we go.', second: 'And the match moves along nicely.',
+      })),
+      summaries: [],
+    }));
+    await createPlanner(pool, llm, 'demo')();
+    expect((await bowl(pool, 'demo', 99))!.commentary).toBe('And the match moves along nicely.');
+    expect((await bowl(pool, 'demo', 99))!.commentary).toBe('And the match moves along nicely.');
+  });
   it('never sends the secret seed to a fan', async () => {
     const { rows: [m] } = await pool.query("SELECT seed FROM matches WHERE id = 'demo'");
     expect(JSON.stringify([await getMatch(pool, 'demo'), await bowl(pool, 'demo', 99)])).not.toContain(m.seed);

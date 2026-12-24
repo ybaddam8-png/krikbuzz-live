@@ -284,7 +284,7 @@ export function buildPrompt(balls: BallEvent[], summaries: Map<number, string>):
   return `You are a lively cricket commentator. Write two different lines for each numbered ball below, and one summary for each finished innings.
 
 Rules for ball lines:
-- Write 3 to 14 words that sound spoken. Short is good: never add words such as "now", "today", "here" or "area" to fill a line. Never copy the row or its "bowler to batter" form.
+- Write 6 to 14 words that sound spoken, with some life in them: say how it was hit or stopped, and what it means for the batter or the bowler. Not a bare label such as "Defended toward cover." or "Merchant fields." Never end a line with "now", "today", "here" or "area". Never copy the row or its "bowler to batter" form.
 - "first" and "second" must be worded differently, starting with a different word. A fan hears one of them.
 - No wording may come back within the next thirty balls. Vary the opening, the verb and the order. Talk about the ball, the shot, the place, the fielder or the bowler in turn.
 - Keep the energy for fours, sixes and wickets.
@@ -346,7 +346,9 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     // gets the template, and we do not ask again.
     const heard = planned.flatMap((p) => p.line ?? []);
     const rows = missing.map((b, n) => {
-      const line = freshest((lines.get(rowId(n)) ?? []).filter((l) => isGrounded(l, b)), heard.slice(-30));
+      const good = (lines.get(rowId(n)) ?? []).filter((l) => isGrounded(l, b));
+      const full = good.filter((l) => l.split(/\s+/).length > 4); // "Merchant fields." is true, but dull
+      const line = freshest(full.length ? full : good, heard.slice(-30));
       if (line) heard.push(line);
       return { seq: b.seq, kind: 'ball', facts: ballFacts(b), line };
     });
