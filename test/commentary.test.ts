@@ -19,6 +19,20 @@ describe('grounding', () => {
     expect(isGrounded('Caught! Huge moment in this match.', ball('wicket'))).toBe(true);
     expect(isGrounded('Nothing doing there, tidy from the bowler.', ball('dot'))).toBe(true);
   });
+  // Seen live: an lbw announced as "caught lbw".
+  it('accepts only the way the batter was really out', () => {
+    const said = {
+      caught: 'Caught! What a moment.', bowled: 'Bowled him, a huge wicket.', lbw: 'Given lbw, a huge wicket.',
+      stumped: 'Stumped, and off goes the batter.', runout: 'Run out! What a mix-up.',
+    } as const;
+    for (const kind of Object.keys(said) as (keyof typeof said)[]) {
+      const out = { ...ball('wicket'), wicket: { kind, batter: striker, fielder: null } };
+      for (const [other, line] of Object.entries(said)) expect(isGrounded(line, out), `${line} for ${kind}`).toBe(other === kind);
+      expect(isGrounded('OUT! A big moment in this match.', out), kind).toBe(true);
+    }
+    const lbw = { ...ball('wicket'), wicket: { kind: 'lbw' as const, batter: striker, fielder: null } };
+    expect(isGrounded('OUT! He is caught lbw and has to head back.', lbw)).toBe(false);
+  });
   it('rejects invented facts', () => {
     expect(isGrounded(`${surname} moves to 50 with that one`, ball('four'))).toBe(false);
     expect(isGrounded('That is six, enormous!', ball('four'))).toBe(false);

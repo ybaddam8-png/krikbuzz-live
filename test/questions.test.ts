@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerFrom, ballsBehind, guessMeaning, REFUSAL } from '../src/ask.js';
+import { answerFrom, ballsBehind, guessMeaning, readByCode, REFUSAL } from '../src/ask.js';
 import { applyBall, newMatch, type BallEvent } from '../src/scoring.js';
 import { nextDelivery, type Outcome } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
@@ -61,6 +61,15 @@ describe('answers the question that was asked', () => {
     ['What was the last ball?', /^The last ball was/],
     ['What is the current partnership?', /have added \d+ runs from \d+ balls/],
   ])('%s', (question, answer) => expect(ask(question)).toMatch(answer));
+});
+
+// Seen live: refused whenever the AI was slow, because "big" is not a word the keywords know.
+describe('a plain partnership question needs no AI', () => {
+  it.each(['How big is the current partnership?', 'What is the current stand worth?', 'How long is the partnership?',
+    'What is the partnership worth right now?', "What's the current partnership?", 'current partnership'])(
+    '%s', (question) => expect(readByCode(question)?.intent).toBe('partnership'));
+  it.each(['How big was the last six?', 'How long was that six?', 'What is the highest partnership?', 'How big is the first innings partnership?'])(
+    'does not take %s for one', (question) => expect(readByCode(question)?.intent).not.toBe('partnership'));
 });
 
 describe('refuses what the data cannot answer, and never answers something else instead', () => {

@@ -50,6 +50,9 @@ export function findTeam(text: string): string | null {
 // Things the balls cannot tell, or that no answer below is for.
 const NOT_IN_DATA = /\bkm\b|kmph|kph|km\/h|speed|how fast|how far|distance|average|career|season|yesterday|(last|previous) (match|game)|(second|third|2nd|3rd)[ -](highest|best|top|most)|(highest|best|biggest) partnership/;
 
+// "How big is the current partnership?" and its like, with nothing else in them.
+const PLAIN_PARTNERSHIP = /^(?:(?:what(?: is| s)?|how (?:big|long|much) is) )?(?:the )?(?:(?:current|present|ongoing) )?(?:partnership|stand)(?: (?:worth|now|right now|so far))*$/;
+
 // What can be counted over any part of the match. Order matters: "leg byes" before "byes".
 const SUBJECTS: [Meaning['intent'], RegExp][] = [
   ['boundaries', /\bboundar(y|ies)\b/], ['fours', /\bfours?\b|\bchauk[ae]\b|\b4'?s\b/], ['sixes', /\bsix(es)?\b|\bchh?akk?[ae]\b|\b6'?s\b/],
@@ -81,6 +84,7 @@ export function readByCode(question: string): Meaning | null {
   const meaning = (intent: Meaning['intent'], more: Partial<Meaning> = {}): Meaning => ({ intent, player: null, over: null, team, scope, ...more });
   const refuse = meaning('unknown');
   if (NOT_IN_DATA.test(q)) return refuse;
+  if (PLAIN_PARTNERSHIP.test(q.replace(/[^\p{L}]+/gu, ' ').trim())) return meaning('partnership');
   // A word nobody here knows may change the question, such as a name that is not in this match.
   if (!allKnown(q)) return null;
   if (scope.unreadable) return refuse;
