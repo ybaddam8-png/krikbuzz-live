@@ -79,8 +79,7 @@ const groqText = (value: string) => ({ choices: [{ message: { content: value } }
 const geminiDown = (status = 503) => vi.fn(async (url: string, _init: RequestInit) => new Response(
   JSON.stringify(url.includes('groq') ? groqText('{"ok":true}') : {}), { status: url.includes('groq') ? 200 : status }));
 const urls = (fetchFn: { mock: { calls: unknown[][] } }) => fetchFn.mock.calls.map(([url]) => String(url));
-const withGroq = (fetchFn: unknown) => createGemini('k', fetchFn as typeof fetch, { groq: 'groq-key' });
-const withBoth = (fetchFn: unknown) => createGemini('k', fetchFn as typeof fetch, { groq: 'groq-key', openrouter: 'or-key' });
+const withGroq = (fetchFn: unknown) => createGemini('k', fetchFn as typeof fetch, 'groq-key');
 
 it.each(['moderation', 'ask'] as const)('asks Groq for %s once both Gemini models have failed', async (job) => {
   const fetchFn = geminiDown();
@@ -122,23 +121,4 @@ it('still has time for Groq when Gemini never answers', async () => {
     if (url.includes('groq')) resolve(new Response(JSON.stringify(groqText('{"ok":true}'))));
   }));
   expect(await withGroq(fetchFn).json('moderation', 'x', shape, 1700)).toEqual({ ok: true });
-});
-
-it('asks OpenRouter after Groq, only of providers that keep nothing', async () => {
-  const fetchFn = vi.fn(async (url: string, _init: RequestInit) => (url.includes('openrouter')
-    ? new Response(JSON.stringify(groqText('```json\n{"ok":true}\n```'))) : new Response('{}', { status: 503 })));
-  expect(await withBoth(fetchFn).json('moderation', 'hello', shape, 1000)).toEqual({ ok: true });
-  expect(urls(fetchFn).map((u) => new URL(u).hostname.split('.').at(-2))).toEqual(['googleapis', 'googleapis', 'groq', 'openrouter']);
-  const [url, init] = fetchFn.mock.calls[3]!;
-  expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
-  expect(init.headers).toMatchObject({ Authorization: 'Bearer or-key' });
-  expect(JSON.parse(init.body as string)).toMatchObject({ model: 'openrouter/free', provider: { data_collection: 'deny' } });
-});
-it('works with an OpenRouter key alone, and keeps to its share of a small free plan', async () => {
-  const fetchFn = vi.fn(async (url: string) => (url.includes('openrouter')
-    ? new Response(JSON.stringify(groqText('{"ok":true}'))) : new Response('{}', { status: 503 })));
-  const llm = createGemini('k', fetchFn as unknown as typeof fetch, { openrouter: 'or-key' });
-  expect(await llm.json('ask', 'x', shape, 1000)).toEqual({ ok: true });
-  expect(urls(fetchFn).some((u) => u.includes('groq'))).toBe(false);
-  await expect(llm.json('commentary', 'x', shape, 1000)).rejects.toThrow('503');
 });

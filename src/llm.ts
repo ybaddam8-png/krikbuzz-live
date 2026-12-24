@@ -14,26 +14,13 @@ const PER_MINUTE = { moderation: 9, ask: 6, commentary: 5 };
 
 export type Job = keyof typeof DAILY_SHARE;
 
-// Other companies' free services, asked in turn only when both Gemini models have failed or are out of
-// calls. Their free plans are small, so most calls go to chat checks. Commentary has templates to fall
-// back on and gets none.
-const BACKUPS = {
-  groq: {
-    url: 'https://api.groq.com/openai/v1/chat/completions',
-    model: 'openai/gpt-oss-120b',
-    share: { commentary: 0, moderation: 80, ask: 20 }, // of 100 a day, console.groq.com/docs/rate-limits
-    extra: { reasoning_effort: 'low', include_reasoning: false },
-  },
-  openrouter: {
-    url: 'https://openrouter.ai/api/v1/chat/completions',
-    model: 'openrouter/free', // whichever free model is up, as they come and go
-    share: { commentary: 0, moderation: 40, ask: 10 }, // of 50 a day, openrouter.ai/docs/api_reference/limits
-    extra: { provider: { data_collection: 'deny' } }, // fans' words must not train anyone's model
-  },
-} satisfies Record<string, { url: string; model: string; share: Record<Job, number>; extra: object }>;
-
-type Backup = keyof typeof BACKUPS;
-const BACKUP_TIMEOUT_MS = 4000; // their own limit, as a Gemini that never answers has used up the first
+// Groq is another company's free service, asked only when both Gemini models have failed or are out of
+// calls. Its free plan allows 10 calls a minute and 100 a day (console.groq.com/docs/rate-limits), so
+// most go to chat checks. Commentary has templates to fall back on and gets none.
+const GROQ_MODEL = 'openai/gpt-oss-120b';
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_SHARE: Record<Job, number> = { commentary: 0, moderation: 80, ask: 20 };
+const GROQ_TIMEOUT_MS = 4000; // its own limit, as a Gemini that never answers has used up the first
 
 // A fan is waiting on these two, so after this long the backup is asked as well and the first answer wins.
 // Commentary is written ahead of time and is slow by nature, so it moves on only after a failure.
@@ -47,8 +34,8 @@ export interface Llm {
   json<T>(job: Job, prompt: string, shape: z.ZodType<T>, timeoutMs: number): Promise<T>;
 }
 
-/** Gemini, with the other services behind it for whichever keys are given. */
-export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch, keys: Partial<Record<Backup, string>> = {}): Llm {
+/** Gemini, with Groq behind it when a Groq key is given. */
+export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch, groqKey?: string): Llm {
   const budgets = new Map<string, { day: string; used: Record<Job, number>; recent: number[] }>();
 
   function spend(model: string, job: Job, share: Record<Job, number> = DAILY_SHARE) {
@@ -93,28 +80,26 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch, keys
         return shape.parse(JSON.parse(text)); // never trust the shape, even though we asked for it
       }
 
-      async function callBackup(name: Backup): Promise<T> {
-        const { url, model, share, extra } = BACKUPS[name];
-        spend(name, job, share);
-        const res = await fetchFn(url, {
+      async function callGroq(): Promise<T> {
+        spend(GROQ_MODEL, job, GROQ_SHARE);
+        const res = await fetchFn(GROQ_URL, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${keys[name]}` },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
           body: JSON.stringify({
-            model,
+            model: GROQ_MODEL,
             messages: [
               { role: 'system', content: `Reply with JSON only, matching this JSON schema: ${JSON.stringify(schema)}` },
               { role: 'user', content: prompt },
             ],
             response_format: { type: 'json_object' },
-            ...extra,
+            reasoning_effort: 'low',
+            include_reasoning: false,
           }),
-          signal: AbortSignal.timeout(BACKUP_TIMEOUT_MS),
+          signal: AbortSignal.timeout(GROQ_TIMEOUT_MS),
         });
-        if (!res.ok) throw new Error(`${name} answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
+        if (!res.ok) throw new Error(`Groq answered ${res.status}: ${(await res.text()).slice(0, 300)}`);
         const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-        const content = body.choices?.[0]?.message?.content ?? '';
-        // Some free models wrap the JSON in a code fence, so take it from the first brace to the last.
-        return shape.parse(JSON.parse(content.slice(content.indexOf('{'), content.lastIndexOf('}') + 1)));
+        return shape.parse(JSON.parse(body.choices?.[0]?.message?.content ?? ''));
       }
 
       // Ask the first model. Ask the backup when the first one fails, or is slow and a fan is waiting.
@@ -136,20 +121,16 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch, keys
               clearTimeout(slow);
               reject(err);
             } else if (!backedUp) backUp();
-            else if (!waiting) void lastResort();
+            else if (!waiting) lastResort();
           });
         };
-        // Both Gemini models have failed. If the others fail too, the caller hears what Gemini said.
-        const lastResort = async () => {
-          for (const name of Object.keys(BACKUPS) as Backup[]) {
-            if (!keys[name] || !BACKUPS[name].share[job]) continue;
-            try {
-              return resolve(await callBackup(name));
-            } catch (err) {
-              console.error((err as Error).message);
-            }
-          }
-          reject(errors[0]);
+        // Both Gemini models have failed. If Groq fails too, the caller hears what Gemini said.
+        const lastResort = () => {
+          if (!groqKey || !GROQ_SHARE[job]) return reject(errors[0]);
+          callGroq().then(resolve, (err: unknown) => {
+            console.error((err as Error).message);
+            reject(errors[0]);
+          });
         };
         const backUp = () => {
           clearTimeout(slow);
