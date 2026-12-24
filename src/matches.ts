@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type pg from 'pg';
 import { commentaryFor, summariseInnings, type InningsSummary } from './commentary.js';
 import { inTransaction, notify } from './db.js';
@@ -21,9 +22,10 @@ export async function seedDemoMatch(pool: pg.Pool, oversPerInnings: number) {
 /**
  * Bowl one ball. The ball and the new match state are saved together, so the feed has no gaps.
  * FOR UPDATE makes a second caller (an admin, or another server) wait its turn for the next seq.
+ * A ball started before `dueAt` is committed, and so sent to fans, only when that time comes.
  */
 export async function bowl(
-  pool: pg.Pool, matchId: string, keepRounds: number, forced?: Outcome,
+  pool: pg.Pool, matchId: string, keepRounds: number, forced?: Outcome, dueAt = 0,
 ): Promise<LiveBall | null> {
   return inTransaction(pool, async (tx) => {
     const { rows } = await tx.query<{ state: MatchState; seed: string }>(
@@ -31,7 +33,7 @@ export async function bowl(
     if (!rows[0]) return null;
     const { state, seed } = rows[0];
     const { event, next } = applyBall(state, matchId, nextDelivery(state, rngFor(seed, state.lastSeq + 1), forced));
-    const ball: LiveBall = { ...event, ...(await commentaryFor(tx, event)), at: Date.now() };
+    const ball: LiveBall = { ...event, ...(await commentaryFor(tx, event)), at: Math.max(Date.now(), dueAt) };
     await tx.query('INSERT INTO balls (match_id, seq, round, innings, event) VALUES ($1, $2, $3, $4, $5)',
       [matchId, event.seq, event.round, event.innings, ball]);
     await tx.query('UPDATE matches SET state = $2 WHERE id = $1', [matchId, next]);
@@ -43,6 +45,8 @@ export async function bowl(
       await tx.query('DELETE FROM balls WHERE match_id = $1 AND round <= $2', [matchId, next.round - keepRounds]);
       await tx.query('DELETE FROM innings_summaries WHERE match_id = $1 AND round <= $2', [matchId, next.round - keepRounds]);
     }
+    // Everything is saved but not committed. A timer can fire a millisecond early, hence the loop.
+    while (Date.now() < ball.at) await sleep(ball.at - Date.now());
     return ball;
   });
 }

@@ -33,6 +33,9 @@ describe('grounding', () => {
     const lbw = { ...ball('wicket'), wicket: { kind: 'lbw' as const, batter: striker, fielder: null } };
     expect(isGrounded('OUT! He is caught lbw and has to head back.', lbw)).toBe(false);
   });
+  // Seen live: "down the leg side", when the data has no side.
+  it.each(['Sprayed down the leg side.', 'Too wide outside the off side.', 'That one drifts down leg.', 'Wide on the legside.'])(
+    'rejects "%s"', (line) => expect(isGrounded(line, ball('wide'))).toBe(false));
   it('rejects invented facts', () => {
     expect(isGrounded(`${surname} moves to 50 with that one`, ball('four'))).toBe(false);
     expect(isGrounded('That is six, enormous!', ball('four'))).toBe(false);

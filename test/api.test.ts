@@ -183,6 +183,26 @@ it('runs one ticker at a time and hands over when the leader stops', async () =>
   await stopB();
 });
 
+// Seen live: about one ball in 600 was stored 0.4 to 0.5 seconds after its beat.
+it('starts each ball before its time, so a slow save does not make it late', async () => {
+  const slow = await pool.connect();
+  await slow.query('BEGIN');
+  await slow.query("SELECT 1 FROM matches WHERE id = 'demo' FOR UPDATE"); // the save has to wait
+  setTimeout(() => void slow.query('COMMIT').then(() => slow.release()), 300);
+  const due = Date.now() + 500;
+  const ball = (await bowl(pool, 'demo', 3, undefined, due))!;
+  expect(ball.at).toBe(due);
+  expect(Date.now()).toBeGreaterThanOrEqual(due); // and it is not sent early
+});
+it('keeps the beat on the publish times, half a second after each start', async () => {
+  const calls: { started: number; due: number }[] = [];
+  const stop = startTicker(url, 1200, async (due) => calls.push({ started: Date.now(), due }));
+  await expect.poll(() => calls.length, { timeout: 5000 }).toBeGreaterThan(2);
+  await stop();
+  for (const c of calls) expect(c.due - c.started).toBeGreaterThan(400);
+  expect([calls[1]!.due - calls[0]!.due, calls[2]!.due - calls[1]!.due]).toEqual([1200, 1200]);
+});
+
 describe('a rush of fans', () => {
   it('shares one reading of the match, in plain or compressed form', async () => {
     const api = createApi(null, 3, { freshMs: 60_000 });

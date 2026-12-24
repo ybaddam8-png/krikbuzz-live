@@ -14,10 +14,11 @@ flowchart LR
 
 ## How one ball is made
 
-1. `src/ticker.ts` fires every 2.7 seconds.
+1. `src/ticker.ts` keeps a beat of 2.7 seconds, and starts each ball half a second before it is due.
 2. `bowl()` in `src/matches.ts` opens a transaction and locks the match row.
 3. `src/simulator.ts` invents a delivery, and `src/scoring.ts` works out the new score.
 4. The ball and the new match state are saved together. If either fails, neither is saved.
+5. The transaction is committed when the ball is due, and only then do fans get it. A save that is slow by less than half a second is never seen as a late ball.
 
 The row lock means two callers can never take the same `seq`, and a crash can never leave a gap.
 

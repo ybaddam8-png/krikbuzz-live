@@ -31,8 +31,8 @@ const stopPublishing = config.REDIS_URL ? await publishToRedis(config.REDIS_URL)
 const hub = await createHub(pool, server, config.DATABASE_URL, config.REDIS_URL);
 
 // Saving a ball also announces it through Postgres or Redis, and the hub sends it on to the fans.
-const bowlBall = async (matchId: string) => {
-  const ball = await bowl(pool, matchId, config.KEEP_ROUNDS);
+const bowlBall = async (matchId: string, dueAt?: number) => {
+  const ball = await bowl(pool, matchId, config.KEEP_ROUNDS, undefined, dueAt);
   // Only the server that bowled sends alerts, so nobody gets two. Not awaited: a ball never waits.
   if (ball?.wicket) sendWicketAlert(pool, ball).catch((err: Error) => console.error('wicket alerts failed:', err.message));
   return ball;
@@ -44,8 +44,8 @@ server.on('request', createApp({
 }));
 server.listen(config.PORT, () => console.log(`Krikbuzz Live is on port ${config.PORT}`));
 const planCommentary = llm && createPlanner(pool, llm, DEMO_MATCH);
-const stopTicker = startTicker(config.DATABASE_URL, config.BALL_INTERVAL_MS, async () => {
-  await bowlBall(DEMO_MATCH);
+const stopTicker = startTicker(config.DATABASE_URL, config.BALL_INTERVAL_MS, async (dueAt) => {
+  await bowlBall(DEMO_MATCH, dueAt);
   void planCommentary?.(); // not awaited, so a slow AI can never hold up the next ball
 });
 
