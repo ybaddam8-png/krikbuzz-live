@@ -40,6 +40,12 @@ describe('abuse the first list missed', () => {
     'does not take %s for that', (text) => expect(screen(text)).toBeNull());
   it.each(['Come on Hawks!', 'What a shot!', 'Go Monsoons 🔥', 'kya shot hai bhai', 'Aarav Kulkarni is superb', 'hello 3', 'test message 2'])(
     'knows %s is a simple cheer', (text) => expect(isSimpleCheer(text)).toBe(true));
+  // Held on the live site while the AI's minute of calls was used up.
+  it.each(['Last 10 balls: 1 4 6 0 1 1 2 4 6 1', 'Need 455 to win', 'Need 42 off 18 to win', 'Terrible over, wake up lads',
+    'they need 20 more from 12 balls', '2 wickets left', 'bad over'])(
+    'lets the match talk "%s" through without the AI', (text) => expect(isSimpleCheer(text)).toBe(true));
+  it.each(['you are terrible', 'you terrible lads', 'wake up you', 'they are bad', 'he is so slow', 'u r bad', 'go back up north'])(
+    'holds "%s" for the AI, as it could be aimed at someone', (text) => expect(isSimpleCheer(text)).toBe(false));
   it.each(['your family is trash', 'go back home', 'you are ugly', 'fuck', 'the umpire is paid by them'])(
     'does not treat %s as a cheer', (text) => expect(isSimpleCheer(text)).toBe(false));
 });

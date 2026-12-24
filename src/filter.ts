@@ -99,17 +99,26 @@ export function screen(text: string, kind: 'chat' | 'name' = 'chat'): Refusal | 
 
 export const hasBlockedWord = (text: string) => screen(text) === 'abusive';
 
-// When the AI cannot answer, only messages made of these words are posted. Nothing abusive can be
-// built from them, so the chat stays safe and stays open.
+// When the AI cannot answer, only messages made of these words are posted. No abuse can be built
+// from them, so the chat stays safe and stays open.
 const CHEER_WORDS = new Set([
   ...`a an the go come on what shot six sixer four wicket out not great good nice well bowled played catch run runs over overs ball match game team
   win won winning today now this that is are was will we i you it he they to of for in by at and or so very too just
   hi hello hey everyone all guys lets let s yes wow amazing super brilliant superb awesome fantastic love best big huge boundary century fifty
   batting bowling fielding chase target score last next first final again please thanks thank congrats congratulations hope can do
   test testing message check phone laptop finished hai kya bhai mast zabardast shandar chalo jeet jeetega jeetenge aaja wah waah maza aa gaya
-  accha acha bahut yaar dekho chauka chakka monsoons hawks mumbai hyderabad mum hyd शानदार वाह बहुत अच्छा`.split(/\s+/),
+  accha acha bahut yaar dekho chauka chakka monsoons hawks mumbai hyderabad mum hyd शानदार वाह बहुत अच्छा
+  need needs needed balls left off from more required rate wickets sixes fours dot single`.split(/\s+/),
   ...TEAMS.flatMap((team) => team.players).flatMap((name) => name.toLowerCase().split(' ')),
 ].map((word) => word.normalize('NFKD')));
 
-export const isSimpleCheer = (text: string) =>
-  screen(text) === null && readings(text)[0]!.split(' ').every((word) => !word || /^\d+$/.test(word) || CHEER_WORDS.has(word));
+// Grumbling about play, allowed only when nobody is addressed, so it cannot be turned on a person.
+const GRUMBLE_WORDS = new Set('terrible bad poor slow tight wake up lads boys'.split(' '));
+const ADDRESSED = new Set(['you', 'he', 'she', 'they', 'them']);
+
+export function isSimpleCheer(text: string): boolean {
+  if (screen(text) !== null) return false;
+  const words = readings(text)[0]!.split(' ').filter(Boolean);
+  const aimed = words.some((word) => ADDRESSED.has(word));
+  return words.every((word) => /^\d+$/.test(word) || CHEER_WORDS.has(word) || (!aimed && GRUMBLE_WORDS.has(word)));
+}
