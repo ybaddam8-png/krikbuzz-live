@@ -59,6 +59,8 @@ it('says whether a reconnect brought back every ball once', () => {
   expect(caughtUp(list.filter((b) => b.seq !== 4), { from: 2, to: 6 })!.whole).toBe(false);
   expect(caughtUp([...list.slice(0, 4), ...list.slice(3)], { from: 2, to: 6 })!.whole).toBe(false);
   expect(caughtUp(list.slice(4), { from: 2, to: 6 })!.whole).toBe(true); // a new match began while away
+  // A new match began just as we rejoined, so none of the missed balls is on screen. Nothing was lost.
+  expect(caughtUp(list.slice(7), { from: 2, to: 6 })).toEqual({ got: [], whole: true });
 });
 
 it('marks the batter who faces the next ball, and nobody when a new one is coming in', () => {

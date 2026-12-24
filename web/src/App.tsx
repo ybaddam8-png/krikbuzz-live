@@ -136,7 +136,7 @@ export function App() {
       {/* Under the slider, so its buttons do not move under a finger when the notice appears. */}
       {rewoundNotice}
       {!rewound && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
-      {!rewound && !isOffline && <ReconnectTest balls={balls} drill={drill} onStart={testReconnect} />}
+      {!rewound && !isOffline && <ReconnectTest drill={drill} onStart={testReconnect} />}
       {!rewound && (summary
         ? <Summary summary={summary} last={last} />
         : <p className="no-summary">A summary appears here when the innings ends.</p>)}

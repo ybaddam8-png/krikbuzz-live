@@ -33,7 +33,7 @@ export function caughtUp(balls: LiveBall[], { from, to }: Away) {
   if (!balls.length || balls.at(-1)!.seq < to) return null;
   const got = balls.filter((b) => b.seq > from && b.seq <= to);
   const first = Math.max(from + 1, balls[0]!.seq); // the list starts again with each match
-  return { got, whole: got.length === to - first + 1 && got.every((b, i) => b.seq === first + i) };
+  return { got, whole: got.length === Math.max(to - first + 1, 0) && got.every((b, i) => b.seq === first + i) };
 }
 
 /** The first and last ball missed. `from` is the last ball seen before the connection was lost. */

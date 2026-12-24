@@ -4,7 +4,7 @@ import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { LeaderboardRow } from '../../src/predictions.js';
 import { api } from './api.js';
-import { addBalls, mergeMessages, retryDelay, type Away } from './feed.js';
+import { addBalls, caughtUp, mergeMessages, retryDelay, type Away } from './feed.js';
 
 export type Connection = 'loading' | 'live' | 'reconnecting' | 'failed';
 interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; lastSeq: number; latestSummary: InningsSummary | null }
@@ -21,7 +21,7 @@ interface SavedMatch { balls: LiveBall[]; info: MatchInfo; summary: InningsSumma
 const savedKey = (matchId: string) => `match-v1:${matchId}`; // raise the number when the shape of a ball changes
 
 /** A disconnection made on purpose: the last ball seen before it, and the last one missed once we are back. */
-export interface Drill { from: number; to?: number }
+export interface Drill { from: number; to?: number; result?: NonNullable<ReturnType<typeof caughtUp>> }
 
 const DRILL_MS = 11_000; // long enough to miss about four balls
 const MIN_MISSED = 4; // a shorter gap is not worth a card
@@ -149,6 +149,13 @@ export function useMatch(matchId: string) {
   useEffect(() => {
     if (balls.length > 0) localStorage.setItem(savedKey(matchId), JSON.stringify({ balls, info, summary }));
   }, [matchId, balls, info, summary]);
+
+  // Worked out once, as soon as the balls are here. A later match starts a new list, without them.
+  useEffect(() => {
+    if (drill?.to === undefined || drill.result) return;
+    const result = caughtUp(balls, { from: drill.from, to: drill.to });
+    if (result) setDrill({ ...drill, result });
+  }, [balls, drill]);
 
   const tryAgain = () => { setConnection('loading'); setRun((n) => n + 1); };
   const shown = balls.length === 0 && connection === 'failed' && saved ? saved : { balls, info, summary };
