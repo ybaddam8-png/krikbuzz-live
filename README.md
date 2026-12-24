@@ -11,7 +11,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.7 seconds, fo
 | M3 WebSocket fan-out and replay | Working |
 | M4 Predictions and leaderboard | Working |
 | M5 Fan chat | Working |
-| M6 AI commentary and Ask the match | Working. Tried with the real Gemini key: Ask and moderation answer correctly, and AI commentary runs on the live site. Plain commentary takes over when Gemini is busy |
+| M6 AI commentary and Ask the match | Working. Tried with the real Gemini key: Ask and moderation answer correctly, and AI commentary runs on the live site. Plain commentary takes over when Gemini is busy. With their keys, chat checks and Ask go to Groq, then OpenRouter, when Gemini cannot answer |
 | G2 Innings summary with 3 highlights | Working. Tap "3 highlights" under the summary on the Live tab. The highlights are always worked out from the balls. The AI wording has only been tested with a stand-in AI |
 | M7 Mobile UI | Working: score, ball feed, scorecard, login, predictions, leaderboard, chat, Ask and innings summary |
 | G1 Hub on several servers | Working with Redis pub/sub when `REDIS_URL` is set, tested with two servers in CI. The live site has one server and uses Postgres `NOTIFY`, so it needs no Redis |
@@ -130,6 +130,13 @@ scripts/azure-setup.sh centralindia   # once; use a region your subscription all
 scripts/azure-deploy.sh               # every time you want to ship
 ```
 
+Optional, once: the backup AI services. Make free keys at https://console.groq.com/keys and https://openrouter.ai (add no card or credit). Then check them and hand them to the app. The keys are asked for without being shown.
+
+```bash
+source .azure.env && read -rsp 'Groq key: ' GROQ_API_KEY && echo && read -rsp 'OpenRouter key: ' OPENROUTER_API_KEY && echo && export GROQ_API_KEY OPENROUTER_API_KEY && npx tsx scripts/check-backups.ts
+az webapp config appsettings set -g krikbuzz -n "$APP" --settings GROQ_API_KEY="$GROQ_API_KEY" OPENROUTER_API_KEY="$OPENROUTER_API_KEY" --output none; unset GROQ_API_KEY OPENROUTER_API_KEY
+```
+
 ## Choices the brief left open
 
 - **Overs count from 0.** The ball shown as `4.3` has `over: 4`.
@@ -171,6 +178,7 @@ Only balls have a `seq`.
 | 22 Dec | Claude Code | Predictions, locking, points, leaderboard | Tests that race predictions against the first ball of an over |
 | 22 Dec | Claude Code | Chat, moderation, commentary, Ask, innings summary | Tests with a stand-in AI that lies, fails and gets blocked. A probe of the real Gemini address showed the documented `mimeType` value was refused, so it was corrected |
 | Live | Gemini 3.5 Flash-Lite | Commentary, summaries, moderation, sorting Ask questions | Code checks every line against the ball data before a fan can see it |
+| Live, as a backup | gpt-oss-120b on Groq, then a free model on OpenRouter | Chat moderation and sorting Ask questions, only when Gemini cannot answer | The same checks as for Gemini |
 | 22 Dec | Claude Code | Live screen and scorecard | A phone-sized browser run: server killed, network cut, keyboard only, 320 to 768 px wide |
 | 22 Dec | Claude Code | Review of the Live screen: silent connection loss, a backup Gemini model, colour contrast | Paused the server so the connection went silent: before the fix the page never noticed, after it 10 seconds. axe scan in light and dark |
 | 22 Dec | Claude Code | Login, predictions and leaderboard screens | A test that the page opens the same over as the server on 300 balls. Two phone-sized browsers: guess on one, points appear on the other without a reload. axe scan, keyboard only |
@@ -192,6 +200,7 @@ Only balls have a `seq`.
 | 23 Dec | Claude Code | Wicket push notifications | Tests for who may be called, the saved subscriptions and dropping dead ones. A browser run delivered a test push to the service worker |
 | 24 Dec | Claude Code | Four fixes found by reading ten other entries: wrong or missing Ask answers, blocked WebSockets, one fan using up the AI, last match's winner and guessing during the last over. No code was copied | A failing test for each first. A browser run with the live connection blocked |
 | 24 Dec | Claude Code | Compared each screen with cricket sites: follow-up and more Ask questions, partnership, last wicket, over ends, maidens, and blank chat messages refused | Failing tests for the Ask and chat faults first, then phone and laptop screenshots |
+| 24 Dec | Claude Code | Two more free AI services (Groq, OpenRouter) behind Gemini, and the live score in the browser tab | Failing tests first, with stand-ins for every service |
 | 23 Dec | Claude Code | Match rewind | Tests that replaying the balls gives the same state the server had, and that Ask sees nothing later. A browser run at phone and laptop sizes |
 | 23 Dec | Claude Code | Ask keeps to the over, innings or bowler named, in English, Hindi and Hinglish; the Test reconnect button | 29 questions to the live site showed 6 answered something else. About 110 tests on a two-innings match, with each number counted again from the balls. A browser run of the button |
 | 23 Dec | Claude Code | A new look: an original drawing of a floodlit ground behind the score, white cards below, tabs at the bottom on phones | The browser check with axe, and screenshots of every tab at 320, 390, 1000 and 1440 px, light and dark, offline and unreachable |

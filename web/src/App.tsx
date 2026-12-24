@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { Session } from './api.js';
@@ -14,7 +14,7 @@ import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
 import { SlimScore } from './SlimScore.js';
 import { ThemeButton } from './ThemeButton.js';
-import { asOf, type Away, awayNews, lastMatchLine } from './feed.js';
+import { asOf, type Away, awayNews, lastMatchLine, tabTitle } from './feed.js';
 import { useMatch } from './useMatch.js';
 import { useReadAloud } from './useReadAloud.js';
 import { useWicketAlerts } from './useWicketAlerts.js';
@@ -51,6 +51,8 @@ export function App() {
   const freshSeq = useFreshSeq(last?.seq ?? 0, isLive, current);
   const aloud = useReadAloud(rewound ? undefined : last, freshSeq);
   const alerts = useWicketAlerts();
+
+  useEffect(() => { document.title = tabTitle(last, isLive); }, [last, isLive]);
 
   // A new tab starts at the top.
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [view]);

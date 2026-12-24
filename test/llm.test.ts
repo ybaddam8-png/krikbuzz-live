@@ -72,3 +72,73 @@ it('does not double up on commentary, which is slow by nature', async () => {
   const fetchFn = slowFirst();
   await expect(createGemini('k', fetchFn as unknown as typeof fetch).json('commentary', 'x', shape, 2000)).rejects.toThrow('timed out');
 });
+
+// A second free service, for when both Gemini models have failed or are out of calls.
+const groqText = (value: string) => ({ choices: [{ message: { content: value } }] });
+/** Gemini answers with this status; Groq answers ok. */
+const geminiDown = (status = 503) => vi.fn(async (url: string, _init: RequestInit) => new Response(
+  JSON.stringify(url.includes('groq') ? groqText('{"ok":true}') : {}), { status: url.includes('groq') ? 200 : status }));
+const urls = (fetchFn: { mock: { calls: unknown[][] } }) => fetchFn.mock.calls.map(([url]) => String(url));
+const withGroq = (fetchFn: unknown) => createGemini('k', fetchFn as typeof fetch, { groq: 'groq-key' });
+const withBoth = (fetchFn: unknown) => createGemini('k', fetchFn as typeof fetch, { groq: 'groq-key', openrouter: 'or-key' });
+
+it.each(['moderation', 'ask'] as const)('asks Groq for %s once both Gemini models have failed', async (job) => {
+  const fetchFn = geminiDown();
+  expect(await withGroq(fetchFn).json(job, 'hello', shape, 2000)).toEqual({ ok: true });
+  expect(urls(fetchFn)).toHaveLength(3);
+  const [url, init] = fetchFn.mock.calls[2]!;
+  expect(url).toBe('https://api.groq.com/openai/v1/chat/completions');
+  expect(init.headers).toMatchObject({ Authorization: 'Bearer groq-key' });
+  const sent = JSON.parse(init.body as string);
+  expect(sent).toMatchObject({ model: 'openai/gpt-oss-120b', response_format: { type: 'json_object' } });
+  expect(sent.messages.at(-1).content).toBe('hello');
+  expect(sent.messages[0].content).toContain('"ok"'); // the shape wanted
+});
+it('never asks Groq to overrule a refusal, or to write commentary', async () => {
+  const blocked = reply({ promptFeedback: { blockReason: 'SAFETY' } });
+  await expect(withGroq(blocked).json('moderation', 'x', shape, 1000)).rejects.toThrow(BlockedError);
+  expect(urls(blocked).some((u) => u.includes('groq'))).toBe(false);
+  const down = geminiDown();
+  await expect(withGroq(down).json('commentary', 'x', shape, 1000)).rejects.toThrow('503');
+  expect(urls(down).some((u) => u.includes('groq'))).toBe(false);
+});
+it('gives up with what Gemini said when Groq fails too, and checks its answer', async () => {
+  const fetchFn = vi.fn(async (url: string) => (url.includes('groq')
+    ? new Response(JSON.stringify(groqText('{"ok":"yes"}'))) : new Response('{}', { status: 503 })));
+  await expect(withGroq(fetchFn).json('moderation', 'x', shape, 1000)).rejects.toThrow('503');
+  expect(fetchFn).toHaveBeenCalledTimes(3);
+});
+it('uses Groq when Gemini is out of calls, within its own smaller limits', async () => {
+  const fetchFn = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes('groq') ? groqText('{"ok":true}') : text('{"ok":true}'))));
+  const llm = withGroq(fetchFn);
+  const results = await Promise.allSettled(Array.from({ length: 40 }, () => llm.json('moderation', 'x', shape, 1000)));
+  expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(27); // 9 a minute from each of the three
+  expect(urls(fetchFn).filter((u) => u.includes('groq'))).toHaveLength(9);
+});
+it('still has time for Groq when Gemini never answers', async () => {
+  const fetchFn = vi.fn((url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+    if (init.signal!.aborted) return reject(new Error('timed out'));
+    init.signal!.addEventListener('abort', () => reject(new Error('timed out')));
+    if (url.includes('groq')) resolve(new Response(JSON.stringify(groqText('{"ok":true}'))));
+  }));
+  expect(await withGroq(fetchFn).json('moderation', 'x', shape, 1700)).toEqual({ ok: true });
+});
+
+it('asks OpenRouter after Groq, only of providers that keep nothing', async () => {
+  const fetchFn = vi.fn(async (url: string, _init: RequestInit) => (url.includes('openrouter')
+    ? new Response(JSON.stringify(groqText('```json\n{"ok":true}\n```'))) : new Response('{}', { status: 503 })));
+  expect(await withBoth(fetchFn).json('moderation', 'hello', shape, 1000)).toEqual({ ok: true });
+  expect(urls(fetchFn).map((u) => new URL(u).hostname.split('.').at(-2))).toEqual(['googleapis', 'googleapis', 'groq', 'openrouter']);
+  const [url, init] = fetchFn.mock.calls[3]!;
+  expect(url).toBe('https://openrouter.ai/api/v1/chat/completions');
+  expect(init.headers).toMatchObject({ Authorization: 'Bearer or-key' });
+  expect(JSON.parse(init.body as string)).toMatchObject({ model: 'openrouter/free', provider: { data_collection: 'deny' } });
+});
+it('works with an OpenRouter key alone, and keeps to its share of a small free plan', async () => {
+  const fetchFn = vi.fn(async (url: string) => (url.includes('openrouter')
+    ? new Response(JSON.stringify(groqText('{"ok":true}'))) : new Response('{}', { status: 503 })));
+  const llm = createGemini('k', fetchFn as unknown as typeof fetch, { openrouter: 'or-key' });
+  expect(await llm.json('ask', 'x', shape, 1000)).toEqual({ ok: true });
+  expect(urls(fetchFn).some((u) => u.includes('groq'))).toBe(false);
+  await expect(llm.json('commentary', 'x', shape, 1000)).rejects.toThrow('503');
+});

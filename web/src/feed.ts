@@ -2,6 +2,7 @@ import type { ChatMessage } from '../../src/chat.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { Prediction } from '../../src/predictions.js';
 import { buildScorecard } from '../../src/scoring.js';
+import { TEAMS } from '../../src/teams.js';
 
 /** Add new balls in order. Repeats are ignored, and a new round starts a fresh match. */
 export function addBalls(balls: LiveBall[], incoming: LiveBall[]): LiveBall[] {
@@ -37,6 +38,14 @@ export function lastMatchLine(
 ): string | null {
   const cardSaysIt = card?.round === last.round - 1 && card.innings === 2;
   return last.result || cardSaysIt ? null : lastResult;
+}
+
+/** The browser tab's name, so a fan can follow the score from another tab. */
+export function tabTitle(last: LiveBall | undefined, isLive: boolean): string {
+  if (!last || !isLive) return 'Krikbuzz Live'; // an old score would mislead
+  const { runs, wickets, overs } = last.score;
+  const team = TEAMS.find((t) => t.name === last.battingTeam)!.short;
+  return `${runs}/${wickets} (${overs}) ${team} · Krikbuzz Live`;
 }
 
 /** The partnership now, and the last batter out in this innings. */

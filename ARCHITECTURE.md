@@ -108,7 +108,7 @@ The rate limit counts and saves a message under a per-fan lock, so sending twelv
 Moderation has layers, because no single one is enough:
 
 1. **Rules** (`src/filter.ts`), instant and free. They undo common disguises (look-alike letters, digits for letters, stars, spacing, stretching) and match abuse in English, Hindi, Hinglish, Telugu and Tamil. They also stop links, email addresses and phone numbers.
-2. **AI** for anything subtler. If the first model is slow, a second free one is asked too and the first answer counts.
+2. **AI** for anything subtler. If the first Gemini model is slow, a second free one is asked too and the first answer counts. When both fail or are out of calls, Groq and then OpenRouter, two other companies' free services, are asked, if their keys are set. They never overrule a Gemini refusal. OpenRouter picks a free model at random, so it comes last, and only providers that do not keep data are allowed. So a fan's message, a sign-up name or a question may be sent to Google, and in that case to Groq or OpenRouter.
 3. **When no AI can answer**, only messages made of known cheering words are posted and the rest are held. A safety check that fails must not let everything through, and the chat still works.
 4. **People:** any fan can report a message, and 3 reports take it down for everyone.
 5. **Repeat offenders:** 5 blocked messages in ten minutes means a 2-minute wait.
@@ -158,7 +158,7 @@ What I would do next, in this order:
 
 ## Trade-offs
 
-- **Chat stays open when the AI is down.** Closing it would punish every fan for an outage. The cost is that subtle abuse can get through until the AI is back.
+- **Chat narrows when no AI can answer.** Only known cheering words are posted, so an outage cannot let abuse through. The cost is that harmless messages are held until an AI is back; the backup services make that rarer.
 - **Postgres `NOTIFY` by default, Redis when asked.** `NOTIFY` is one less service to run and pay for, and Postgres itself guarantees that only saved events go out. Redis is the better choice at a much larger number of servers or messages, so it can be switched on with one setting.
 - **State as JSON.** The match state is always read and written whole, so one JSON column is simpler than twelve columns. The cost is that Postgres does not check its shape.
 - **One process.** It is simple to run and explain, but a restart pauses the feed for a moment. The ticker already uses a Postgres lock, so a second server could take over.

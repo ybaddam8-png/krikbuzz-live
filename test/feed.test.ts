@@ -6,7 +6,7 @@ import { applyBall, buildScorecard, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
 import { howOut, isShown, onStrike } from '../web/src/ballText.js';
-import { addBalls, asOf, atOverEnd, awayNews, caughtUp, lastMatchLine, mergeMessages, openOver, overSoFar, retryDelay, standNow } from '../web/src/feed.js';
+import { addBalls, asOf, atOverEnd, awayNews, caughtUp, lastMatchLine, mergeMessages, openOver, overSoFar, retryDelay, standNow, tabTitle } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
   .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
@@ -163,4 +163,12 @@ describe('what the match screen says about pairs and overs', () => {
     expect(notes.bowler).toEqual(card.bowling.find((b) => b.name === end.bowler));
     expect(notes.runs).toBe(innings.filter((b) => b.over === end.over).reduce((n, b) => n + b.totalRuns, 0));
   });
+});
+
+it('puts the live score in the tab title, and only while it is live', () => {
+  const b = balls[3]!;
+  const score = `${b.score.runs}/${b.score.wickets} (${b.score.overs}) MUM · Krikbuzz Live`;
+  expect(tabTitle(b, true)).toBe(score);
+  expect(tabTitle(b, false)).toBe('Krikbuzz Live'); // offline or reconnecting: an old score would mislead
+  expect(tabTitle(undefined, true)).toBe('Krikbuzz Live');
 });
