@@ -8,7 +8,7 @@ import { checkLogin, createDemoFan, createFan, createLoginLimit, createToken, re
 import { postMessage, recentMessages, reportMessage, type Moderator, type Verdict } from './chat.js';
 import { screen } from './filter.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
-import { BUCKETS, guessSplit, leaderboard, myPredictions, predict } from './predictions.js';
+import { BUCKETS, guessSplit, leaderboard, leaderboardRow, myPredictions, predict } from './predictions.js';
 import { pushKeys, subscribe, Subscription, Unsubscribe, unsubscribe } from './push.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -147,6 +147,12 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptio
   app.get('/api/matches/:id/leaderboard', async (req, res) => {
     if (!(await matchExists(req.params.id))) return void notFound(res);
     res.json({ leaderboard: await leaderboard(pool, req.params.id) });
+  });
+
+  // Apart from the list, because the list is sent to every fan at once.
+  app.get('/api/matches/:id/leaderboard/me', loggedIn, async (req, res) => {
+    if (!(await matchExists(String(req.params.id)))) return void notFound(res);
+    res.json({ row: await leaderboardRow(pool, String(req.params.id), res.locals.user.id) });
   });
 
   app.post('/api/matches/:id/chat', loggedIn, async (req, res) => {

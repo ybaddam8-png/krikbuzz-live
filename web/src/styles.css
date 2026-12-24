@@ -218,6 +218,7 @@ input { display: block; width: 100%; min-height: 48px; margin-top: var(--space-1
 .guesses .so-far:empty { display: none; }
 .rank { display: inline-block; min-width: 28px; font: 800 var(--text-l)/1 var(--display); }
 tr.me { background: var(--mine); }
+tr.below > * { border-top: 3px double var(--edge); } /* your own row, under the top 50 */
 
 .messages { display: flex; flex-direction: column; gap: var(--space-2); list-style: none; margin-top: var(--space-4); padding: 0; }
 .messages li { align-self: flex-start; max-width: 86%; padding: var(--space-2) var(--space-3); border-radius: var(--radius); border-bottom-left-radius: 2px; background: var(--fill); }

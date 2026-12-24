@@ -97,15 +97,25 @@ export async function guessSplit(pool: pg.Pool, matchId: string): Promise<GuessS
 
 export interface LeaderboardRow { rank: number; userId: string; name: string; points: number; predictions: number; correct: number }
 
-/** The top 50. A fan appears as soon as they predict, and equal points share a rank. */
+// Every fan who has guessed in a match, with their rank. Equal points share a rank.
+const RANKED = `SELECT rank() OVER (ORDER BY coalesce(sum(p.points), 0) DESC)::int AS rank,
+          u.id AS "userId", u.name,
+          coalesce(sum(p.points), 0)::int AS points,
+          count(*)::int AS predictions,
+          (count(*) FILTER (WHERE p.points = 10))::int AS correct,
+          min(p.id) AS joined
+     FROM predictions p JOIN users u ON u.id = p.user_id
+    WHERE p.match_id = $1 GROUP BY u.id`;
+const ROW = 'rank, "userId", name, points, predictions, correct';
+
+/** The top 50. A fan appears as soon as they predict. */
 export async function leaderboard(pool: pg.Pool, matchId: string) {
-  const { rows } = await pool.query<LeaderboardRow>(
-    `SELECT rank() OVER (ORDER BY coalesce(sum(p.points), 0) DESC)::int AS rank,
-            u.id AS "userId", u.name,
-            coalesce(sum(p.points), 0)::int AS points,
-            count(*)::int AS predictions,
-            (count(*) FILTER (WHERE p.points = 10))::int AS correct
-       FROM predictions p JOIN users u ON u.id = p.user_id
-      WHERE p.match_id = $1 GROUP BY u.id ORDER BY rank, min(p.id) LIMIT 50`, [matchId]);
+  const { rows } = await pool.query<LeaderboardRow>(`SELECT ${ROW} FROM (${RANKED}) b ORDER BY rank, joined LIMIT 50`, [matchId]);
   return rows;
+}
+
+/** One fan's own row, however far down they are, or null before their first guess. */
+export async function leaderboardRow(pool: pg.Pool, matchId: string, userId: string) {
+  const { rows } = await pool.query<LeaderboardRow>(`SELECT ${ROW} FROM (${RANKED}) b WHERE "userId" = $2`, [matchId, userId]);
+  return rows[0] ?? null;
 }

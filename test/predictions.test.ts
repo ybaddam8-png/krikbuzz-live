@@ -109,6 +109,21 @@ describe('api', () => {
     await bowlAll('dot', 'dot', 'dot', 'dot', 'dot'); // the over is done, and the next one is still open
     expect((await split()).over).toBe(0);
   });
+  it('tells a fan below the top 50 where they stand', async () => {
+    const own = async () => (await api.get('/api/matches/demo/leaderboard/me').set(fans[0]!)).body.row;
+    expect(await own()).toBeNull(); // no guess yet
+    // 60 fans who all did better, written straight in so that passwords are not hashed 60 times
+    await pool.query(`WITH others AS (INSERT INTO users (email, name, password_hash)
+        SELECT 'crowd' || n || '@example.com', 'Crowd ' || n, 'x' FROM generate_series(1, 60) n RETURNING id)
+      INSERT INTO predictions (match_id, user_id, round, innings, over_no, bucket, points)
+      SELECT 'demo', id, 1, 1, 0, '0-5', 10 FROM others`);
+    await guess(0, '11+');
+    expect((await table()).map((r) => r.name)).not.toContain('Asha');
+    expect(await own()).toMatchObject({ name: 'Asha', rank: 61, points: 0, predictions: 1 });
+    expect((await api.get('/api/matches/demo/leaderboard/me')).status).toBe(401);
+    expect((await api.get('/api/matches/none/leaderboard/me').set(fans[0]!)).status).toBe(404);
+    await pool.query("DELETE FROM predictions; DELETE FROM users WHERE email LIKE 'crowd%'");
+  });
   it('rejects bad input and strangers', async () => {
     expect((await guess(0, '7-9')).status).toBe(400);
     expect((await guess(0, '0-5', 2)).status).toBe(400);
