@@ -987,7 +987,11 @@ Question: ${JSON.stringify(question)}`, Meaning, 7000);
       // What it gave up on is not kept, because it may read the same question well next time.
       const guess = guessMeaning(question);
       if (meaning.intent === 'unknown') return /\S\s+(?:and|aur|&)\s/i.test(question) ? meaning : guess; // two things at once stay refused
-      if (guess.intent === 'player' && ABOUT_EVERYONE.has(meaning.intent) && !SUPERLATIVE.test(normalise(question))) return guess;
+      const player = findPlayer(question);
+      if (player && ABOUT_EVERYONE.has(meaning.intent) && !/\b(most|top|best|highest|lowest|worst|least|sabse)\b/i.test(question)) {
+        if (guess.intent === 'player') return guess;
+        if (/rate|economy/.test(meaning.intent)) return { intent: 'player', player, over: null };
+      }
       // The question counts one thing and the AI named another: the same.
       const subject = subjectOf(readScope(question).rest);
       if (subject && subject !== 'mixed' && COUNTED[meaning.intent] && meaning.intent !== subject) return guess;

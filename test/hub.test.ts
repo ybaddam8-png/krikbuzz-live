@@ -21,7 +21,7 @@ async function fan(query: string, on = server) {
   const balls: LiveBall[] = [];
   socket.on('message', (data) => balls.push(JSON.parse(String(data))));
   await new Promise((resolve, reject) => { socket.once('open', resolve); socket.once('error', reject); });
-  return { socket, balls, seqs: () => balls.map((b) => b.seq) };
+  return { socket, balls, seqs: () => balls.flatMap((b) => b.seq ?? []) }; // an innings summary has no seq
 }
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 

@@ -150,6 +150,9 @@ describe('api', () => {
     expect(await from(`Now what is the strike rate for ${bowler} right now?`)).toContain(bowler);
     meaning = { intent: 'best_economy', player: bowler, over: null };
     expect(await from(`${bowler} economy rate now please?`)).toContain(`${bowler} `);
+    // A word the keywords do not know, so only the name can be trusted.
+    meaning = { intent: 'strike_rate', player: null, over: null };
+    expect(await from(`How good has ${bowler} been?`)).toMatch(new RegExp(`^${bowler} has taken`));
   });
   it('reads by keywords what the AI gave up on, and asks the AI again next time', async () => {
     const from = async (question: string) =>
