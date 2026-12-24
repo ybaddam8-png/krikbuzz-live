@@ -28,12 +28,12 @@ GitHub runs every test below on each push, and then the load test and the browse
 
 | Item | Where it is proven |
 |---|---|
-| M1 Auth and roles | [`test/api.test.ts`](test/api.test.ts): passwords, forged and expired tokens, only an admin can simulate |
+| M1 Auth and roles | [`test/api.test.ts`](test/api.test.ts): passwords, forged and expired tokens, only an admin can simulate. The match goes on when a connection, a server or the clock lets it down |
 | M2 Live feed and scorecard | [`test/scoring.test.ts`](test/scoring.test.ts) and [`test/simulator.test.ts`](test/simulator.test.ts): the cricket rules, and 200 whole matches whose totals agree with their balls |
 | M3 Fan-out and replay | [`test/hub.test.ts`](test/hub.test.ts): 50 fans, and nothing lost or repeated when balls are bowled during a replay. [30 minutes on the live site](evidence/live-run-2026-12-23T1836.json) |
 | M4 Predictions and leaderboard | [`test/predictions.test.ts`](test/predictions.test.ts): locking at the first ball, scoring, two guesses sent together |
 | M5 Fan chat | [`test/chat.test.ts`](test/chat.test.ts): abuse, the rate limit, reports, what happens when the AI is down |
-| M6 Commentary and Ask | [`test/commentary.test.ts`](test/commentary.test.ts) refuses invented facts, [`test/questions.test.ts`](test/questions.test.ts) and [`test/ask.test.ts`](test/ask.test.ts) check what Ask answers and refuses |
+| M6 Commentary and Ask | [`test/commentary.test.ts`](test/commentary.test.ts) refuses invented facts, [`test/play.test.ts`](test/play.test.ts) shows that how a ball is played never changes the score, [`test/questions.test.ts`](test/questions.test.ts) and [`test/ask.test.ts`](test/ask.test.ts) check what Ask answers and refuses |
 | G2 Innings summary | [`test/commentary.test.ts`](test/commentary.test.ts) |
 | M7 Mobile UI | [`scripts/browser-check.ts`](scripts/browser-check.ts): every screen at phone and laptop size, with an accessibility scan |
 | G1 Several servers | [`test/redis.test.ts`](test/redis.test.ts) and [`test/hub.test.ts`](test/hub.test.ts) |
@@ -150,7 +150,7 @@ az webapp config appsettings set -g krikbuzz -n "$APP" --settings GROQ_API_KEY="
 - **"3 for the next one" means the bucket beside the right one, on either side.**
 - **A locked or repeated prediction returns 409**, with `code` set to `locked` or `duplicate`.
 - **An over cut short is scored on the runs it produced.** Guesses for overs that are never bowled earn 0.
-- **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts.
+- **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts The page opens on the match being played, which is `GET /leaderboard?match=current`.
 - **The chat limit counts blocked messages too**, so abuse cannot be used to flood the moderator.
 - **If the AI is down or no key is set, chat takes only simple cheers**, so nothing unchecked is posted. Commentary uses templates, and Ask uses keywords.
 - **Ask covers the current match**, plus who won the one before. It needs no login, and counts overs from 1 as fans do. "His" means the one player in the last question or its answer, and Ask says so when it cannot tell. "Sixes in the match" counts both innings, while an over with no innings named means the current one. When it cannot keep to the over, innings or bowler asked about, it refuses.
@@ -163,7 +163,7 @@ az webapp config appsettings set -g krikbuzz -n "$APP" --settings GROQ_API_KEY="
 | `type` | Sent when | Holds |
 |---|---|---|
 | `ball` | Every delivery | `seq`, the delivery, the new score and the commentary |
-| `leaderboard` | An over with predictions ends | The top 50 |
+| `leaderboard` | An over with predictions ends | The top 50 of all time, and of this match in `thisMatch` |
 | `chat` | A message passes moderation | The message and who sent it |
 | `summary` | An innings ends | A short text and 3 highlights |
 
@@ -206,3 +206,5 @@ Only balls have a `seq`.
 | 23 Dec | Claude Code | A new look: an original drawing of a floodlit ground behind the score, white cards below, tabs at the bottom on phones | The browser check with axe, and screenshots of every tab at 320, 390, 1000 and 1440 px, light and dark, offline and unreachable |
 | 24 Dec | Claude Code | A fan below the top 50 sees their own leaderboard row and rank | A test with 60 fans ahead of them, then the same in a browser at phone and laptop size |
 | 24 Dec | Claude Code | For a big crowd: replies and replays from memory, chat in groups, a wider reconnect wait, a switch-off order | Tests for each, then 1,000 fans arriving at once before and after, the load test and the browser check |
+| 24 Dec | Claude Code | The match recovers by itself. The live one had stopped for 14 minutes | A failing test for each way it could stop: a ball that never ends, a query with no answer, a stuck leader and a clock set back |
+| 24 Dec | Claude Code | Commentary knows the length, shot, place and fielder of each ball and repeats itself less; twelve more kinds of question for Ask; a leaderboard for this match; a faster first screen | A fingerprint shows that no score changed. Each question fails first. Three Lighthouse runs of the phone page on a private copy, 100 each |

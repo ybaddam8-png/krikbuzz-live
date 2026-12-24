@@ -4,7 +4,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import type { ChatMessage } from './chat.js';
 import { EVENT_CHANNEL } from './db.js';
 import { ballsSince, listMatches, type LiveBall } from './matches.js';
-import { leaderboard } from './predictions.js';
+import { leaderboard, matchBoard } from './predictions.js';
 import { subscribeToRedis } from './redis.js';
 
 const HEARTBEAT_MS = 25_000;
@@ -135,7 +135,7 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     if (event.type === 'chat-removed') room.chats = room.chats.filter((m) => m.id !== event.id);
     inOrder(room, async () => {
       // A leaderboard is too big for a notice, so each server reads the new one itself.
-      const extra = event.type === 'leaderboard' ? { leaderboard: await leaderboard(pool, event.matchId) } : {};
+      const extra = event.type === 'leaderboard' ? { leaderboard: await leaderboard(pool, event.matchId), thisMatch: await matchBoard(pool, event.matchId) } : {};
       toRoom(room, JSON.stringify({ ...event, ...extra }));
     });
   }

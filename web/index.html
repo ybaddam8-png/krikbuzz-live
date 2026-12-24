@@ -10,6 +10,10 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <link rel="icon" href="/ball.svg" type="image/svg+xml" />
+    <!-- Asked for at once, not after the script and the styles have loaded. The widths match useWide.ts. -->
+    <link rel="preload" href="/api/matches/demo" as="fetch" crossorigin />
+    <link rel="preload" href="/src/stadium-phone.webp" as="image" type="image/webp" media="(max-width: 999px)" />
+    <link rel="preload" href="/src/stadium.webp" as="image" type="image/webp" media="(min-width: 1000px)" />
     <script>document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'system';</script>
   </head>
   <body>

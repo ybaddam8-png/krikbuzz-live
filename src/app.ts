@@ -9,7 +9,7 @@ import { checkLogin, createDemoFan, createFan, createLoginLimit, createToken, re
 import { postMessage, recentMessages, reportMessage, type Moderator, type Verdict } from './chat.js';
 import { screen } from './filter.js';
 import { ballsSince, getMatch, listMatches, type LiveBall } from './matches.js';
-import { BUCKETS, guessSplit, leaderboard, leaderboardRow, myPredictions, predict } from './predictions.js';
+import { BUCKETS, guessSplit, leaderboard, leaderboardRow, matchBoard, myPredictions, predict, roundNow } from './predictions.js';
 import { pushKeys, subscribe, Subscription, Unsubscribe, unsubscribe } from './push.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
@@ -177,15 +177,19 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 
     res.json({ split: busy() >= 2 ? null : await guessSplit(pool, req.params.id) });
   });
 
+  // Every match so far, or with ?match=current only the one being played.
   app.get('/api/matches/:id/leaderboard', async (req, res) => {
     if (!(await matchExists(req.params.id))) return void notFound(res);
+    if (req.query.match === 'current') return void res.json(await matchBoard(pool, req.params.id));
     res.json({ leaderboard: await leaderboard(pool, req.params.id) });
   });
 
   // Apart from the list, because the list is sent to every fan at once.
   app.get('/api/matches/:id/leaderboard/me', loggedIn, async (req, res) => {
-    if (!(await matchExists(String(req.params.id)))) return void notFound(res);
-    res.json({ row: await leaderboardRow(pool, String(req.params.id), res.locals.user.id) });
+    const matchId = String(req.params.id);
+    if (!(await matchExists(matchId))) return void notFound(res);
+    const round = req.query.match === 'current' ? await roundNow(pool, matchId) : null;
+    res.json({ row: await leaderboardRow(pool, matchId, res.locals.user.id, round) });
   });
 
   app.post('/api/matches/:id/chat', loggedIn, async (req, res) => {

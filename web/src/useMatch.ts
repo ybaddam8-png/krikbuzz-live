@@ -2,7 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import type { ChatMessage } from '../../src/chat.js';
 import type { InningsSummary } from '../../src/commentary.js';
 import type { LiveBall } from '../../src/matches.js';
-import type { LeaderboardRow } from '../../src/predictions.js';
+import type { LeaderboardRow, MatchBoard } from '../../src/predictions.js';
 import { api } from './api.js';
 import { addBalls, caughtUp, mergeMessages, retryDelay, type Away } from './feed.js';
 
@@ -12,7 +12,7 @@ interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; 
 
 type LiveEvent =
   | LiveBall
-  | { type: 'leaderboard'; leaderboard: LeaderboardRow[] }
+  | ({ type: 'leaderboard' } & Boards)
   | { type: 'chats'; messages: ChatMessage[] }
   | { type: 'chat-removed'; id: string }
   | { type: 'crowd'; spreadMs: number }
@@ -29,13 +29,24 @@ const MIN_MISSED = 4; // a shorter gap is not worth a card
 const SILENCE_MS = 10_000; // a ball comes every 2.7 seconds, so silence means the connection is dead
 const POLL_MS = 2500;
 
+/** The leaderboard of every match so far, and of the one being played. */
+export interface Boards { leaderboard: LeaderboardRow[]; thisMatch: MatchBoard }
+
+export async function fetchBoards(matchId: string): Promise<Boards> {
+  const [all, thisMatch] = await Promise.all([
+    api<{ leaderboard: LeaderboardRow[] }>(`/matches/${matchId}/leaderboard`),
+    api<MatchBoard>(`/matches/${matchId}/leaderboard?match=current`),
+  ]);
+  return { ...all, thisMatch };
+}
+
 /** Follows one match. Every number on screen is worked out from the balls this returns. */
 export function useMatch(matchId: string) {
   const [balls, add] = useReducer(addBalls, []);
   const [messages, addMessages] = useReducer(mergeMessages, []);
   const [info, setInfo] = useState<MatchInfo | null>(null);
   const [connection, setConnection] = useState<Connection>('loading');
-  const [leaderboard, setLeaderboard] = useState<LeaderboardRow[] | null>(null);
+  const [leaderboard, setLeaderboard] = useState<Boards | null>(null);
   const [summary, setSummary] = useState<InningsSummary | null>(null);
   const [lastResult, setLastResult] = useState<string | null>(null); // of the newest match that has finished
   // What this phone saw last time. Shown only when the first connection fails.
@@ -106,7 +117,7 @@ export function useMatch(matchId: string) {
         spoke = true;
         stopPolling();
         const event = JSON.parse(message.data) as LiveEvent;
-        if (event.type === 'leaderboard') setLeaderboard(event.leaderboard);
+        if (event.type === 'leaderboard') setLeaderboard(event);
         if (event.type === 'chats') addMessages(event.messages);
         if (event.type === 'crowd') spreadMs = event.spreadMs;
         if (event.type === 'chat-removed') addMessages({ removed: event.id });
@@ -145,13 +156,13 @@ export function useMatch(matchId: string) {
         setConnection('polling');
         // The chat and the leaderboard change less, so they are fetched every fourth time.
         if (polls++ % 4 === 0) {
-          const [chat, board] = await Promise.all([
+          const [chat, boards] = await Promise.all([
             api<{ messages: ChatMessage[] }>(`/matches/${matchId}/chat`),
-            api<{ leaderboard: LeaderboardRow[] }>(`/matches/${matchId}/leaderboard`),
+            fetchBoards(matchId),
           ]);
           if (stopped || !polling) return;
           addMessages({ latest: chat.messages });
-          setLeaderboard(board.leaderboard);
+          setLeaderboard(boards);
         }
       } catch {
         if (stopped || !polling) return;

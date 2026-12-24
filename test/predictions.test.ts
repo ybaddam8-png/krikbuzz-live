@@ -142,6 +142,32 @@ describe('api', () => {
     expect((await api.get('/api/matches/none/leaderboard/me').set(fans[0]!)).status).toBe(404);
     await pool.query("DELETE FROM predictions; DELETE FROM users WHERE email LIKE 'crowd%'");
   });
+  it('keeps a board for the match being played, beside the one for all time', async () => {
+    const get = async (path: string, fan = 0) => (await api.get(`/api/matches/demo/leaderboard${path}`).set(fans[fan]!)).body;
+    const points = (rows: { name: string; points: number }[]) => rows.map((r) => [r.name, r.points]);
+    await pool.query('TRUNCATE predictions, balls, matches CASCADE');
+    await seedDemoMatch(pool, 1);
+    await guess(0, '0-5');
+    await bowlAll(...Array<Outcome>(6).fill('dot')); // first innings, and Asha is right
+    await guess(1, '0-5', 0, 2);
+    await bowlAll('dot', 'dot', 'dot', 'dot', 'dot', 'dot');
+    // The last points of a match show until the next one starts, although the match state has moved on.
+    const [asha, second] = (await table()).map((r) => r.name);
+    expect(await get('?match=current')).toMatchObject({ round: 1, leaderboard: [{ name: asha, points: 10 }, { name: second, points: 10 }] });
+
+    await bowlAll('dot');
+    expect(await get('?match=current')).toEqual({ round: 2, leaderboard: [] });
+    expect((await get('/me?match=current')).row).toBeNull();
+    await bowlAll('dot', 'dot', 'dot', 'dot', 'dot');
+    await guess(1, '11+', 0, 2);
+    expect(points((await get('?match=current')).leaderboard)).toEqual([[second, 0]]);
+    expect((await get('/me?match=current', 1)).row).toMatchObject({ rank: 1, points: 0, predictions: 1 });
+    // With no option the answer is as the brief asks: one list, of every match.
+    const all = await get('');
+    expect(Object.keys(all)).toEqual(['leaderboard']);
+    expect(points(all.leaderboard)).toEqual([[asha, 10], [second, 10]]);
+    expect((await get('/me', 1)).row).toMatchObject({ points: 10, predictions: 2 });
+  });
   it('rejects bad input and strangers', async () => {
     expect((await guess(0, '7-9')).status).toBe(400);
     expect((await guess(0, '0-5', 2)).status).toBe(400);

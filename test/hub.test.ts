@@ -113,7 +113,10 @@ it('sends the new leaderboard when an over with predictions ends', async () => {
   expect(await predict(pool, 'demo', user.id, { ...predictionWindow!, bucket: '6-10' })).toMatchObject({ points: null });
   const f = await fan('matchId=demo');
   while (!(await save()).overComplete);
-  await expect.poll(() => f.balls.at(-1)).toMatchObject({ type: 'leaderboard', leaderboard: [{ name: 'Priya', predictions: 1 }] });
+  await expect.poll(() => f.balls.at(-1)).toMatchObject({
+    type: 'leaderboard', leaderboard: [{ name: 'Priya', predictions: 1 }],
+    thisMatch: { round: f.balls.findLast((b) => b.type === 'ball')!.round, leaderboard: [{ name: 'Priya', predictions: 1 }] },
+  });
 });
 
 const event = (body: { type: string; matchId: string }) => inTransaction(pool, (tx) => notify(tx, body));
