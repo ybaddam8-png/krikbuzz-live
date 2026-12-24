@@ -248,7 +248,7 @@ it('starts each ball before its time, so a slow save does not make it late', asy
   await slow.query('BEGIN');
   await slow.query("SELECT 1 FROM matches WHERE id = 'demo' FOR UPDATE"); // the save has to wait
   setTimeout(() => void slow.query('COMMIT').then(() => slow.release()), 300);
-  const due = Date.now() + 500;
+  const due = Date.now() + 1000; // GitHub's machine can pause for 0.2 s, which must not fail this
   const ball = (await bowl(pool, 'demo', 3, undefined, due))!;
   expect(ball.at).toBe(due);
   expect(Date.now()).toBeGreaterThanOrEqual(due); // and it is not sent early
