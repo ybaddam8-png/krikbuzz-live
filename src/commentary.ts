@@ -7,6 +7,7 @@ import { TEAMS } from './teams.js';
 
 const PLAN_AHEAD = 200; // balls per AI call: 28,800 balls or more a day in fewer than 200 calls
 const REFILL_BELOW = 60; // ask for more when any of the next 60 balls has no line yet
+const REFUSED_RUN = 10; // this many balls in a row with no true line means the reply went wrong, not the lines
 
 // ---------- One ball ----------
 
@@ -109,6 +110,10 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(two|couple|double|brace)\b/i, (b) => b.batRuns === 2],
   [/\b(three|triple)\b/i, (b) => b.batRuns === 3],
   [/\b(single)\b/i, (b) => b.batRuns === 1],
+  [/(?<!\b(den(y|ies|ied|ying)|sav(e|es|ed|ing)|prevent(s|ed|ing)?|stop(s|ped|ping)?|without|not)( \w+){0,3} )\b(a|one) run\b/i, (b) => b.totalRuns === 1],
+  [/\bno runs?\b/i, (b) => b.totalRuns === 0],
+  [/\bleg[- ]?byes?\b/i, (b) => b.extraType === 'legbye'],
+  [/(?<!\bleg[- ])\bbyes?\b/i, (b) => b.extraType === 'bye'],
   [/\b(five|seven|eight|nine|ten|fifty|hundred|century|hat-trick)\b/i, () => false],
   [/\b(out|(?<!mid[ -])wicket|departs|dismissed)\b/i, (b) => b.wicket !== null],
   [/\b(caught|catch|holed out|holes out|hands|snare[sd]?|snaffle[sd]?|pouche[sd]|grab(s|bed)?|holds? on(to)?|held|clings?)\b/i, (b) => b.wicket?.kind === 'caught'],
@@ -264,11 +269,18 @@ export const Reply = z.object({
   summaries: z.array(z.object({ n: z.int(), text: z.string() })),
 });
 
+/**
+ * The number each row carries in the prompt and in the reply: 100, 647, 294, 841 and so on, never twice in
+ * 900 rows. Seen live with 0, 1, 2: the AI skipped a row and counted on, so the next 80 lines each described
+ * the ball after their own. Out of order, a number can only be copied from its row, not counted.
+ */
+export const rowId = (i: number) => 100 + ((i * 547) % 900);
+
 export function buildPrompt(balls: BallEvent[], summaries: Map<number, string>): string {
   // Numbers are spelled out, because a line that copies a digit is rejected.
   const inWords = (b: BallEvent) => describeBall(b).replace(/[123]/, (d) => ['one', 'two', 'three'][Number(d) - 1]!);
-  const rows = balls.map((b, n) => `${n}. ${b.bowler} to ${b.striker}: ${inWords(b)}${b.freeHit ? ' (free hit)' : ''}${b.play?.length ? `; ${describePlay(b)}` : ''}`);
-  const facts = [...summaries].map(([n, text]) => `${n}. ${text}`);
+  const rows = balls.map((b, i) => `${rowId(i)}. ${b.bowler} to ${b.striker}: ${inWords(b)}${b.freeHit ? ' (free hit)' : ''}${b.play?.length ? `; ${describePlay(b)}` : ''}`);
+  const facts = [...summaries].map(([i, text]) => `${rowId(i)}. ${text}`);
   return `You are a lively cricket commentator. Write two different lines for each numbered ball below, and one summary for each finished innings.
 
 Rules for ball lines:
@@ -287,7 +299,7 @@ Rules for ball lines:
 Rules for summaries:
 - Two sentences. Use only the numbers and names given. Do not add up or work out new numbers.
 
-Return "n" exactly as given.
+The rows are in match order, but their numbers are not. For each row, copy its own number into "n", then write about that row only. Leave no row out.
 
 BALLS
 ${rows.join('\n')}
@@ -300,6 +312,7 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
   let busy = false;
   let notBefore = 0;
   let failures = 0;
+  let askedAgain = 0; // balls up to this seq have had their second chance
 
   async function plan(): Promise<boolean> {
     const { rows: [match] } = await pool.query<{ state: MatchState; seed: string }>(
@@ -333,22 +346,30 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     // gets the template, and we do not ask again.
     const heard = planned.flatMap((p) => p.line ?? []);
     const rows = missing.map((b, n) => {
-      const line = freshest((lines.get(n) ?? []).filter((l) => isGrounded(l, b)), heard.slice(-30));
+      const line = freshest((lines.get(rowId(n)) ?? []).filter((l) => isGrounded(l, b)), heard.slice(-30));
       if (line) heard.push(line);
       return { seq: b.seq, kind: 'ball', facts: ballFacts(b), line };
     });
+    const accepted = rows.filter((r) => r.line).length;
+    // A long run without one true line is left unsaved, so the next call asks for those balls once more.
+    const again = new Set<number>();
+    for (let from = 0, i = 0; i <= rows.length; i++) {
+      if (rows[i] && !rows[i]!.line) continue;
+      if (i - from >= REFUSED_RUN) rows.slice(from, i).filter((r) => r.seq > askedAgain).forEach((r) => again.add(r.seq));
+      from = i + 1;
+    }
     for (const [n, facts] of summaries) {
-      const text = texts.get(n);
+      const text = texts.get(rowId(n));
       rows.push({ seq: missing[n]!.seq, kind: 'summary', facts, line: text && isGroundedSummary(text, facts) ? text : null });
     }
     await pool.query(
       `INSERT INTO commentary (match_id, seq, kind, facts, line)
        SELECT $1, seq, kind, facts, line FROM jsonb_to_recordset($2::jsonb) AS r(seq bigint, kind text, facts text, line text)
        ON CONFLICT (match_id, seq, kind) DO UPDATE SET facts = EXCLUDED.facts, line = EXCLUDED.line`,
-      [matchId, JSON.stringify(rows)]);
+      [matchId, JSON.stringify(rows.filter((r) => r.kind === 'summary' || !again.has(r.seq)))]);
+    askedAgain = Math.max(askedAgain, ...again);
     await pool.query('DELETE FROM commentary WHERE match_id = $1 AND seq <= $2', [matchId, match!.state.lastSeq]);
-    const accepted = rows.filter((r) => r.line).length;
-    console.log(`commentary: ${accepted} of ${rows.length} AI lines accepted`);
+    console.log(`commentary: ${accepted} of ${missing.length} balls have an AI line${again.size ? `, asking again for ${again.size}` : ''}`);
     return true;
   }
 

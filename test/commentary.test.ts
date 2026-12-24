@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildPrompt, createPlanner, freshest, isGrounded, isGroundedSummary, lookAhead, summarise, templateLine,
+  buildPrompt, createPlanner, freshest, isGrounded, isGroundedSummary, lookAhead, rowId, summarise, templateLine,
 } from '../src/commentary.js';
 import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
@@ -126,6 +126,15 @@ describe('grounding', () => {
     const caught = { ...dot, wicket: { kind: 'caught', batter: striker, fielder } } as BallEvent;
     expect(isGrounded(`OUT! Straight into the hands of ${fielder}.`, caught)).toBe(true);
   });
+  // Both seen live, on a ball with no run and a ball with one off the bat.
+  it('checks byes and a single run', () => {
+    expect(isGrounded('One leg-bye added to the score.', ball('dot'))).toBe(false);
+    expect(isGrounded('Byes conceded as it races past everyone.', ball('single'))).toBe(false);
+    expect(isGrounded('Pulled away to pick up a run.', { ...ball('dot'), play: { length: 'short', shot: 'pull', place: 'mid-wicket', fielder: null } } as BallEvent)).toBe(false);
+    expect(isGrounded('A leg-bye.', { ...ball('dot'), extraType: 'legbye', extraRuns: 1, totalRuns: 1 } as BallEvent)).toBe(true);
+    expect(isGrounded('They pick up a run.', ball('single'))).toBe(true);
+    expect(isGrounded('Stopped, to deny a run.', ball('dot'))).toBe(true);
+  });
   it('refuses lines padded to a length', () => {
     for (const line of ['Defended back down the pitch now.', 'Kept out to the off side area', 'No run comes from it today.', `The batter ${surname} gets no run.`]) {
       expect(isGrounded(line, ball('dot')), line).toBe(false);
@@ -209,9 +218,42 @@ describe('planner', () => {
     await down();
     await down(); // backs off quietly
     expect(await bowl(pool, 'demo', 99)).toMatchObject({ commentarySource: 'template', commentary: expect.stringContaining(' to ') });
-    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, n) => ({ n, first: 'He reaches 100!', second: 'That is 7 in a row!' })), summaries: [] }));
+    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), first: 'He reaches 100!', second: 'That is 7 in a row!' })), summaries: [] }));
     await createPlanner(pool, liar.llm, 'demo')();
     expect((await bowl(pool, 'demo', 99))!.commentarySource).toBe('template');
+  });
+  // Seen live: the AI skipped one row, and the next 80 lines each described the ball after their own.
+  it('numbers the rows out of order, so a skipped row cannot shift the lines after it', () => {
+    const ids = Array.from({ length: 200 }, (_, i) => rowId(i));
+    expect(new Set(ids).size).toBe(200);
+    expect(ids.some((id, i) => ids[i + 1] === id + 1)).toBe(false);
+  });
+  it('asks once more for a long run of refused lines, and only once', async () => {
+    const lines = async () => (await pool.query("SELECT seq, line FROM commentary WHERE kind = 'ball' ORDER BY seq")).rows;
+    // The first reply goes wrong after 100 balls, and in the second no line is true.
+    let good = 100;
+    const slipping = fakeLlm((_job, prompt) => ({
+      lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m, i) => ({
+        n: Number(m[1]), first: i < good ? 'Here is another moment in this match.' : 'He reaches 100!', second: 'That is 7 in a row!',
+      })),
+      summaries: [],
+    }));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const tick = createPlanner(pool, slipping.llm, 'demo');
+      await tick();
+      expect(await lines()).toHaveLength(100); // the refused run is not saved, so it is still missing
+      for (let i = 0; i < 50; i++) await bowl(pool, 'demo', 99);
+      good = 0;
+      vi.setSystemTime(Date.now() + 61_000);
+      await tick();
+      expect(slipping.calls).toHaveLength(2);
+      const after = await lines();
+      expect(after).toHaveLength(150); // 101 to 200 are now saved with no line, and only 201 to 250 are asked for again
+      expect(after.at(-1)).toMatchObject({ seq: '200', line: null });
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('never sends the secret seed to a fan', async () => {
     const { rows: [m] } = await pool.query("SELECT seed FROM matches WHERE id = 'demo'");
@@ -224,6 +266,6 @@ describe('planner', () => {
   it('spells out runs in the prompt, so the AI does not copy a digit', () => {
     const row = `${TEAMS[1].players[6]} to ${striker}: `;
     expect(buildPrompt([ball('four'), ball('single'), ball('two')], new Map()))
-      .toContain(`0. ${row}FOUR\n1. ${row}one run\n2. ${row}two runs`);
+      .toContain(`${rowId(0)}. ${row}FOUR\n${rowId(1)}. ${row}one run\n${rowId(2)}. ${row}two runs`);
   });
 });
