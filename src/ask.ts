@@ -314,7 +314,7 @@ export function readByCode(asked: string): Meaning | null {
 // Every word the keywords below can understand. A question with any other word is refused, because
 // it may be asking about something else: "Virat Kohli's score" is not the score.
 const KNOWN_WORDS = new Set(`
-  a an and any are as at be been being by can did do does for from got had has have he her his how i in is it its
+  a an and any are as at be been being by can did do does for from get gets got had has have he her his how i in is it its
   me much many my of on or our please pls bro so tell that the their them there they this those to us was we were
   completed complete full powerplay power play ongoing present opening previous past overs bowler's
   wide wides noball noballs leg bye byes legbye legbyes boundaries rate strike best compare leads lead leading

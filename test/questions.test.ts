@@ -34,6 +34,8 @@ describe('answers the question that was asked', () => {
     ['What was the score after 5 overs?', /^Mumbai Monsoons were 34\/1 after 5 overs\.$/],
     ['What was the total after six overs?', /^Mumbai Monsoons were 38\/1 after 6 overs\.$/],
     ['What was the powerplay score?', /38\/1 after 6 overs/],
+    ['How many runs did they get in the powerplay?', /38\/1 after 6 overs/],
+    ['How many wickets did they get in the powerplay?', /^1 wicket fell in overs 1 to 6/],
     ['6 over ke baad score kya tha?', /38\/1 after 6 overs/],
     ['What was the score after 10 overs?', /^Only 7 overs of this innings are complete, so there is no score after 10 yet\.$/],
     ['How many runs came in the last 3 overs?', /overs of the Mumbai Monsoons innings, 5 to 7, brought 11 runs and 0 wickets\.$/],
