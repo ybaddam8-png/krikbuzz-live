@@ -185,3 +185,16 @@ it('lets only simple cheers through when no AI is set up at all', async () => {
   expect((await post('Come on Hawks!')).status).toBe(201);
   expect((await post('your family is awful')).status).toBe(503);
 });
+
+describe('messages nobody can see', () => {
+  it('refuses a message or a name made only of invisible characters', async () => {
+    await resetDatabase();
+    await seedDemoMatch(pool, 20);
+    const api = createApi(fakeLlm(() => ({ abusive: false })).llm);
+    const token = await signup(api, 'Seen');
+    const send = (text: string) => api.post('/api/matches/demo/chat').set(token).send({ text });
+    for (const text of ['\u200b\u200b', '\u2060 \ufeff', '\u3164\u3164', '\u202e']) expect((await send(text)).status).toBe(400);
+    expect((await send('\u202eWhat a shot 🔥')).body.message.text).toBe('What a shot 🔥');
+    expect((await api.post('/api/auth/signup').send({ email: 'ghost@example.com', password: 'secret1', name: '\u200b\u200b' })).status).toBe(400);
+  });
+});

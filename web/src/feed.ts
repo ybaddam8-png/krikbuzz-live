@@ -1,6 +1,7 @@
 import type { ChatMessage } from '../../src/chat.js';
 import type { LiveBall } from '../../src/matches.js';
 import type { Prediction } from '../../src/predictions.js';
+import { buildScorecard } from '../../src/scoring.js';
 
 /** Add new balls in order. Repeats are ignored, and a new round starts a fresh match. */
 export function addBalls(balls: LiveBall[], incoming: LiveBall[]): LiveBall[] {
@@ -36,6 +37,29 @@ export function lastMatchLine(
 ): string | null {
   const cardSaysIt = card?.round === last.round - 1 && card.innings === 2;
   return last.result || cardSaysIt ? null : lastResult;
+}
+
+/** The partnership now, and the last batter out in this innings. */
+export function standNow(innings: LiveBall[]) {
+  const fell = innings.findLastIndex((b) => b.wicket);
+  const stand = innings.slice(fell + 1);
+  const name = innings[fell]?.wicket!.batter;
+  return {
+    runs: stand.reduce((n, b) => n + b.totalRuns, 0),
+    balls: stand.filter((b) => b.extraType !== 'wide').length, // a no-ball is faced, a wide is not
+    lastOut: name ? buildScorecard(innings).batting.find((b) => b.name === name)! : null,
+  };
+}
+
+/** How an over ended: its runs, the batters still in, and the bowler's figures so far. */
+export function atOverEnd(balls: LiveBall[], last: LiveBall) {
+  const so = balls.filter((b) => b.innings === last.innings && b.seq <= last.seq);
+  const card = buildScorecard(so);
+  return {
+    runs: so.filter((b) => b.over === last.over).reduce((n, b) => n + b.totalRuns, 0),
+    batters: card.batting.filter((b) => !b.out && (b.name === last.striker || b.name === last.nonStriker)),
+    bowler: card.bowling.find((b) => b.name === last.bowler)!,
+  };
 }
 
 /** The balls a reconnect brought back, or null until the last of them is here. `whole`: none missing or repeated. */

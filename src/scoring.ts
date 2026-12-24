@@ -254,6 +254,16 @@ export interface Over<B extends BallEvent = BallEvent> {
   balls: B[];
 }
 
+/** Whole overs that cost the bowler nothing, each as its balls. Byes and leg-byes are not the bowler's. */
+export function maidenOvers<B extends BallEvent>(balls: B[]): B[][] {
+  const overs = new Map<string, B[]>();
+  for (const b of balls) {
+    const key = `${b.innings}.${b.over}`;
+    overs.set(key, [...(overs.get(key) ?? []), b]);
+  }
+  return [...overs.values()].filter((over) => over.filter((b) => b.legal).length === 6 && over.every((b) => !b.batRuns && (b.legal || !b.extraRuns)));
+}
+
 /** One innings cut into overs, oldest first. */
 export function oversOf<B extends BallEvent>(balls: B[]): Over<B>[] {
   const overs: Over<B>[] = [];

@@ -58,8 +58,10 @@ body { font-family: var(--display); }
 [data-wide='true'] .overs b { font-size: 26px; }
 [data-wide='true'] .rates { margin-top: 12px; }
 [data-wide='true'] .chance { min-height: 24px; }
+/* The pair and the last wicket stay on the picture, above the white strip */
+[data-wide='true'] .stand { order: 1; margin: 0; }
 /* This over and the players share one white strip that overlaps the grass */
-[data-wide='true'] .players { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 336px; gap: 0; height: 92px; margin: 28px 0 -36px; border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: 0 10px 30px rgb(4 34 24 / 0.2); }
+[data-wide='true'] .players { order: 2; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 336px; gap: 0; height: 92px; margin: 28px 0 -36px; border-radius: 16px; background: var(--card); color: var(--ink); box-shadow: 0 10px 30px rgb(4 34 24 / 0.2); }
 [data-wide='true'] .players > div { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; margin: 0; padding: 0 22px; border: 0; border-right: 1px solid var(--line); }
 [data-wide='true'] .players dt { color: var(--soft); font-size: 15px; font-weight: 600; }
 [data-wide='true'] .players dd { font: 800 23px/1.1 var(--display); letter-spacing: -0.02em; }
@@ -184,7 +186,7 @@ td b, td strong, .rank, .lines b, .guesses strong, .split strong { font-family: 
 /* A short window cannot hold the whole side column, so there it scrolls with the page */
 @media (max-height: 960px) { .side { position: static; } }
 /* No win chance in the first innings: keep the banner the same height */
-[data-wide='true'] .board:not(:has(.chance)) .rates { min-height: 122px; align-content: flex-start; }
+[data-wide='true'] .board:not(:has(.chance)) .rates { min-height: 96px; align-content: flex-start; }
 [data-wide='false'] .summary.short { padding-top: 12px; }
 
 /* Wraps everything under the score. It only becomes a box of its own on a phone. */

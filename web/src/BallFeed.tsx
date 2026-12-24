@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
 import { isShown, markOf, type Filter } from './ballText.js';
+import { atOverEnd } from './feed.js';
 
 const PAGE = 30;
 
@@ -61,14 +62,16 @@ export function BallFeed({ balls, freshSeq, aloud, alerts }: {
 }
 
 function OverEnd({ last, balls }: { last: LiveBall; balls: LiveBall[] }) {
-  const runs = balls
-    .filter((b) => b.innings === last.innings && b.over === last.over)
-    .reduce((total, b) => total + b.totalRuns, 0);
+  const { runs, batters, bowler } = atOverEnd(balls, last);
   return (
     <li className="over-end">
       <strong>{last.inningsComplete ? `End of ${last.battingTeam} innings` : `End of over ${last.over + 1}`}</strong>
       <span>{runs} run{runs === 1 ? '' : 's'} in the over</span>
       <span className="after">{last.score.runs}/{last.score.wickets}</span>
+      <p>
+        {batters.map((b) => <span key={b.name}>{b.name} <b>{b.runs}</b> ({b.balls})</span>)}
+        <span>{bowler.name} <b>{bowler.wickets}/{bowler.runs}</b> ({bowler.overs})</span>
+      </p>
       {last.result && <span className="result">{last.result}</span>}
     </li>
   );

@@ -107,6 +107,8 @@ button:active:not([aria-disabled='true']) { transform: translateY(1px); }
 .strike { color: var(--lamp); font-size: var(--text-s); font-weight: 600; white-space: nowrap; }
 .players dd { flex: none; font: 800 22px/1.2 var(--display); font-variant-numeric: tabular-nums; }
 .players small { color: var(--on-turf-soft); font-weight: 600; font-size: 18px; }
+.stand { display: flex; flex-wrap: wrap; gap: 2px var(--space-4); margin-top: var(--space-2); color: var(--on-turf-soft); font-size: var(--text-s); }
+.stand b { color: var(--on-turf); }
 
 /* On a phone, on Play, Chat and Ask the board steps back, so the thing to tap is on the first screen */
 @media (max-width: 899px) {
@@ -117,7 +119,7 @@ button:active:not([aria-disabled='true']) { transform: translateY(1px); }
   .compact .rates strong { flex-basis: auto; font-size: var(--text-l); }
   .compact .over { grid-template-columns: repeat(var(--columns), minmax(0, 34px)); margin-top: var(--space-2); }
   .compact .mark { font-size: 17px; }
-  .compact .players { display: none; }
+  .compact .players, .compact .stand { display: none; }
 }
 
 nav { position: sticky; top: 0; z-index: 1; display: flex; padding: 0 var(--space-2); background: var(--bg); border-bottom: 1px solid var(--line); }
@@ -150,6 +152,7 @@ nav + main { min-height: calc(100dvh - 53px); }
 .over-end strong { font: 800 var(--text-l)/1.2 var(--display); }
 .over-end span { font-size: var(--text-s); }
 .over-end .after { margin-left: auto; font: 800 24px/1 var(--display); font-variant-numeric: tabular-nums; }
+.over-end p { display: flex; flex-wrap: wrap; gap: 2px var(--space-4); flex-basis: 100%; color: var(--soft); }
 .over-end .result { flex-basis: 100%; font-weight: 650; font-size: var(--text-m); }
 .rewind { display: flex; align-items: end; gap: var(--space-3); padding: var(--space-3) var(--space-4) 0; }
 .rewind label { flex: 1; min-width: 0; font-weight: 600; font-size: var(--text-s); }

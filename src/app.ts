@@ -13,13 +13,21 @@ import { BUCKETS, guessSplit, leaderboard, leaderboardRow, myPredictions, predic
 import { pushKeys, subscribe, Subscription, Unsubscribe, unsubscribe } from './push.js';
 
 const email = z.string().trim().toLowerCase().max(254).pipe(z.email());
+// Characters that show nothing, or turn a line backwards. Joiners stay: emoji and Indian scripts need them.
+const HIDDEN = /[\u00ad\u115f\u1160\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\u3164\ufeff\uffa0]/g;
+/** Text other fans will see, so there has to be something to see. */
+const visible = (max: number) => z.string().transform((s) => s.replace(HIDDEN, '').trim())
+  .pipe(z.string().min(1).max(max).regex(/[\p{L}\p{N}\p{P}\p{S}]/u, 'Type something that can be seen'));
 // The upper limit stops someone sending a huge password to keep the server busy.
-const Signup = z.object({ email, password: z.string().min(6).max(200), name: z.string().trim().min(1).max(60) });
+const Signup = z.object({ email, password: z.string().min(6).max(200), name: visible(60) });
 const Login = z.object({ email, password: z.string().max(200) });
 const Since = z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0);
 const Guess = z.object({ innings: z.int().min(1).max(2), over: z.int().min(0), bucket: z.enum(BUCKETS) });
-const Chat = z.object({ text: z.string().trim().min(1).max(300) });
-const Question = z.object({ question: z.string().trim().min(1).max(300), upto: z.int().min(0).optional() });
+const Chat = z.object({ text: visible(300) });
+const Question = z.object({
+  question: z.string().trim().min(1).max(300), upto: z.int().min(0).optional(),
+  before: z.array(z.string().max(600)).max(2).optional(), // the last question and answer, for "his"
+});
 const MessageId = z.string().regex(/^\d{1,15}$/, 'not a message id');
 
 // Names are shown to everyone, and these would let a fan pose as the people running the site.
@@ -209,10 +217,10 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 
 
   // Open to everyone, like the score. The AI has a daily budget, and keywords take over after that.
   app.post('/api/matches/:id/ask', async (req, res) => {
-    const { question, upto } = Question.parse(req.body);
+    const { question, upto, before } = Question.parse(req.body);
     if (screen(question) === 'self-harm') return void res.json({ answer: HELPLINE });
     if (busy() >= 3) return paused(res, 'Ask');
-    const reply = await ask(req.params.id, question, upto, addressOf(req));
+    const reply = await ask(req.params.id, question, upto, addressOf(req), before);
     if (!reply) return void notFound(res);
     res.json(reply);
   });

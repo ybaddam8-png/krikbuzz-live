@@ -1,12 +1,12 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { lookAhead } from '../src/commentary.js';
 import type { LiveBall } from '../src/matches.js';
 import { nextOver } from '../src/predictions.js';
-import { applyBall, newMatch } from '../src/scoring.js';
+import { applyBall, buildScorecard, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
 import { howOut, isShown, onStrike } from '../web/src/ballText.js';
-import { addBalls, asOf, awayNews, caughtUp, lastMatchLine, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
+import { addBalls, asOf, atOverEnd, awayNews, caughtUp, lastMatchLine, mergeMessages, openOver, overSoFar, retryDelay, standNow } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
   .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
@@ -131,4 +131,36 @@ it('rewinds to an earlier ball, and is live again once that match is gone', () =
   expect(asOf(feed, 3).map((b) => b.seq)).toEqual([1, 2, 3]);
   const next = addBalls([], balls.slice(8, 12)); // the list starts again with a new match
   expect(asOf(next, 3)).toBe(next);
+});
+
+describe('what the match screen says about pairs and overs', () => {
+  const long = lookAhead(newMatch(TEAMS, 20), 'feed', 'demo', 100)
+    .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
+  const innings = long.filter((b) => b.innings === 1);
+  const fell = innings.findLastIndex((b) => b.wicket);
+
+  it('gives the current partnership and the last batter out', () => {
+    for (let upto = 1; upto <= innings.length; upto++) {
+      const so = innings.slice(0, upto);
+      const card = buildScorecard(so);
+      const out = so.findLast((b) => b.wicket);
+      const stand = so.slice(so.findLastIndex((b) => b.wicket) + 1);
+      expect(standNow(so)).toEqual({
+        runs: stand.reduce((n, b) => n + b.totalRuns, 0),
+        balls: stand.filter((b) => b.extraType !== 'wide').length,
+        lastOut: out ? card.batting.find((b) => b.name === out.wicket!.batter) : null,
+      });
+    }
+    expect(fell).toBeGreaterThanOrEqual(0); // the check above has to have seen a wicket
+  });
+
+  it('gives the batters and the bowler as they stood when an over ended', () => {
+    const end = innings.filter((b) => b.overComplete)[1]!;
+    const card = buildScorecard(innings.filter((b) => b.seq <= end.seq));
+    const notes = atOverEnd(long, end);
+    expect(notes.batters.map((b) => b.name).sort()).toEqual(
+      card.batting.filter((b) => !b.out && [end.striker, end.nonStriker].includes(b.name)).map((b) => b.name).sort());
+    expect(notes.bowler).toEqual(card.bowling.find((b) => b.name === end.bowler));
+    expect(notes.runs).toBe(innings.filter((b) => b.over === end.over).reduce((n, b) => n + b.totalRuns, 0));
+  });
 });

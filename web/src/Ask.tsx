@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { api } from './api.js';
 import type { LiveBall } from '../../src/matches.js';
 import { markOf } from './ballText.js';
@@ -13,6 +13,7 @@ export function Ask({ matchId, balls, at }: {
 }) {
   const [text, setText] = useState('');
   const [asking, setAsking] = useState('');
+  const last = useRef<string[]>([]); // the last question and answer, so "his" means someone
   const [error, setError] = useState('');
   const [answers, setAnswers] = useState<{ question: string; answer: string; balls: number[] }[]>([]); // newest first
 
@@ -27,7 +28,8 @@ export function Ask({ matchId, balls, at }: {
     setAsking(question);
     setError('');
     try {
-      const reply = await api<{ answer: string; balls: number[] }>(`/matches/${matchId}/ask`, { body: { question, upto: at?.seq } });
+      const reply = await api<{ answer: string; balls: number[] }>(`/matches/${matchId}/ask`, { body: { question, upto: at?.seq, before: last.current } });
+      last.current = [question, reply.answer.slice(0, 600)];
       setAnswers((list) => [{ question: at ? `${question} (at ${pointOf(at)})` : question, ...reply }, ...list]);
       setText('');
       if (aloud) speak(reply.answer);

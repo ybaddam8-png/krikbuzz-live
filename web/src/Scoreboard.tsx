@@ -5,6 +5,7 @@ import { buildScorecard, runRate } from '../../src/scoring.js';
 import { TEAMS } from '../../src/teams.js';
 import { Badge } from './Badge.js';
 import { markOf, onStrike } from './ballText.js';
+import { standNow } from './feed.js';
 import type { Connection } from './useMatch.js';
 
 export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, compact, rewound }: {
@@ -30,6 +31,7 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
   const projected = score.target === null && legal >= 6 && !last.inningsComplete ? Math.round(score.runs + (score.runs / legal) * ballsLeft) : null;
 
   const tone = markOf(last).tone;
+  const stand = standNow(innings);
 
   return (
     <section className={`board ${compact ? 'compact' : ''}`} aria-label="Score">
@@ -78,6 +80,10 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
         ))}
         <div className="bowler"><dt>{bowler.name}</dt><dd>{bowler.wickets}/{bowler.runs} <small>({bowler.overs})</small></dd></div>
       </dl>
+      <p className="stand">
+        <span>Partnership <b>{stand.runs}</b> ({stand.balls})</span>
+        {stand.lastOut && <span>Last wicket <b>{stand.lastOut.name} {stand.lastOut.runs}</b> ({stand.lastOut.balls})</span>}
+      </p>
       </div>
     </section>
   );

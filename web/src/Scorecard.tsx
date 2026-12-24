@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
-import { buildScorecard, oversOf, runRate } from '../../src/scoring.js';
+import { buildScorecard, maidenOvers, oversOf, runRate } from '../../src/scoring.js';
 import { TEAMS } from '../../src/teams.js';
 import { Badge } from './Badge.js';
 import { howOut, markOf } from './ballText.js';
@@ -31,6 +31,7 @@ function Heading({ balls }: { balls: LiveBall[] }) {
 
 function Card({ balls }: { balls: LiveBall[] }) {
   const card = buildScorecard(balls);
+  const maidens = maidenOvers(balls);
   const team = TEAMS.find((t) => t.name === balls[0]!.battingTeam);
   const yetToBat = team?.players.filter((p) => !card.batting.some((b) => b.name === p)) ?? [];
   const { wide, noball, bye, legbye } = card.byType;
@@ -51,12 +52,12 @@ function Card({ balls }: { balls: LiveBall[] }) {
       </table>
       <p className="extras">Extras {card.extras} (wides {wide}, no-balls {noball}, byes {bye}, leg-byes {legbye})</p>
       <table>
-        <thead><tr><th scope="col">Bowler</th><th scope="col">Overs</th><th scope="col">Runs</th><th scope="col">Wkts</th><th scope="col">Econ</th></tr></thead>
+        <thead><tr><th scope="col">Bowler</th><th scope="col">Overs</th><th scope="col"><abbr title="Maiden overs">M</abbr></th><th scope="col">Runs</th><th scope="col">Wkts</th><th scope="col">Econ</th></tr></thead>
         <tbody>
           {card.bowling.map((b) => (
             <tr key={b.name}>
               <th scope="row">{b.name}</th>
-              <td>{b.overs}</td><td>{b.runs}</td><td><b>{b.wickets}</b></td>
+              <td>{b.overs}</td><td>{maidens.filter((o) => o[0]!.bowler === b.name).length}</td><td>{b.runs}</td><td><b>{b.wickets}</b></td>
               <td>{runRate(b.runs, balls.filter((x) => x.legal && x.bowler === b.name).length).toFixed(1)}</td>
             </tr>
           ))}
