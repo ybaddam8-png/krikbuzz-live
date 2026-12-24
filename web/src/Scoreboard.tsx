@@ -35,7 +35,7 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
     <section className={`board ${compact ? 'compact' : ''}`} aria-label="Score">
       <p className="team">
         <span className="name"><Badge team={last.battingTeam} />{last.battingTeam}</span>
-        <span className={`status ${rewound ? 'rewound' : connection}`}>{rewound ? 'Rewound' : connection === 'live' ? 'Live' : connection === 'failed' ? 'Offline' : 'Reconnecting'}</span>
+        <span className={`status ${rewound ? 'rewound' : connection}`}>{rewound ? 'Rewound' : connection === 'live' ? 'Live' : connection === 'polling' ? 'Delayed' : connection === 'failed' ? 'Offline' : 'Reconnecting'}</span>
       </p>
       <p className={`total ${isLong ? 'long' : ''}`}>
         <span className="figures">{score.runs}<span className="wickets">/{score.wickets}</span></span>{' '}

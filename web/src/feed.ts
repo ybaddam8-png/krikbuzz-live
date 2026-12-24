@@ -22,8 +22,9 @@ export function asOf(balls: LiveBall[], at: number | null): LiveBall[] {
 }
 
 /** Combine loaded and live messages, oldest first. The same message can arrive both ways. */
-export function mergeMessages(list: ChatMessage[], more: ChatMessage[] | { removed: string }): ChatMessage[] {
-  if (!Array.isArray(more)) return list.filter((m) => m.id !== more.removed); // taken down after reports
+export function mergeMessages(list: ChatMessage[], more: ChatMessage[] | { removed: string } | { latest: ChatMessage[] }): ChatMessage[] {
+  if ('removed' in more) return list.filter((m) => m.id !== more.removed); // taken down after reports
+  if ('latest' in more) return more.latest; // the server's own list, which no longer holds what was taken down
   const byId = new Map([...list, ...more].map((m) => [m.id, m]));
   return [...byId.values()].sort((a, b) => a.at - b.at).slice(-100);
 }

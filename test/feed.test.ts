@@ -42,6 +42,11 @@ it('shows a chat message once, in order, whether it was loaded or arrived live',
   expect(mergeMessages(live, [m('8', 80), m('9', 90), m('10', 100)]).map((x) => x.id)).toEqual(['8', '9', '10']);
   expect(mergeMessages([], Array.from({ length: 130 }, (_, i) => m(String(i), i)))).toHaveLength(100);
 });
+it('lets a fresh copy of the chat take away a message that was removed', () => {
+  const m = (id: string, at: number) => ({ id, userId: '1', name: 'Asha', text: id, at });
+  const shown = mergeMessages([], [m('1', 10), m('2', 20)]);
+  expect(mergeMessages(shown, { latest: [m('2', 20), m('3', 30)] }).map((x) => x.id)).toEqual(['2', '3']);
+});
 it('sums up what a returning fan missed', () => {
   const news = awayNews(balls.slice(0, 10).map((b) => ({ ...b, round: 1 })), { from: 2, to: 6 })!;
   const missed = balls.slice(2, 6);

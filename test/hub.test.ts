@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { inTransaction, notify } from '../src/db.js';
 import { createHub, type Hub } from '../src/hub.js';
-import { bowl, getMatch, seedDemoMatch, type LiveBall } from '../src/matches.js';
+import { ballsSince, bowl, getMatch, seedDemoMatch, type LiveBall } from '../src/matches.js';
 import { predict } from '../src/predictions.js';
 import { databaseUrl, pool, resetDatabase } from './helpers.js';
 
@@ -51,6 +51,14 @@ it('replays missed balls in order, then goes live', async () => {
   const f = await fan('matchId=demo&since=2');
   const last = await save();
   await expect.poll(f.seqs).toEqual(range(3, last.seq));
+});
+
+it('hands recent balls to plain web requests from memory', async () => {
+  const last = await save();
+  await expect.poll(() => hub.recent('demo', last.seq - 1)).toEqual([last]);
+  expect(hub.recent('demo', 0)).toEqual(await ballsSince(pool, 'demo', 0));
+  expect(hub.recent('demo', last.seq + 5)).toEqual([]);
+  expect(hub.recent('nope', 0)).toBeNull();
 });
 
 it('loses and repeats nothing when balls are bowled during the replay', async () => {

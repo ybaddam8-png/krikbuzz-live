@@ -57,11 +57,13 @@ export interface AppOptions {
   ask: ReturnType<typeof createAsker>;
   /** How long a reply that is the same for everyone may be shared. 0 shares it only while it is being made. */
   freshMs?: number;
+  /** Recent balls from memory, so a crowd of phones without a live connection costs no database reads. */
+  recentBalls?: (matchId: string, since: number) => LiveBall[] | null;
   /** How many things are switched off because the server is too busy. See busy.ts. */
   busy?: () => number;
 }
 
-export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 0, busy = () => 0 }: AppOptions) {
+export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 0, busy = () => 0, recentBalls }: AppOptions) {
   const app = express();
   const loggedIn = requireAuth(pool, jwtSecret);
   const matchExists = async (id: string) =>
@@ -141,6 +143,8 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 
 
   app.get('/api/matches/:id/balls', async (req, res) => {
     const since = Since.parse(req.query.since);
+    const held = recentBalls?.(req.params.id, since);
+    if (held) return void res.json({ balls: held });
     if (!(await matchExists(req.params.id))) return void notFound(res);
     res.json({ balls: await ballsSince(pool, req.params.id, since) });
   });

@@ -47,14 +47,14 @@ export function App() {
   const past = current === 'Play' || current === 'Chat' ? balls : asOf(balls, at);
   const rewound = past.length < balls.length;
   const shown = past.at(-1);
-  const freshSeq = useFreshSeq(last?.seq ?? 0, connection === 'live', current);
+  const isLive = connection === 'live' || connection === 'polling'; // balls are arriving, one way or the other
+  const freshSeq = useFreshSeq(last?.seq ?? 0, isLive, current);
   const aloud = useReadAloud(rewound ? undefined : last, freshSeq);
   const alerts = useWicketAlerts();
 
   // A new tab starts at the top.
   useLayoutEffect(() => { window.scrollTo(0, 0); }, [view]);
 
-  const isLive = connection === 'live';
   const isOffline = connection === 'failed';
 
   function changeSession(next: Session | null, hasExpired = false) {
@@ -136,7 +136,7 @@ export function App() {
       {/* Under the slider, so its buttons do not move under a finger when the notice appears. */}
       {rewoundNotice}
       {!rewound && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
-      {!rewound && !isOffline && <ReconnectTest drill={drill} onStart={testReconnect} />}
+      {!rewound && !isOffline && connection !== 'polling' && <ReconnectTest drill={drill} onStart={testReconnect} />}
       {!rewound && (summary
         ? <Summary summary={summary} last={last} />
         : <p className="no-summary">A summary appears here when the innings ends.</p>)}
@@ -157,6 +157,7 @@ export function App() {
       <main>
         {isOffline && <p className="notice" role="status">You're offline. This is the score from {savedTime(last.at)}. It will update when you're back.</p>}
         {connection === 'reconnecting' && <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>}
+        {connection === 'polling' && <p className="notice" role="status">This network blocks the live connection, so the score is checked every few seconds instead.</p>}
         {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
         {current !== 'Live' && rewoundNotice}
         {wide && current === 'Live' ? (

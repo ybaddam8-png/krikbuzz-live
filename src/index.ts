@@ -40,7 +40,7 @@ const bowlBall = async (matchId: string, dueAt?: number) => {
 
 server.on('request', createApp({
   pool, jwtSecret: config.JWT_SECRET, bowlBall, moderate: createModerator(llm), ask: createAsker(pool, llm),
-  freshMs: 500, busy: watchLoad(),
+  freshMs: 500, busy: watchLoad(), recentBalls: hub.recent,
 }));
 server.listen(config.PORT, () => console.log(`Krikbuzz Live is on port ${config.PORT}`));
 const planCommentary = llm && createPlanner(pool, llm, DEMO_MATCH);

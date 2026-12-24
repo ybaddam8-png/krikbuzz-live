@@ -6,7 +6,8 @@ import type { LeaderboardRow } from '../../src/predictions.js';
 import { api } from './api.js';
 import { addBalls, caughtUp, mergeMessages, retryDelay, type Away } from './feed.js';
 
-export type Connection = 'loading' | 'live' | 'reconnecting' | 'failed';
+/** 'polling': the live connection is blocked, so plain web requests fetch the balls. */
+export type Connection = 'loading' | 'live' | 'polling' | 'reconnecting' | 'failed';
 interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; lastSeq: number; latestSummary: InningsSummary | null }
 
 type LiveEvent =
@@ -26,6 +27,7 @@ export interface Drill { from: number; to?: number; result?: NonNullable<ReturnT
 const DRILL_MS = 11_000; // long enough to miss about four balls
 const MIN_MISSED = 4; // a shorter gap is not worth a card
 const SILENCE_MS = 10_000; // a ball comes every 2.7 seconds, so silence means the connection is dead
+const POLL_MS = 2500;
 
 /** Follows one match. Every number on screen is worked out from the balls this returns. */
 export function useMatch(matchId: string) {
@@ -46,6 +48,7 @@ export function useMatch(matchId: string) {
     let socket: WebSocket | null = null;
     let lastSeq: number | null = null; // the last ball received, sent as `since` when we return
     let attempt = 0;
+    let received = false; // at least one ball is on screen
     let spreadMs = 0; // the server asks for this in a large room, so everyone does not return at once
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
@@ -54,6 +57,10 @@ export function useMatch(matchId: string) {
     let waiting: LiveBall[] = [];
     let heldUntil = 0; // no reconnecting before this, while testing
     let testingFrom: number | null = null;
+    let spoke = false; // the current socket has sent something
+    let polling = false;
+    let polls = 0;
+    let nextPoll: ReturnType<typeof setTimeout>;
 
     startDrill.current = () => {
       if (!socket || lastSeq === null) return;
@@ -77,14 +84,16 @@ export function useMatch(matchId: string) {
         if (testingFrom !== null) {
           setDrill({ from: testingFrom, to: match.lastSeq });
           testingFrom = null;
-        } else if (lastSeq !== null && match.lastSeq - lastSeq >= MIN_MISSED) setAway({ from: lastSeq, to: match.lastSeq });
+          // Before the first ball arrived there was nothing to miss
+        } else if (lastSeq !== null && received && match.lastSeq - lastSeq >= MIN_MISSED) setAway({ from: lastSeq, to: match.lastSeq });
         lastSeq ??= match.firstSeq - 1; // start from the first ball of this match
       } catch {
-        return lost();
+        return lost(false);
       }
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
       const ws = new WebSocket(`${scheme}://${location.host}/ws?matchId=${matchId}&since=${lastSeq}`);
       socket = ws;
+      spoke = false;
       const heard = () => {
         clearTimeout(silence);
         silence = setTimeout(drop, SILENCE_MS);
@@ -92,6 +101,8 @@ export function useMatch(matchId: string) {
       heard();
       ws.onmessage = (message) => {
         heard();
+        spoke = true;
+        stopPolling();
         const event = JSON.parse(message.data) as LiveEvent;
         if (event.type === 'leaderboard') setLeaderboard(event.leaderboard);
         if (event.type === 'chats') addMessages(event.messages);
@@ -100,6 +111,7 @@ export function useMatch(matchId: string) {
         if (event.type === 'summary') setSummary(event.summary);
         if (event.type !== 'ball') return;
         lastSeq = event.seq;
+        received = true;
         attempt = 0;
         // A replay can bring hundreds of balls, in pieces on a slow network. Draw them once, when we
         // have caught up, so that old scores do not flash past or get read out.
@@ -112,22 +124,60 @@ export function useMatch(matchId: string) {
           setConnection('live');
         }, 30);
       };
-      ws.onclose = () => { if (ws === socket) lost(); };
+      ws.onclose = () => { if (ws === socket) lost(!spoke); };
+    }
+
+    // For networks that block WebSockets. The same balls, a little later, and the socket is still tried.
+    async function poll() {
+      try {
+        const { balls } = await api<{ balls: LiveBall[] }>(`/matches/${matchId}/balls?since=${lastSeq}`);
+        if (stopped || !polling) return;
+        if (balls.length) {
+          lastSeq = balls.at(-1)!.seq;
+          received = true;
+          add(balls);
+        }
+        setConnection('polling');
+        // The chat and the leaderboard change less, so they are fetched every fourth time.
+        if (polls++ % 4 === 0) {
+          const [chat, board] = await Promise.all([
+            api<{ messages: ChatMessage[] }>(`/matches/${matchId}/chat`),
+            api<{ leaderboard: LeaderboardRow[] }>(`/matches/${matchId}/leaderboard`),
+          ]);
+          if (stopped || !polling) return;
+          addMessages({ latest: chat.messages });
+          setLeaderboard(board.leaderboard);
+        }
+      } catch {
+        if (stopped || !polling) return;
+        setConnection('reconnecting');
+      }
+      nextPoll = setTimeout(poll, POLL_MS);
+    }
+
+    function stopPolling() {
+      polling = false;
+      clearTimeout(nextPoll);
     }
 
     // On a dead network the browser can take many seconds to report a close, so do not wait for it.
     function drop() {
       const old = socket;
       if (!old) return;
-      lost();
+      lost(!spoke && heldUntil <= Date.now()); // a test that cuts the screen off must stay cut off
       old.close();
     }
 
-    function lost() {
+    function lost(blocked: boolean) {
       socket = null;
       clearTimeout(silence);
       if (stopped) return;
-      setConnection(lastSeq !== null ? 'reconnecting' : attempt >= 2 || saved ? 'failed' : 'loading');
+      if (!polling) setConnection(lastSeq !== null ? 'reconnecting' : attempt >= 2 || saved ? 'failed' : 'loading');
+      // A socket that closed without a word may be one this network never lets through.
+      if (blocked && !polling) {
+        polling = true;
+        void poll();
+      }
       clearTimeout(retry);
       retry = setTimeout(connect, heldUntil > Date.now() ? heldUntil - Date.now() : retryDelay(attempt++, Math.random(), spreadMs));
     }
@@ -139,7 +189,7 @@ export function useMatch(matchId: string) {
 
     return () => {
       stopped = true;
-      for (const timer of [retry, silence, flush]) clearTimeout(timer);
+      for (const timer of [retry, silence, flush, nextPoll]) clearTimeout(timer);
       window.removeEventListener('online', online);
       window.removeEventListener('offline', drop);
       socket?.close();

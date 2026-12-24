@@ -76,6 +76,20 @@ try {
       await checkScreen(page, `${name} ${view}`);
     }
   }
+
+  // Some office and college networks block WebSockets. The score must still load and move.
+  const blocked = await browser.newContext({ viewport: SCREENS[0].viewport, reducedMotion: 'reduce' });
+  await blocked.routeWebSocket(/\/ws/, (ws) => void ws.close());
+  const page = await blocked.newPage();
+  page.setDefaultTimeout(30_000);
+  page.on('pageerror', (err) => problems.push(`blocked: ${err.message}`));
+  await page.goto(url);
+  await page.locator('.ball').first().waitFor({ timeout: 8000 });
+  const overs = () => page.locator('.total .overs').first().textContent();
+  const before = await overs();
+  await page.waitForFunction((was) => document.querySelector('.total .overs')?.textContent !== was, before, { timeout: 12_000 });
+  await page.getByText(/blocks the live connection/).waitFor();
+  await checkScreen(page, 'phone with the live connection blocked');
 } catch (err) {
   problems.push((err as Error).message);
 } finally {

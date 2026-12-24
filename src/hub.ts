@@ -58,6 +58,14 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
       void join(ws, room, url.searchParams.get('matchId')!, since ? Number(since) : null));
   });
 
+  /** The balls after `since` from memory, or null if memory does not go back that far or may be behind. */
+  function recent(matchId: string, since: number): LiveBall[] | null {
+    const room = rooms.get(matchId);
+    const oldest = room?.recent[0]?.ball.seq;
+    if (!room || oldest === undefined || since < oldest - 1 || !hearing()) return null;
+    return room.recent.slice(since - oldest + 1).map((r) => r.ball);
+  }
+
   async function join(socket: WebSocket, room: Room, matchId: string, since: number | null) {
     // A fan with no since, or one from the future, starts at the current ball.
     const lastSeq = Math.min(since ?? Infinity, room.lastSeq);
@@ -238,7 +246,7 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     for (const { fans } of rooms.values()) for (const fan of fans) fan.socket.close(1001, 'Server restarting');
   }
 
-  return { close };
+  return { close, recent };
 }
 
 export type Hub = Awaited<ReturnType<typeof createHub>>;
