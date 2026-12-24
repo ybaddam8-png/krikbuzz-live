@@ -19,7 +19,7 @@ const HINDI: Record<string, string> = {
   'बने': 'bane', 'बनाए': 'banaye', 'बनाये': 'banaye', 'पहली': 'pehli', 'दूसरी': 'dusri', 'पारी': 'innings', 'इस': 'iss',
   'के': 'ke', 'की': 'ki', 'का': 'ka', 'ने': 'ne', 'बाद': 'baad', 'लिए': 'liye', 'लिये': 'liye', 'चाहिए': 'chahiye',
   'गेंदबाज': 'bowler', 'गेंदबाज़': 'bowler', 'गेंद': 'ball', 'और': 'aur', 'अभी': 'abhi', 'अब': 'ab', 'तक': 'tak',
-  'वाइड': 'wide', 'डॉट': 'dot', 'बताओ': 'batao',
+  'वाइड': 'wide', 'डॉट': 'dot', 'बताओ': 'batao', 'मैच': 'match', 'जीता': 'jeeta', 'पिछली': 'pichle',
 };
 
 /** Lower case, with Hindi written the way Hinglish writes it, so one set of patterns reads both. */

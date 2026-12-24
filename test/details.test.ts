@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { answerFrom, ballsBehind, findPlayer, guessMeaning, NOT_HELD, REFUSAL } from '../src/ask.js';
+import { applyBall, newMatch, type BallEvent, type WicketKind } from '../src/scoring.js';
+import { nextDelivery, type Outcome } from '../src/simulator.js';
+import { TEAMS } from '../src/teams.js';
+
+// Questions about one dismissal, pair or over. These run without the AI.
+type Step = Outcome | { out: WicketKind; fielder?: string };
+let state = newMatch(TEAMS, 8);
+const balls: BallEvent[] = [];
+function play(...steps: Step[]) {
+  for (const step of steps) {
+    const delivery = typeof step === 'string' ? nextDelivery(state, () => 0.7, step)
+      : { batRuns: 0, extraType: null, extraRuns: 0, wicket: { kind: step.out, fielder: step.fielder ?? null } };
+    const { event, next } = applyBall(state, 'demo', delivery);
+    balls.push(event);
+    state = next;
+  }
+}
+const [mum, hyd] = TEAMS;
+const fielder = hyd.players[5]!;
+play('four', 'four', 'dot', { out: 'caught', fielder }, 'six', 'dot'); // over 1
+play({ out: 'bowled' }, { out: 'lbw' }, 'four', 'dot', 'dot', 'dot'); // over 2: two wickets
+play('six', 'six', 'six', 'six', 'six', 'six'); // over 3
+play('six', 'six', 'six', 'two', 'dot', { out: 'runout', fielder }); // over 4
+play('six', 'six', 'six', 'six', 'six', 'six'); // over 5
+play('six', 'six', 'six', 'six', 'six', 'six'); // over 6
+
+const at = () => state;
+const reply = (question: string, lastResult?: string) => answerFrom(guessMeaning(question), at(), balls, lastResult);
+const out = balls.filter((b) => b.wicket);
+const runsOf = (name: string) => balls.filter((b) => b.striker === name).reduce((n, b) => n + b.batRuns, 0);
+const boundariesOf = (name: string) => balls.filter((b) => b.striker === name && b.batRuns >= 4).length;
+const batters = [...new Set(balls.map((b) => b.striker))];
+const best = (of: (name: string) => number) => batters.reduce((a, b) => (of(b) > of(a) ? b : a));
+
+describe('who got a batter out, and how', () => {
+  const [caught, bowled, lbw, runout] = out as [BallEvent, BallEvent, BallEvent, BallEvent];
+  it.each([
+    [`Who dismissed ${caught.wicket!.batter}?`, `${caught.wicket!.batter} was caught by ${fielder} off ${caught.bowler}`],
+    [`How did ${bowled.wicket!.batter} get out?`, `was bowled by ${bowled.bowler}`],
+    [`who took ${lbw.wicket!.batter}'s wicket`, `was out lbw to ${lbw.bowler}`],
+    [`How was ${runout.wicket!.batter} out?`, `was run out by ${fielder}`],
+  ])('%s', (question, words) => expect(reply(question)).toContain(words));
+  it('says when the batter is not out, or has not batted', () => {
+    expect(reply(`How did ${state.teams[0].players[10]} get out?`)).toBe(`${mum.players[10]} has not batted in this match yet.`);
+    expect(reply(`Who dismissed ${balls.at(-1)!.nonStriker}?`)).toMatch(/is not out, on \d+ runs?\./);
+  });
+  it('shows the ball it happened on', () => {
+    expect(ballsBehind(guessMeaning(`Who dismissed ${caught.wicket!.batter}?`), balls)).toEqual([caught]);
+  });
+});
+
+describe('boundaries, overs, pairs and partnerships', () => {
+  it('names who has hit the most boundaries', () => {
+    const name = best(boundariesOf);
+    expect(reply('Who has hit the most boundaries?')).toContain(`${name} has hit the most boundaries: ${boundariesOf(name)}`);
+  });
+  it('says when the last boundary was', () => {
+    const last = balls.findLast((b) => b.batRuns >= 4)!;
+    for (const question of ['When was the last boundary?', 'who hit the last six']) {
+      expect(reply(question)).toContain(`hit by ${last.striker} off ${last.bowler} at ball ${last.over}.${last.ball}`);
+    }
+  });
+  it('finds the over with the most wickets', () => {
+    expect(reply('Which over had the most wickets?')).toBe(`Over 2 of the ${mum.name} innings had the most wickets: 2, with ${out[1]!.bowler} bowling.`);
+  });
+  it.each([
+    ['highest partnership?', 'What is the highest partnership?'],
+  ])('works out the %s', (_name, question) => {
+    const stands = [0, ...out.map((w) => balls.indexOf(w) + 1)].map((from, i) => balls.slice(from, out[i] ? balls.indexOf(out[i]) + 1 : balls.length));
+    const top = Math.max(...stands.map((s) => s.reduce((n, b) => n + b.totalRuns, 0)));
+    expect(reply(question)).toContain(`highest partnership is ${top} runs`);
+  });
+  it('counts one batter against one bowler, whichever way it is asked', () => {
+    const { striker, bowler } = balls[12]!;
+    const faced = balls.filter((b) => b.striker === striker && b.bowler === bowler);
+    const words = `${striker} has scored ${faced.reduce((n, b) => n + b.batRuns, 0)} runs off ${faced.length} balls from ${bowler}`;
+    expect(reply(`How many runs has ${bowler} conceded to ${striker}?`)).toContain(words);
+    expect(reply(`How many runs did ${striker} score off ${bowler}?`)).toContain(words);
+  });
+  it('never answers about two players with the team total', () => {
+    expect(reply(`runs ${mum.players[0]} ${mum.players[1]}`)).toBe(REFUSAL);
+  });
+  it('answers both halves of a two-part question', () => {
+    const answer = reply('What is the score and who is bowling?');
+    expect(answer).toContain(`${state.runs}/${state.wickets}`);
+    expect(answer).toContain(`${balls.at(-1)!.bowler} bowled the last ball`);
+  });
+  it('says whether anyone has a fifty or a hundred', () => {
+    const name = best(runsOf);
+    expect(runsOf(name)).toBeGreaterThanOrEqual(50);
+    expect(reply('Has anyone scored a fifty?')).toContain(`${name} (${runsOf(name)})`);
+    expect(reply('Has anyone scored a century yet?')).toBe(`Nobody has reached 100 yet. The highest score is ${runsOf(name)}, by ${name}.`);
+  });
+  it('knows who won the last match', () => {
+    expect(reply('Who won the last match?', 'Hyderabad Hawks won by 5 wickets')).toBe('The last match: Hyderabad Hawks won by 5 wickets.');
+    expect(reply('Who won the last match?')).toBe('There is no earlier match on record yet.');
+    expect(reply('पिछला मैच किसने जीता?', 'Match tied')).toBe('The last match: Match tied.');
+  });
+});
+
+describe('player names', () => {
+  it.each([['Kulkrni', 'Aarav Kulkarni'], ['Redy', 'Arjun Reddy'], ['Jadav', 'Om Jadhav']])('forgives a missing letter: %s', (typed, name) => {
+    expect(reply(`How many runs has ${typed} scored?`)).toContain(name);
+  });
+  it('does not read "more" as Siddhant More', () => {
+    expect(findPlayer('how many more runs do they need')).toBeNull();
+    expect(findPlayer('how many more did Siddhant More score')).toBe('Siddhant More');
+    expect(findPlayer('More ka score')).toBe('Siddhant More');
+  });
+});
+
+describe('says why it cannot answer', () => {
+  it.each(['What is the weather like?', 'Who is the captain?', 'How fast was the last ball in km/h?', "What is Dev Sawant's average?", 'Who will win?'])(
+    'the data does not hold it: %s', (question) => expect(reply(question)).toBe(NOT_HELD));
+  it.each(['purple monkey dishwasher', "What is Virat Kohli's score?"])(
+    'it did not understand: %s', (question) => expect(reply(question)).toBe(REFUSAL));
+  it('has different words for the two', () => expect(NOT_HELD).not.toBe(REFUSAL));
+});

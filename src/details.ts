@@ -1,0 +1,126 @@
+// Answers about one dismissal, pair, over or milestone. Each comes with the balls it was worked out
+// from, so a fan can check it. As everywhere in Ask, code works out every number.
+import type { Meaning } from './ask.js';
+import { buildScorecard, type BallEvent } from './scoring.js';
+import { count } from './words.js';
+
+export interface Detail { answer: string; balls: BallEvent[] }
+
+const ballName = (b: BallEvent) => `${b.over}.${b.ball}`;
+const runsIn = (balls: BallEvent[]) => balls.reduce((n, b) => n + b.totalRuns, 0);
+const offBat = (balls: BallEvent[]) => balls.reduce((n, b) => n + b.batRuns, 0);
+const isBoundary = (b: BallEvent) => b.batRuns === 4 || b.batRuns === 6;
+
+/** The names with the highest value, and that value. */
+function leaders(balls: BallEvent[], value: (own: BallEvent[]) => number) {
+  const scores = [...new Set(balls.map((b) => b.striker))].map((name) => ({ name, n: value(balls.filter((b) => b.striker === name)) }));
+  const top = Math.max(0, ...scores.map((s) => s.n));
+  return { top, names: scores.filter((s) => s.n === top).map((s) => s.name) };
+}
+
+function howOut(name: string, balls: BallEvent[]): Detail {
+  const out = balls.find((b) => b.wicket?.batter === name);
+  if (!out) {
+    const batted = balls.filter((b) => b.striker === name || b.nonStriker === name);
+    if (!batted.length) return { answer: `${name} has not batted in this match yet.`, balls: [] };
+    const own = balls.filter((b) => b.striker === name);
+    return { answer: `${name} is not out, on ${count(offBat(own), 'run')}.`, balls: own };
+  }
+  const { kind, fielder } = out.wicket!;
+  const how = {
+    bowled: `was bowled by ${out.bowler}`, lbw: `was out lbw to ${out.bowler}`, caught: `was caught by ${fielder} off ${out.bowler}`,
+    stumped: `was stumped by ${fielder} off ${out.bowler}`, runout: `was run out by ${fielder}`,
+  }[kind];
+  const runs = offBat(balls.filter((b) => b.striker === name));
+  return { answer: `${name} ${how} at ball ${ballName(out)} of the ${out.battingTeam} innings, for ${count(runs, 'run')}.`, balls: [out] };
+}
+
+function mostBoundaries(balls: BallEvent[]): Detail {
+  const { top, names } = leaders(balls, (own) => own.filter(isBoundary).length);
+  if (!top) return { answer: 'No boundary has been hit yet.', balls: [] };
+  const theirs = balls.filter((b) => names.includes(b.striker) && isBoundary(b));
+  if (names.length > 1) return { answer: `${names.join(' and ')} have hit the most boundaries, ${top} each.`, balls: theirs };
+  const fours = theirs.filter((b) => b.batRuns === 4).length;
+  return { answer: `${names[0]} has hit the most boundaries: ${top} (${count(fours, 'four')}, ${count(top - fours, 'six')}).`, balls: theirs };
+}
+
+function lastBoundary(balls: BallEvent[], runs: 4 | 6 | undefined): Detail {
+  const word = runs === 4 ? 'four' : runs === 6 ? 'six' : 'boundary';
+  const b = balls.findLast((x) => (runs ? x.batRuns === runs : isBoundary(x)));
+  if (!b) return { answer: `No ${word} has been hit yet.`, balls: [] };
+  const what = word === 'boundary' ? `a ${b.batRuns === 4 ? 'four' : 'six'}, ` : '';
+  return { answer: `The last ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings.`, balls: [b] };
+}
+
+function overWithMostWickets(balls: BallEvent[]): Detail {
+  const overs = Object.values(Object.groupBy(balls, (b) => `${b.innings}.${b.over}`)) as BallEvent[][];
+  const wickets = (over: BallEvent[]) => over.filter((b) => b.wicket).length;
+  const top = Math.max(0, ...overs.map(wickets));
+  if (!top) return { answer: 'No wicket has fallen yet.', balls: [] };
+  const [first, ...rest] = overs.filter((o) => wickets(o) === top);
+  const { over, battingTeam, bowler } = first![0]!;
+  const others = rest.length ? ` ${count(rest.length, 'other over')} had as many.` : '';
+  return { answer: `Over ${over + 1} of the ${battingTeam} innings had the most wickets: ${top}, with ${bowler} bowling.${others}`, balls: first! };
+}
+
+function highestPartnership(balls: BallEvent[]): Detail {
+  const stands = [1, 2].flatMap((innings) => {
+    const own = balls.filter((b) => b.innings === innings);
+    let from = 0;
+    // The scorecard lists the pairs in the same order as the wickets cut the balls.
+    return buildScorecard(own).partnerships.map((pair) => {
+      const wicket = own.findIndex((b, i) => i >= from && b.wicket);
+      const part = own.slice(from, wicket < 0 ? own.length : wicket + 1);
+      from += part.length;
+      return { ...pair, part };
+    });
+  });
+  if (!stands.length) return { answer: 'No ball has been bowled yet.', balls: [] };
+  const best = stands.reduce((a, b) => (b.runs > a.runs ? b : a));
+  const others = stands.filter((s) => s.runs === best.runs).length - 1;
+  return {
+    answer: `The highest partnership is ${count(best.runs, 'run')} from ${count(best.balls, 'ball')}, by ${best.batters.join(' and ')} for ${best.part[0]!.battingTeam}.${others ? ` ${count(others, 'other pair')} matched it.` : ''}`,
+    balls: best.part,
+  };
+}
+
+function milestone(balls: BallEvent[], mark: number): Detail {
+  const { top, names } = leaders(balls, offBat);
+  const reached = [...new Set(balls.map((b) => b.striker))]
+    .map((name) => ({ name, runs: offBat(balls.filter((b) => b.striker === name)) }))
+    .filter((s) => s.runs >= mark);
+  if (reached.length) {
+    return {
+      answer: `Yes: ${reached.map((s) => `${s.name} (${s.runs})`).join(' and ')} ${reached.length > 1 ? 'have' : 'has'} reached ${mark}.`,
+      balls: balls.filter((b) => reached.some((s) => s.name === b.striker)),
+    };
+  }
+  if (!names.length) return { answer: `Nobody has reached ${mark} yet.`, balls: [] };
+  return { answer: `Nobody has reached ${mark} yet. The highest score is ${top}, by ${names.join(' and ')}.`, balls: balls.filter((b) => names.includes(b.striker)) };
+}
+
+function matchup(batter: string, bowler: string, balls: BallEvent[]): Detail {
+  const faced = balls.filter((b) => b.striker === batter && b.bowler === bowler);
+  if (!faced.length) return { answer: `${bowler} has not bowled to ${batter} in this match.`, balls: [] };
+  const hit = (n: number) => faced.filter((b) => b.batRuns === n).length;
+  const out = faced.some((b) => b.wicket?.batter === batter && b.wicket.kind !== 'runout') ? ', and was out to them' : '';
+  const legal = faced.filter((b) => b.extraType !== 'wide').length;
+  return { answer: `${batter} has scored ${count(offBat(faced), 'run')} off ${count(legal, 'ball')} from ${bowler} (${count(hit(4), 'four')}, ${count(hit(6), 'six')})${out}.`, balls: faced };
+}
+
+/** The answer to one of the questions above, or null if the question is of another kind. */
+export function detail(meaning: Meaning, balls: BallEvent[], player: string | null, lastResult?: string | null): Detail | null {
+  // "First innings" and a team's name both narrow the balls to one side's batting.
+  const own = meaning.team ? balls.filter((b) => b.battingTeam === meaning.team) : balls;
+  switch (meaning.intent) {
+    case 'how_out': return player ? howOut(player, balls) : null;
+    case 'matchup': return player && meaning.bowler ? matchup(player, meaning.bowler, own) : null;
+    case 'most_boundaries': return mostBoundaries(own);
+    case 'last_boundary': return lastBoundary(own, meaning.runs);
+    case 'over_wickets': return overWithMostWickets(own);
+    case 'highest_partnership': return highestPartnership(own);
+    case 'milestone': return milestone(own, meaning.mark ?? 50);
+    case 'last_result': return { answer: lastResult ? `The last match: ${lastResult}.` : 'There is no earlier match on record yet.', balls: [] };
+    default: return null;
+  }
+}
