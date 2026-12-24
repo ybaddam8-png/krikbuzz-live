@@ -132,6 +132,16 @@ describe('api', () => {
     await api.post('/api/matches/demo/ask').set('X-Forwarded-For', '203.0.113.10').send({ question: 'tell me about it eight' });
     expect(calls.length - before).toBe(5); // another address has its own allowance
   });
+  it('does not believe an AI that counts something other than the question names', async () => {
+    meaning = { intent: 'wickets', player: null, over: null };
+    const from = async (question: string, address: string) =>
+      (await api.post('/api/matches/demo/ask').set('X-Forwarded-For', address).send({ question })).body.answer;
+    const before = calls.length;
+    expect(await from('who hit those sixes?', '203.0.113.20')).toMatch(/six/);
+    expect(await from('bhai chhakke kitne lag gaye yaar', '203.0.113.20')).toBe(REFUSAL); // unsure is better than wrong
+    expect(await from('bhai wicket kitne gir gaye yaar', '203.0.113.20')).toMatch(/have lost \d+ wicket/);
+    expect(calls.length - before).toBe(3); // the AI was asked each time
+  });
   it('agrees with the scorecard, whichever words are used', async () => {
     meaning = { intent: 'top_scorer', player: null, over: null };
     const { scorecard } = (await getMatch(pool, 'demo'))!;

@@ -369,6 +369,34 @@ describe('questions the live site got wrong', () => {
     expect(ballsBehind(meaning, all, at.innings).every((b) => b.innings === 1)).toBe(true);
   });
 
+  // Both seen live on 24 December: the AI read the first as wickets, and did not understand the second.
+  it.each([
+    ['kitne chhakke lage ab tak?', 'sixes'], ['kitne chauke lage', 'fours'], ['How many sixes have been hit so far?', 'sixes'],
+    ['How many fours?', 'fours'], ['how many wickets have fallen', 'wickets'], ['kitne wicket gire', 'wickets'], ['kitne wicket gir gaye ab tak', 'wickets'],
+    ['how many extras', 'extras'], ['Which over was the biggest?', 'biggest_over'], ['most expensive over', 'biggest_over'],
+    ['What is the score?', 'score'], ['score kya hai', 'score'], ["What is Mumbai's score?", 'score'], ['what is the target', 'chase'],
+    ['how many runs do they need', 'chase'], ['kitne run chahiye', 'chase'], ['What is the run rate?', 'run_rate'],
+    ['Who is the top scorer?', 'top_scorer'], ['who has the most runs', 'top_scorer'], ['sabse zyada run kisne banaye', 'top_scorer'],
+    ['Who is the best bowler?', 'best_bowler'], ['who has taken the most wickets?', 'best_bowler'], ['sabse zyada wicket kisne liye', 'best_bowler'],
+    ['Who is batting now?', 'at_the_crease'], ['who is bowling right now', 'at_the_crease'], ['kaun batting kar raha hai', 'at_the_crease'],
+    ['How many overs are left?', 'overs_left'], ['What happened on the last ball?', 'last_ball'],
+  ])('reads "%s" without the AI', (question, intent) => expect(readByCode(question)?.intent).toBe(intent));
+  it('reads a plain question the same way as the keywords do', () => {
+    for (const question of ['kitne chhakke lage ab tak?', 'How many wickets?', 'how many wides']) expect(readByCode(question)).toMatchObject({ player: null, team: null });
+  });
+  it.each(['how many sixes did he hit', 'how many sixes will they hit', 'how many sixes in a row', 'how many wickets do they need', 'kitne chhakke Virat ne lage'])(
+    'does not take "%s" for a plain count', (question) => expect(['sixes', 'wickets']).not.toContain(readByCode(question)?.intent));
+  it('counts for each team when asked which has more', () => {
+    const sixes = (i: number) => inn(i).filter((b) => b.batRuns === 6).length;
+    for (const question of ['Which team has more sixes?', 'which team hit the most sixes']) {
+      expect(reply(question)).toMatch(new RegExp(`${sixes(1) || 'no'} six.* in the ${mum} innings\\. .*${sixes(2) || 'no'} six.* in the ${hyd} innings`));
+    }
+  });
+  it('names who hit the first six', () => {
+    const six = all.find((b) => b.batRuns === 6)!;
+    expect(reply('Who hit the first six?')).toContain(`The first six was hit by ${six.striker} off ${six.bowler}`);
+  });
+
   it.each(['Can Virat still win?', 'Who has dropped the most catches?', 'Who has the most ducks in his career?', 'How many players are injured?'])(
     'still refuses: %s', (question) => expect([REFUSAL, NOT_HELD]).toContain(reply(question)));
 });

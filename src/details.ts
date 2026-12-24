@@ -45,12 +45,13 @@ function mostBoundaries(balls: BallEvent[]): Detail {
   return { answer: `${names[0]} has hit the most boundaries: ${top} (${count(fours, 'four')}, ${count(top - fours, 'six')}).`, balls: theirs };
 }
 
-function lastBoundary(balls: BallEvent[], runs: 4 | 6 | undefined): Detail {
+function lastBoundary(balls: BallEvent[], runs: 4 | 6 | undefined, first = false): Detail {
   const word = runs === 4 ? 'four' : runs === 6 ? 'six' : 'boundary';
-  const b = balls.findLast((x) => (runs ? x.batRuns === runs : isBoundary(x)));
+  const hits = balls.filter((x) => (runs ? x.batRuns === runs : isBoundary(x)));
+  const b = hits.at(first ? 0 : -1);
   if (!b) return { answer: `No ${word} has been hit yet.`, balls: [] };
   const what = word === 'boundary' ? `a ${b.batRuns === 4 ? 'four' : 'six'}, ` : '';
-  return { answer: `The last ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings${b.play ? `: ${describePlay(b)}` : ''}.`, balls: [b] };
+  return { answer: `The ${first ? 'first' : 'last'} ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings${b.play ? `: ${describePlay(b)}` : ''}.`, balls: [b] };
 }
 
 function overWithMostWickets(balls: BallEvent[]): Detail {
@@ -142,7 +143,7 @@ export function detail(meaning: Meaning, balls: BallEvent[], player: string | nu
     case 'how_out': return player ? howOut(player, balls) : null;
     case 'matchup': return player && meaning.bowler ? matchup(player, meaning.bowler, own) : null;
     case 'most_boundaries': return mostBoundaries(own);
-    case 'last_boundary': return lastBoundary(own, meaning.runs);
+    case 'last_boundary': return lastBoundary(own, meaning.runs, meaning.first);
     case 'over_wickets': return overWithMostWickets(own);
     case 'highest_partnership': return highestPartnership(own);
     case 'milestone': return milestone(own, meaning.mark ?? 50);
