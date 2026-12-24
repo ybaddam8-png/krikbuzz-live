@@ -83,7 +83,7 @@ The failed-login limit is kept in memory, so with two servers each would count f
 On 24 December the live match stopped for 14 minutes while the site still answered. The ticker waited for each ball before setting its next timer, and nothing limited that wait. Now:
 
 - Every database query has 8 seconds. A connection that died without a word is thrown away, and Postgres drops its half-done transaction and frees the match row.
-- The ticker gives a ball four beats (about 11 seconds), then moves on. Whatever goes wrong, the next beat is always set, and never more than one beat ahead even if the server's clock is set back.
+- The ticker gives a ball four beats (about 11 seconds), then moves on. Whatever goes wrong, the next beat is always set, and never more than two beats ahead even if the server's clock is set back.
 - A server that is refused the ticker's lock looks at the stored balls. If none came for four beats, it closes the connection of whoever holds the lock and takes over.
 
 `test/api.test.ts` freezes a ball, a query, a leader and the clock, and expects the next ball each time.

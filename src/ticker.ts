@@ -76,9 +76,9 @@ export function startTicker(connectionString: string, intervalMs: number, bowlOn
     if (stopped) return;
     // Aim at a fixed beat, so time spent saving a ball does not slow the match down.
     // After a long stall, start again from now and do not rush out a burst of balls.
-    // If the clock was set back, `due` is far away, so never wait longer than one beat.
+    // If the clock was set back, `due` is far away, so never aim more than two beats ahead.
     const now = Date.now();
-    due = Math.min(Math.max(due + intervalMs, now + headStart), now + intervalMs + headStart);
+    due = Math.min(Math.max(due + intervalMs, now + headStart), now + 2 * intervalMs);
     timer = setTimeout(beat, due - headStart - Date.now());
   }
 
