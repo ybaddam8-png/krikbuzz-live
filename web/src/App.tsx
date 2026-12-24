@@ -121,7 +121,9 @@ export function App() {
   }
 
   const newer = balls.length - past.length;
-  const previous = lastMatchLine(lastResult, last, rewound ? null : summary); // no card while rewound
+  // No card while rewound. On a phone the card is under the balls, so this line says who won for the first two overs.
+  const isNewMatch = last.innings === 1 && last.over < 2;
+  const previous = wide ? lastMatchLine(lastResult, last, rewound ? null : summary) : isNewMatch && lastMatchLine(lastResult, last, null);
   const rewoundNotice = rewound && (
     <div className="notice rewound">
       <p>The match as it stood at {pointOf(shown)}. {newer} newer ball{newer === 1 ? '' : 's'}.</p>
@@ -133,17 +135,36 @@ export function App() {
     <Chat matchId={MATCH} session={session} messages={messages} addMessages={addMessages}
       isLive={isLive} onLogin={changeSession} onExpired={expire} />
   );
-  const live = (
+  const rewind = <Rewind balls={balls} index={past.length - 1} onGo={setAt} />;
+  const reconnect = !rewound && !isOffline && connection !== 'polling' && <ReconnectTest drill={drill} onStart={testReconnect} />;
+  const missed = !rewound && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />;
+  const innings = !rewound && (summary
+    ? <Summary summary={summary} last={last} />
+    : <p className="no-summary">A summary appears here when the innings ends.</p>);
+  const isNews = !!summary && !movedOn(summary, last); // the innings has just ended
+  const live = wide ? (
     <>
-      <Rewind balls={balls} index={past.length - 1} onGo={setAt} />
+      {rewind}
       {/* Under the slider, so its buttons do not move under a finger when the notice appears. */}
       {rewoundNotice}
-      {!rewound && away && <WhileAway balls={balls} away={away} onClose={dismissAway} />}
-      {!rewound && !isOffline && connection !== 'polling' && <ReconnectTest drill={drill} onStart={testReconnect} />}
-      {!rewound && (summary
-        ? <Summary summary={summary} last={last} />
-        : <p className="no-summary">A summary appears here when the innings ends.</p>)}
-      <BallFeed balls={past} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />
+      {missed}
+      {reconnect}
+      {innings}
+      <BallFeed balls={past} page={30} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />
+    </>
+  ) : (
+    // On a phone the balls come straight after the score. The two tools share one line until they are opened.
+    <>
+      <details className="tools">
+        <summary>Rewind or test reconnect</summary>
+        {rewind}
+        {reconnect}
+      </details>
+      {rewoundNotice}
+      {missed}
+      {isNews && innings}
+      <BallFeed balls={past} page={12} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />
+      {!isNews && innings}
     </>
   );
 
@@ -236,13 +257,15 @@ function WhileAway({ balls, away, onClose }: { balls: LiveBall[]; away: Away; on
   );
 }
 
+const movedOn = (summary: InningsSummary, last: LiveBall) => summary.round !== last.round || summary.innings !== last.innings;
+
 /** In full when the innings ends, then one short line once play has moved on. */
 function Summary({ summary, last }: { summary: InningsSummary; last: LiveBall }) {
   const isThisMatch = summary.round === last.round;
-  const movedOn = !isThisMatch || summary.innings !== last.innings;
+  const isOld = movedOn(summary, last);
   return (
-    <section className={`panel summary ${movedOn ? 'short' : ''}`} aria-label={`${summary.battingTeam} innings`}>
-      {!movedOn && <h2>{summary.battingTeam} innings</h2>}
+    <section className={`panel summary ${isOld ? 'short' : ''}`} aria-label={`${summary.battingTeam} innings`}>
+      {!isOld && <h2>{summary.battingTeam} innings</h2>}
       <p>{!isThisMatch && 'Last match: '}{summary.text}</p>
       <details>
         <summary>{summary.highlights.length} highlights</summary>

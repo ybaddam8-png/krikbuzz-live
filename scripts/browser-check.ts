@@ -39,6 +39,13 @@ try {
     await page.locator('.ball').first().waitFor(); // the first ball of the feed
     await checkScreen(page, `${name} Live`);
 
+    // On a phone, rewind and Test reconnect are behind one line, and the balls must start on the first screen.
+    const tools = page.getByText('Rewind or test reconnect');
+    if (await tools.isVisible()) {
+      const top = (await page.locator('.feed li').first().boundingBox())!.y;
+      if (top > viewport.height - 130) problems.push(`${name}: the feed starts ${Math.round(top)} px down, below the first screen`);
+      await tools.click();
+    }
     for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Back one ball' }).click();
     await checkScreen(page, `${name} Rewound`);
     await page.getByRole('button', { name: 'Back to live' }).click();

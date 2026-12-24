@@ -8,7 +8,7 @@ export function Rewind({ balls, index, onGo }: { balls: LiveBall[]; index: numbe
   return (
     <div className="rewind">
       <button type="button" aria-label="Back one ball" onClick={() => go(index - 1)}>‹</button>
-      <label>Rewind the match
+      <label><span>Rewind the match</span>
         <input type="range" min={0} max={balls.length - 1} value={index} aria-valuetext={pointOf(balls[index]!)}
           onChange={(e) => go(Number(e.target.value))} />
       </label>

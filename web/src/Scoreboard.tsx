@@ -82,7 +82,7 @@ export function Scoreboard({ innings, oversPerInnings, connection, freshSeq, com
       </dl>
       <p className="stand">
         <span>Partnership <b>{stand.runs}</b> ({stand.balls})</span>
-        {stand.lastOut && <span>Last wicket <b>{stand.lastOut.name} {stand.lastOut.runs}</b> ({stand.lastOut.balls})</span>}
+        {stand.lastOut && <span className="last-out">Last wicket <b>{stand.lastOut.name} {stand.lastOut.runs}</b> ({stand.lastOut.balls})</span>}
       </p>
       </div>
     </section>

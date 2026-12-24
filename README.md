@@ -44,7 +44,7 @@ GitHub runs every test below on each push, and then the load test and the browse
 
 Open the live site on a phone or a laptop.
 
-1. **Live** bowls a ball every 2.7 seconds. Drag **Rewind the match** back, then press **Back to live**.
+1. **Live** bowls a ball every 2.7 seconds. On a phone, open **Rewind or test reconnect** under the score. Drag **Rewind the match** back, then press **Back to live**.
 2. Press **Test reconnect**. The screen cuts itself off for 11 seconds, rejoins with the last ball it had, and lists the balls that arrived, saying if any is missing or repeated.
 3. **Play**: press **Try as a demo fan** and guess the runs of the next over. Points arrive when it ends.
 4. **Chat**: send a cheer. Insults and threats are refused before anyone sees them.
@@ -209,3 +209,4 @@ Only balls have a `seq`.
 | 24 Dec | Claude Code | The match recovers by itself. The live one had stopped for 14 minutes | A failing test for each way it could stop: a ball that never ends, a query with no answer, a stuck leader and a clock set back |
 | 24 Dec | Claude Code | Commentary knows the length, shot, place and fielder of each ball and repeats itself less; twelve more kinds of question for Ask; a leaderboard for this match; a faster first screen | A fingerprint shows that no score changed. Each question fails first. Three Lighthouse runs of the phone page on a private copy, 100 each |
 | 25 Dec | Claude Code | AI lines can no longer slip to the next ball, and a reply that goes wrong is asked for again | The live lines showed the slip: every one that got through was also true of the ball after it. Failing tests first |
+| 25 Dec | Claude Code | Less clutter on a phone: the balls start on the first screen, and rewind and Test reconnect share one line | Every tab at 320, 360 and 390 px, light and dark, in both innings, at an innings break and in a new match. The browser check now fails if the feed starts below the first screen |
