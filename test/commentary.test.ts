@@ -115,6 +115,23 @@ describe('grounding', () => {
     const repeats = balls.filter((b, i) => b.extraType !== 'wide' && last30(i).includes(templateLine(b).split(': ')[1]!));
     expect(repeats.length / balls.length).toBeLessThan(0.05);
   });
+  // All four seen live, on balls where nobody was out.
+  it('does not let a fielded ball sound like a catch', () => {
+    const fielder = TEAMS[1].players[2]!;
+    const dot = { ...ball('dot'), play: { length: 'short', shot: 'pull', place: 'mid-wicket', fielder } } as BallEvent;
+    for (const line of [`${fielder} holds onto this pull.`, `${fielder} snares the pull shot.`, `Pulled into the hands of ${fielder}.`, `${fielder} grabs it.`]) {
+      expect(isGrounded(line, dot), line).toBe(false);
+    }
+    expect(isGrounded(`Pulled, and ${fielder} stops it.`, dot)).toBe(true);
+    const caught = { ...dot, wicket: { kind: 'caught', batter: striker, fielder } } as BallEvent;
+    expect(isGrounded(`OUT! Straight into the hands of ${fielder}.`, caught)).toBe(true);
+  });
+  it('refuses lines padded to a length', () => {
+    for (const line of ['Defended back down the pitch now.', 'Kept out to the off side area', 'No run comes from it today.', `The batter ${surname} gets no run.`]) {
+      expect(isGrounded(line, ball('dot')), line).toBe(false);
+    }
+    expect(isGrounded('No run.', ball('dot'))).toBe(true);
+  });
   it('checks every number and name in a summary', () => {
     const facts = 'Mumbai Monsoons finished on 171/4 in 20.0 overs. | Dev Sawant top-scored with 62 off 40 balls';
     expect(isGroundedSummary('Mumbai Monsoons made 171/4. Dev Sawant led the way with 62 off 40.', facts)).toBe(true);

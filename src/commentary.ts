@@ -92,6 +92,9 @@ function placesAreTrue(line: string, b: BallEvent): boolean {
   return said.every((place) => b.play?.place?.endsWith(place));
 }
 
+// Words the AI adds only to make a line longer, such as "defends to mid-off area here".
+const PADDED = /\b(now|today|here|area|region)[.!]?$|\b(batter|batsman|bowler|fielder) (?=[A-Z])/;
+
 const lengthIs = (length: Play['length']) => (b: BallEvent) => b.play?.length === length;
 const shotIs = (shot: Play['shot']) => (b: BallEvent) => b.play?.shot === shot;
 const placeIs = (test: (place: string) => boolean) => (b: BallEvent) => !!b.play?.place && test(b.play.place);
@@ -108,7 +111,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(single)\b/i, (b) => b.batRuns === 1],
   [/\b(five|seven|eight|nine|ten|fifty|hundred|century|hat-trick)\b/i, () => false],
   [/\b(out|(?<!mid[ -])wicket|departs|dismissed)\b/i, (b) => b.wicket !== null],
-  [/\b(caught|catch|holed out|holes out)\b/i, (b) => b.wicket?.kind === 'caught'],
+  [/\b(caught|catch|holed out|holes out|hands|snare[sd]?|snaffle[sd]?|pouche[sd]|grab(s|bed)?|holds? on(to)?|held|clings?)\b/i, (b) => b.wicket?.kind === 'caught'],
   [/\b(bowled|castled)\b/i, (b) => b.wicket?.kind === 'bowled'],
   [/\b(lbw|leg before|plumb)\b/i, (b) => b.wicket?.kind === 'lbw'],
   [/\bstumped\b/i, (b) => b.wicket?.kind === 'stumped'],
@@ -153,7 +156,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
 /** Accept an AI line only if everything it claims is in the ball data. */
 export function isGrounded(line: string, b: BallEvent): boolean {
   return line.length >= 5 && line.length <= 160
-    && !/\d/.test(line)
+    && !/\d/.test(line) && !PADDED.test(line)
     && !mentionsOthers(line, `${b.bowler} ${b.striker} ${b.wicket?.fielder ?? ''} ${b.play?.fielder ?? ''}`)
     && !otherBats(line, b) && placesAreTrue(line, b)
     && CLAIMS.every(([word, isTrue]) => !word.test(line) || isTrue(b));
@@ -269,7 +272,7 @@ export function buildPrompt(balls: BallEvent[], summaries: Map<number, string>):
   return `You are a lively cricket commentator. Write two different lines for each numbered ball below, and one summary for each finished innings.
 
 Rules for ball lines:
-- Write 6 to 14 words that sound spoken. Never copy the row or its "bowler to batter" form.
+- Write 3 to 14 words that sound spoken. Short is good: never add words such as "now", "today", "here" or "area" to fill a line. Never copy the row or its "bowler to batter" form.
 - "first" and "second" must be worded differently, starting with a different word. A fan hears one of them.
 - No wording may come back within the next thirty balls. Vary the opening, the verb and the order. Talk about the ball, the shot, the place, the fielder or the bowler in turn.
 - Keep the energy for fours, sixes and wickets.
@@ -278,6 +281,7 @@ Rules for ball lines:
 - Add no other fact: no swing, spin, edge, gap, footwork, dropped catch, crowd, spell, record, or first or last ball. If the row gives no shot or no place, name none.
 - The first name in a row is the bowler, and the second is the batter. Only the batter bats and runs. Do not say who keeps the strike.
 - Do not write any digit, score or over number. Name only players in that row, and not in every line. A surname alone is fine.
+- Only a caught batter is caught. On any other ball the fielder stops or fields it, and never holds, grabs or snares it.
 - Say "out", "four", "six", "wide" or "no-ball" only if that row says so.
 
 Rules for summaries:
