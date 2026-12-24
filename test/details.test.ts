@@ -186,6 +186,28 @@ describe('one player, and the last wicket, never need the AI', () => {
     '%s', (question) => expect(readByCode(question)).toMatchObject({ intent: 'wickets', player: null }));
 });
 
+// A phone writes a spoken name the common way, so none of these may need the AI.
+describe('names spelled the common way', () => {
+  it.each([
+    ['verma', 'Manoj Varma'], ['sheikh', 'Farhan Shaikh'], ['shaik', 'Farhan Shaikh'], ['sheik', 'Farhan Shaikh'], ['gowda', 'Pranav Goud'], ['gaud', 'Pranav Goud'],
+    ['jadav', 'Om Jadhav'], ['bhosale', 'Tejas Bhosle'], ['kulkarny', 'Aarav Kulkarni'], ['kartik', 'Karthik Rao'], ['naidoo', 'Tarun Naidu'],
+    ['siddharth', 'Siddhant More'], ['siddhanth', 'Siddhant More'], ['udai', 'Uday Shankar'], ['yadev', 'Vikram Yadav'], ['emran', 'Imran Baig'], ['imraan', 'Imran Baig'],
+    ['gokhle', 'Yash Gokhale'], ['merchand', 'Kabir Merchant'], ['tambay', 'Nikhil Tambe'], ['padnekar', 'Rohan Pednekar'], ['tejaa', 'Charan Teja'], ['raheem', 'Rahim Pasha'],
+    ['ishan', 'Ishaan Rane'], ['eshaan', 'Ishaan Rane'], ['kabeer', 'Kabir Merchant'], ['sawanth', 'Dev Sawant'], ['vikrum', 'Vikram Yadav'], ['nikil', 'Nikhil Tambe'],
+  ])('%s is %s', (typed, player) => {
+    const heard = typed[0]!.toUpperCase() + typed.slice(1);
+    for (const question of [`How many wickets has ${heard} taken?`, `How is ${heard} doing?`, `${typed} ne kitne runs banaye`, `${heard}'s strike rate`]) {
+      expect(readByCode(question), question).toMatchObject({ intent: 'player', player });
+    }
+  });
+  it('reads a full name with one part spelled differently', () => {
+    expect(readByCode('Farhan Sheikh ne kitne wicket liye')).toMatchObject({ player: 'Farhan Shaikh' });
+    expect(guessMeaning('Siddharth More wickets')).toMatchObject({ intent: 'player', player: 'Siddhant More' });
+  });
+  it.each(['Shafali Verma runs', 'Rohit Verma runs', 'Siddharth Kaul wickets', 'Suresh Raina runs', 'Umran Malik wickets', 'Sam Curran runs', 'Dinesh Kartik runs', 'Ishan Kishan runs'])(
+    'a real cricketer is still refused: %s', (question) => expect(reply(question)).toBe(REFUSAL));
+});
+
 describe('follow-up questions', () => {
   const name = () => best(runsOf);
   const before = () => ['Who is the top scorer?', `${name()} is the top scorer of the match so far.`];
@@ -199,6 +221,9 @@ describe('follow-up questions', () => {
     expect(followUp('What is his strike rate?', before())).toBe(`What is ${name()}'s strike rate?`);
     expect(followUp('uska economy?', before())).toBe(`${name()}'s economy?`);
     expect(followUp('how did he get out?', before())).toBe(`how did ${name()} get out?`);
+  });
+  it('knows the player when the first question spelled the name differently', () => {
+    expect(followUp('and his economy?', ['How is Sheikh doing?', 'x'])).toBe("and Farhan Shaikh's economy?");
   });
   it('asks which player when it cannot tell', () => {
     expect(followUp('What is his strike rate?', [])).toBeNull();

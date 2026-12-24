@@ -154,6 +154,29 @@ describe('api', () => {
     meaning = { intent: 'strike_rate', player: null, over: null };
     expect(await from(`How good has ${bowler} been?`)).toMatch(new RegExp(`^${bowler} has taken`));
   });
+  it('refuses a real cricketer who shares a name, even if the AI names our player', async () => {
+    const from = async (question: string, i: number) =>
+      (await api.post('/api/matches/demo/ask').set('X-Forwarded-For', `203.0.114.${i}`).send({ question })).body.answer;
+    const names: [string, string][] = [
+      ['Shafali Verma', 'Manoj Varma'], ['rohit verma', 'Manoj Varma'], ['Siddharth Kaul', 'Siddhant More'], ['Suresh Raina', 'Ishaan Rane'],
+      ['Arjun Tendulkar', 'Arjun Reddy'], ['ishan kishan', 'Ishaan Rane'], ['Dinesh Kartik', 'Karthik Rao'], ['Umran Malik', 'Imran Baig'],
+    ];
+    for (const [i, [name, ours]] of names.entries()) {
+      meaning = { intent: 'player', player: ours, over: null };
+      expect(await from(`${name} runs`, i)).toBe(REFUSAL);
+      expect(await from(`how is ${name} doing`, i)).toBe(REFUSAL);
+      meaning = { intent: 'strike_rate', player: null, over: null };
+      expect(await from(`${name} strike rate`, i)).toBe(REFUSAL);
+    }
+  });
+  it('still lets the AI read a question with a word that is not a name beside a player', async () => {
+    const from = async (question: string, i: number) =>
+      (await api.post('/api/matches/demo/ask').set('X-Forwarded-For', `203.0.115.${i}`).send({ question })).body.answer;
+    meaning = { intent: 'player', player: 'Imran Baig', over: null };
+    for (const [i, question] of [
+      'Tell me about Baig', 'bhai Baig kaisa khel raha hai', 'Has Imran performed well?', 'Show Baig numbers', 'is Mr Baig any good', 'Imran really struggling?',
+    ].entries()) expect(await from(question, i), question).toContain('Imran Baig');
+  });
   it('reads by keywords what the AI gave up on, and asks the AI again next time', async () => {
     const from = async (question: string) =>
       (await api.post('/api/matches/demo/ask').set('X-Forwarded-For', '203.0.113.22').send({ question })).body.answer;
