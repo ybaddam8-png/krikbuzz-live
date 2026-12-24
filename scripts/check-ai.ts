@@ -1,8 +1,7 @@
 // Tries the real Gemini key on all three AI jobs. It uses 8 calls of the daily free quota.
 // Usage: GEMINI_API_KEY=... npx tsx scripts/check-ai.ts
-import { z } from 'zod';
 import { createModerator } from '../src/chat.js';
-import { buildPrompt, isGrounded, isGroundedSummary, lookAhead, summarise, templateLine } from '../src/commentary.js';
+import { buildPrompt, freshest, isGrounded, isGroundedSummary, lookAhead, Reply, summarise, templateLine } from '../src/commentary.js';
 import { createAsker } from '../src/ask.js';
 import { createGemini, type Llm } from '../src/llm.js';
 import { newMatch } from '../src/scoring.js';
@@ -31,14 +30,10 @@ const facts = (() => { const s = summarise(balls.slice(0, end + 1)); return [s.t
 
 console.log('COMMENTARY');
 const began = Date.now();
-const Reply = z.object({
-  lines: z.array(z.object({ n: z.int(), text: z.string() })),
-  summaries: z.array(z.object({ n: z.int(), text: z.string() })),
-});
-const reply = await llm.json('commentary', buildPrompt(balls, new Map([[end, facts]])), Reply, 90_000).catch(() => null);
+const reply = await llm.json('commentary', buildPrompt(balls, new Map([[end, facts]])), Reply, 150_000).catch(() => null);
 if (reply) {
-  const checked = reply.lines.filter((l) => balls[l.n]).map((l) => ({ text: l.text, ball: balls[l.n]!, ok: isGrounded(l.text.trim(), balls[l.n]!) }));
-  console.log(`  ${checked.filter((l) => l.ok).length} of ${balls.length} lines accepted, in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+  const checked = reply.lines.filter((l) => balls[l.n]).flatMap((l) => [l.first, l.second].map((text) => ({ n: l.n, text, ball: balls[l.n]!, ok: isGrounded(text.trim(), balls[l.n]!) })));
+  console.log(`  ${checked.filter((l) => l.ok).length} of ${checked.length} lines accepted, and ${new Set(checked.filter((l) => l.ok).map((l) => l.n)).size} of ${balls.length} balls have one, in ${((Date.now() - began) / 1000).toFixed(1)} s`);
   for (const l of checked.filter((x) => x.ok).slice(0, 6)) console.log(`  ok        ${l.text}`);
   for (const l of checked.filter((x) => !x.ok).slice(0, 8)) console.log(`  REJECTED  ${l.text}   <- ${templateLine(l.ball)}`);
   for (const s of reply.summaries) console.log(`  summary ${isGroundedSummary(s.text, facts) ? 'ok' : 'REJECTED'}: ${s.text}\n  facts: ${facts}`);

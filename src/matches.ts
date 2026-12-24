@@ -2,9 +2,10 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type pg from 'pg';
 import { commentaryFor, summariseInnings, type InningsSummary } from './commentary.js';
 import { inTransaction, notify } from './db.js';
+import { nextBall } from './play.js';
 import { nextOver, scorePredictions } from './predictions.js';
-import { applyBall, buildScorecard, newMatch, scoreOf, type BallEvent, type MatchState } from './scoring.js';
-import { nextDelivery, rngFor, type Outcome } from './simulator.js';
+import { buildScorecard, newMatch, scoreOf, type BallEvent, type MatchState } from './scoring.js';
+import type { Outcome } from './simulator.js';
 import { TEAMS } from './teams.js';
 
 export const DEMO_MATCH = 'demo';
@@ -32,7 +33,7 @@ export async function bowl(
       'SELECT state, seed FROM matches WHERE id = $1 FOR UPDATE', [matchId]);
     if (!rows[0]) return null;
     const { state, seed } = rows[0];
-    const { event, next } = applyBall(state, matchId, nextDelivery(state, rngFor(seed, state.lastSeq + 1), forced));
+    const { event, next } = nextBall(state, matchId, seed, forced);
     const ball: LiveBall = { ...event, ...(await commentaryFor(tx, event)), at: Math.max(Date.now(), dueAt) };
     await tx.query('INSERT INTO balls (match_id, seq, round, innings, event) VALUES ($1, $2, $3, $4, $5)',
       [matchId, event.seq, event.round, event.innings, ball]);

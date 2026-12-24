@@ -1,5 +1,7 @@
 // The cricket rules. Everything here is pure: same input, same output, no database or clock.
 
+import type { Play } from './play.js';
+
 export type ExtraType = 'wide' | 'noball' | 'bye' | 'legbye';
 export type WicketKind = 'bowled' | 'caught' | 'lbw' | 'stumped' | 'runout';
 
@@ -59,6 +61,7 @@ export interface BallEvent {
   inningsComplete: boolean;
   matchComplete: boolean;
   result: string | null;
+  play?: Play; // how it was bowled and hit, for the words only. Older stored balls have none.
 }
 
 export interface Score {
