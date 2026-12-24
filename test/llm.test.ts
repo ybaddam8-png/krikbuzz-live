@@ -38,11 +38,20 @@ it('tries the backup model when the first one is overloaded or out of quota', as
 it('stops before the free limits of each model', async () => {
   const fetchFn = reply(text('{"ok":true}'));
   const gemini = createGemini('k', fetchFn);
-  const results = await Promise.allSettled(Array.from({ length: 20 }, () => gemini.json('ask', 'x', shape, 1000)));
+  const results = await Promise.allSettled(Array.from({ length: 20 }, () => gemini.json('moderation', 'x', shape, 1000)));
   expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(18);
   const urls = (fetchFn.mock.calls as unknown as [string][]).map(([url]) => url);
   expect(urls.filter((u) => u.includes('gemini-3.5'))).toHaveLength(9);
   expect(urls.filter((u) => u.includes('gemini-3.1'))).toHaveLength(9);
+});
+
+// Seen on a private copy: 18 questions in a minute made the next chat check fail.
+it('keeps calls each minute for the chat, however many questions are asked', async () => {
+  const gemini = createGemini('k', reply(text('{"ok":true}')));
+  const ran = async (job: 'ask' | 'moderation', times: number) => (await Promise.allSettled(
+    Array.from({ length: times }, () => gemini.json(job, 'x', shape, 1000)))).filter((r) => r.status === 'fulfilled').length;
+  expect(await ran('ask', 30)).toBe(12);
+  expect(await ran('moderation', 30)).toBe(6);
 });
 
 /** The first model never answers; the backup answers at once. */

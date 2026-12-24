@@ -70,6 +70,7 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 
     (await pool.query('SELECT 1 FROM matches WHERE id = $1', [id])).rowCount === 1;
 
   const loginLimit = createLoginLimit();
+  const addressOf = (req: express.Request) => (req.ip ?? '').replace(/^([\d.]+|\[.*\]):\d+$/, '$1'); // Azure adds the port
 
   // Every fan who opens the page asks for these two, and all get the same answer.
   const sharedMatch = createCache(freshMs, async (id) => {
@@ -114,8 +115,7 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 
 
   app.post('/api/auth/login', async (req, res) => {
     const body = Login.parse(req.body);
-    const address = (req.ip ?? '').replace(/^([\d.]+|\[.*\]):\d+$/, '$1'); // Azure adds the port
-    const done = loginLimit(`${address} ${body.email}`);
+    const done = loginLimit(`${addressOf(req)} ${body.email}`);
     if (!done) return void res.status(429).set('Retry-After', '600').json({ error: 'Too many failed logins. Wait 10 minutes and try again.' });
     let user = null;
     try {
@@ -212,7 +212,7 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 
     const { question, upto } = Question.parse(req.body);
     if (screen(question) === 'self-harm') return void res.json({ answer: HELPLINE });
     if (busy() >= 3) return paused(res, 'Ask');
-    const reply = await ask(req.params.id, question, upto);
+    const reply = await ask(req.params.id, question, upto, addressOf(req));
     if (!reply) return void notFound(res);
     res.json(reply);
   });

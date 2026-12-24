@@ -754,13 +754,25 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
   }
 }
 
+/** AI readings one address gets each minute. Above that, keywords read the question, so nobody is refused. */
+const AI_PER_ADDRESS = 4;
+
 export function createAsker(pool: pg.Pool, llm: Llm | null) {
   const known = new Map<string, Meaning>(); // what a question means does not change during a match
+  const spent = new Map<string, number[]>(); // when each address last used the AI
 
-  async function understand(question: string): Promise<Meaning> {
+  function mayUseAi(address: string) {
+    const recent = (spent.get(address) ?? []).filter((t) => t > Date.now() - 60_000);
+    if (recent.length >= AI_PER_ADDRESS) return false;
+    if (spent.size >= 10_000) spent.clear();
+    spent.set(address, [...recent, Date.now()]);
+    return true;
+  }
+
+  async function understand(question: string, address: string): Promise<Meaning> {
     const key = question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     if (known.has(key)) return known.get(key)!;
-    if (!llm) return guessMeaning(question);
+    if (!llm || !mayUseAi(address)) return guessMeaning(question);
     try {
       const meaning = await llm.json('ask', `Sort a fan's question about a live cricket match. Do not answer it.
 
@@ -803,8 +815,8 @@ Question: ${JSON.stringify(question)}`, Meaning, 7000);
   }
 
   // `upto` is the seq of the ball a fan has rewound to: the answer then knows nothing that came later.
-  return async function ask(matchId: string, question: string, upto?: number): Promise<{ answer: string; balls: number[] } | null> {
-    const read = readByCode(question) ?? (await understand(question));
+  return async function ask(matchId: string, question: string, upto?: number, address = ''): Promise<{ answer: string; balls: number[] } | null> {
+    const read = readByCode(question) ?? (await understand(question, address));
     const innings = /\b(first|1st|pehli) innings\b/i.test(question) ? 1 : /\b(second|2nd|dusri) innings\b/i.test(question) ? 2 : read.innings;
     const { rows: [match] } = await pool.query<{ state: MatchState; balls: BallEvent[] | null; lastResult: string | null }>(
       `SELECT m.state, (SELECT jsonb_agg(b.event ORDER BY b.seq) FROM balls b

@@ -118,6 +118,20 @@ describe('api', () => {
     expect(Math.max(...pair.body.balls)).toBeLessThanOrEqual(then.seq);
     expect((await api.post('/api/matches/demo/ask').send({ question: 'score?', upto: -1 })).status).toBe(400);
   });
+  it('lets one address use the AI only a few times a minute, then answers by keywords', async () => {
+    meaning = { intent: 'score', player: null, over: null };
+    const before = calls.length;
+    const answers = [];
+    for (const word of ['one', 'two', 'three', 'four', 'five', 'six', 'seven']) {
+      const res = await api.post('/api/matches/demo/ask').set('X-Forwarded-For', '203.0.113.9').send({ question: `tell me about it ${word}` });
+      expect(res.status).toBe(200);
+      answers.push(res.body.answer);
+    }
+    expect(calls.length - before).toBe(4);
+    expect(answers.at(-1)).toBe(REFUSAL); // keywords cannot read it, and say so
+    await api.post('/api/matches/demo/ask').set('X-Forwarded-For', '203.0.113.10').send({ question: 'tell me about it eight' });
+    expect(calls.length - before).toBe(5); // another address has its own allowance
+  });
   it('agrees with the scorecard, whichever words are used', async () => {
     meaning = { intent: 'top_scorer', player: null, over: null };
     const { scorecard } = (await getMatch(pool, 'demo'))!;

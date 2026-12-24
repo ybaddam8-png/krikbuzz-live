@@ -8,8 +8,9 @@ const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 // has its own share, so a busy chat can never use up the calls that commentary needs.
 // Commentary has a template to fall back on and moderation has not, so moderation gets the most.
 const DAILY_SHARE = { commentary: 150, moderation: 250, ask: 90 };
-const PER_MINUTE = 9;
-const COMMENTARY_PER_MINUTE = 5; // leaves room for the fans who are waiting
+// A job is refused once this many calls, of any kind, have gone to a model in the last minute.
+// So questions and commentary can never take the last three, which are kept for checking the chat.
+const PER_MINUTE = { moderation: 9, ask: 6, commentary: 5 };
 
 export type Job = keyof typeof DAILY_SHARE;
 
@@ -38,7 +39,7 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch): Llm
     }
     budget.recent = budget.recent.filter((t) => t > Date.now() - 60_000);
     if (budget.used[job] >= DAILY_SHARE[job]) throw new Error(`the daily share for ${job} is used up`);
-    if (budget.recent.length >= (job === 'commentary' ? COMMENTARY_PER_MINUTE : PER_MINUTE)) throw new Error('too many AI calls this minute');
+    if (budget.recent.length >= PER_MINUTE[job]) throw new Error('too many AI calls this minute');
     budget.used[job]++;
     budget.recent.push(Date.now());
   }
