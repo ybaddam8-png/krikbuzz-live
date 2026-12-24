@@ -142,6 +142,25 @@ describe('api', () => {
     expect(await from('bhai wicket kitne gir gaye yaar', '203.0.113.20')).toMatch(/have lost \d+ wicket/);
     expect(calls.length - before).toBe(3); // the AI was asked each time
   });
+  it('does not believe an AI that answers about everyone when one player is named', async () => {
+    const { bowler } = (await ballsSince(pool, 'demo', 29))[0]!;
+    const from = async (question: string) =>
+      (await api.post('/api/matches/demo/ask').set('X-Forwarded-For', '203.0.113.21').send({ question })).body.answer;
+    meaning = { intent: 'strike_rate', player: null, over: null };
+    expect(await from(`Now what is the strike rate for ${bowler} right now?`)).toContain(bowler);
+    meaning = { intent: 'best_economy', player: bowler, over: null };
+    expect(await from(`${bowler} economy rate now please?`)).toContain(`${bowler} `);
+  });
+  it('reads by keywords what the AI gave up on, and asks the AI again next time', async () => {
+    const from = async (question: string) =>
+      (await api.post('/api/matches/demo/ask').set('X-Forwarded-For', '203.0.113.22').send({ question })).body.answer;
+    meaning = { intent: 'unknown', player: null, over: null };
+    expect(await from('And who was out for the last wicket then?')).toBe(REFUSAL);
+    expect(await from('and who is out at the last wicket')).toMatch(/have lost \d+ wicket/);
+    expect(await from('who is the top scorer and who is the best bowler')).toBe(REFUSAL); // two things: half an answer would mislead
+    meaning = { intent: 'wickets', player: null, over: null };
+    expect(await from('And who was out for the last wicket then?')).toMatch(/have lost \d+ wicket/);
+  });
   it('agrees with the scorecard, whichever words are used', async () => {
     meaning = { intent: 'top_scorer', player: null, over: null };
     const { scorecard } = (await getMatch(pool, 'demo'))!;

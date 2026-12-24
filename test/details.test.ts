@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerFrom, ballsBehind, findPlayer, followUp, guessMeaning, NOT_HELD, REFUSAL } from '../src/ask.js';
+import { answerFrom, ballsBehind, findPlayer, followUp, guessMeaning, NOT_HELD, readByCode, REFUSAL } from '../src/ask.js';
 import { applyBall, newMatch, type BallEvent, type WicketKind } from '../src/scoring.js';
 import { nextDelivery, type Outcome } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
@@ -174,6 +174,18 @@ describe('questions about what the screen shows', () => {
     'the data does not hold it: %s', (question) => expect(reply(question)).toBe(NOT_HELD));
 });
 
+// Seen live: the AI took "his strike rate" for the best strike rate of the match. Code reads these without it.
+describe('one player, and the last wicket, never need the AI', () => {
+  const player = mum.players[0]!;
+  it.each([
+    `What is ${player} strike rate?`, `What is ${player}'s strike rate?`, `strike rate of ${player}`, `${player}'s economy`,
+    `How many runs has ${player} scored?`, `How many wickets has ${player} taken?`, `How many balls has ${player} faced?`,
+    `${player} ne kitne runs banaye`, `${player} ka strike rate kya hai`, `How is ${player} doing?`,
+  ])('%s', (question) => expect(readByCode(question)).toMatchObject({ intent: 'player', player }));
+  it.each(['Who was the last wicket?', 'Who got out last?', 'last wicket kiska tha', 'last wicket kisne liya', 'Who took the last wicket?'])(
+    '%s', (question) => expect(readByCode(question)).toMatchObject({ intent: 'wickets', player: null }));
+});
+
 describe('follow-up questions', () => {
   const name = () => best(runsOf);
   const before = () => ['Who is the top scorer?', `${name()} is the top scorer of the match so far.`];
@@ -183,6 +195,11 @@ describe('follow-up questions', () => {
   };
   it.each(['What is his strike rate?', 'and his sixes?', 'how many balls has he faced?', 'uske kitne fours hain'])(
     '"%s" is about the player just named', (question) => expect(follow(question, before())).toContain(name()));
+  it('puts the name in as an owner, so "his strike rate" reads as one player\'s', () => {
+    expect(followUp('What is his strike rate?', before())).toBe(`What is ${name()}'s strike rate?`);
+    expect(followUp('uska economy?', before())).toBe(`${name()}'s economy?`);
+    expect(followUp('how did he get out?', before())).toBe(`how did ${name()} get out?`);
+  });
   it('asks which player when it cannot tell', () => {
     expect(followUp('What is his strike rate?', [])).toBeNull();
     expect(followUp('and his sixes?', ['compare', `${mum.players[0]} and ${mum.players[1]} share it.`])).toBeNull();
