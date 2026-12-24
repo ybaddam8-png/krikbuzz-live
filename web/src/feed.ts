@@ -57,12 +57,14 @@ export function awayNews(balls: LiveBall[], { from, to }: Away): AwayNews | null
   };
 }
 
-/** The over a fan can guess now, or null in the last over of a match. The server has the final say. */
-export function openOver(last: LiveBall, oversPerInnings: number): { round: number; innings: number; over: number } | null {
+/** The over a fan can guess now. In the last over of a match it is the next match's first. The server has the final say. */
+export function openOver(last: LiveBall, oversPerInnings: number): { round: number; innings: number; over: number } {
   const { round, innings } = last;
-  if (last.matchComplete) return { round: round + 1, innings: 1, over: 0 };
-  if (!last.inningsComplete && last.over + 1 < oversPerInnings) return { round, innings, over: last.over + 1 };
-  return innings === 1 ? { round, innings: 2, over: 0 } : null;
+  if (!last.matchComplete) {
+    if (!last.inningsComplete && last.over + 1 < oversPerInnings) return { round, innings, over: last.over + 1 };
+    if (innings === 1) return { round, innings: 2, over: 0 };
+  }
+  return { round: round + 1, innings: 1, over: 0 };
 }
 
 const RANGES = { '0-5': [0, 5], '6-10': [6, 10], '11+': [11, Infinity] } as const;

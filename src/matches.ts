@@ -77,12 +77,14 @@ export async function listMatches(pool: pg.Pool) {
 /** One match with the full scorecard of every innings played so far. */
 export async function getMatch(pool: pg.Pool, matchId: string) {
   // One statement, so the score and the balls are from the same moment.
-  const { rows } = await pool.query<{ title: string; state: MatchState; balls: BallEvent[] | null; summary: InningsSummary | null }>(
+  const { rows } = await pool.query<{ title: string; state: MatchState; balls: BallEvent[] | null; summary: InningsSummary | null; lastResult: string | null }>(
     `SELECT m.title, m.state,
             (SELECT jsonb_agg(b.event ORDER BY b.seq) FROM balls b
               WHERE b.match_id = m.id AND b.round = (m.state->>'round')::int) AS balls,
             (SELECT i.summary FROM innings_summaries i
-              WHERE i.match_id = m.id ORDER BY i.round DESC, i.innings DESC LIMIT 1) AS summary
+              WHERE i.match_id = m.id ORDER BY i.round DESC, i.innings DESC LIMIT 1) AS summary,
+            (SELECT b.event->>'result' FROM balls b WHERE b.match_id = m.id AND b.round = (m.state->>'round')::int - 1
+                AND b.event->>'result' IS NOT NULL LIMIT 1) AS "lastResult"
        FROM matches m WHERE m.id = $1`, [matchId]);
   if (!rows[0]) return null;
   const { title, state } = rows[0];
@@ -104,5 +106,6 @@ export async function getMatch(pool: pg.Pool, matchId: string) {
     predictionWindow: nextOver(state),
     scorecard: innings,
     latestSummary: rows[0].summary,
+    lastResult: rows[0].lastResult,
   };
 }

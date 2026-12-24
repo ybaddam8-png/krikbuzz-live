@@ -19,7 +19,7 @@ export function Predict({ matchId, session, balls, last, oversPerInnings, scored
   const path = `/matches/${matchId}/predictions`;
 
   const open = openOver(last, oversPerInnings);
-  const guess = mine.find((p) => p.round === open?.round && p.innings === open.innings && p.over === open.over);
+  const guess = mine.find((p) => p.round === open.round && p.innings === open.innings && p.over === open.over);
   const chosen = guess?.bucket ?? sending;
 
   // The login form has just gone, so take the keyboard to what replaced it.
@@ -38,7 +38,7 @@ export function Predict({ matchId, session, balls, last, oversPerInnings, scored
   }, [path, session.token, scoredAt]);
 
   async function send(bucket: Bucket) {
-    if (!open || chosen) return;
+    if (chosen) return;
     setSending(bucket);
     setError('');
     try {
@@ -59,26 +59,22 @@ export function Predict({ matchId, session, balls, last, oversPerInnings, scored
 
   return (
     <section className="panel" aria-labelledby="predict">
-      <h2 id="predict" ref={heading} tabIndex={-1}>{open ? `Runs in over ${open.over + 1}?` : 'Last over of the match'}</h2>
-      {open ? (
-        <>
-          <p className="hint">
-            {open.round !== last.round ? 'First over of the next match. ' : open.innings !== last.innings ? 'First over of the next innings. ' : ''}
-            {ballsLeft ? `Closes in ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'}, when the over starts.` : 'Closes on the next ball.'}
-          </p>
-          <div className="buckets" role="group" aria-labelledby="predict">
-            {BUCKETS.map((b) => (
-              // aria-disabled, not disabled: a disabled button would drop the keyboard focus.
-              <button key={b} type="button" aria-pressed={chosen === b} aria-disabled={chosen !== null} onClick={() => void send(b)}>
-                {b.replace('-', '–')} <small>runs</small>
-              </button>
-            ))}
-          </div>
-          <p className="hint" role="status">
-            {guess ? `Your guess is in: ${guess.bucket.replace('-', '–')} runs.` : 'One guess for each over. 10 points for the right range, 3 for the one beside it.'}
-          </p>
-        </>
-      ) : <p className="hint">Guessing opens again as soon as the next match begins.</p>}
+      <h2 id="predict" ref={heading} tabIndex={-1}>Runs in over {open.over + 1}?</h2>
+      <p className="hint">
+        {open.round !== last.round ? 'First over of the next match. ' : open.innings !== last.innings ? 'First over of the next innings. ' : ''}
+        {ballsLeft ? `Closes in ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'}, when the over starts.` : 'Closes on the next ball.'}
+      </p>
+      <div className="buckets" role="group" aria-labelledby="predict">
+        {BUCKETS.map((b) => (
+          // aria-disabled, not disabled: a disabled button would drop the keyboard focus.
+          <button key={b} type="button" aria-pressed={chosen === b} aria-disabled={chosen !== null} onClick={() => void send(b)}>
+            {b.replace('-', '–')} <small>runs</small>
+          </button>
+        ))}
+      </div>
+      <p className="hint" role="status">
+        {guess ? `Your guess is in: ${guess.bucket.replace('-', '–')} runs.` : 'One guess for each over. 10 points for the right range, 3 for the one beside it.'}
+      </p>
       {error && <p className="error" role="alert">{error}</p>}
 
       <p className="sr" role="status">{scored && `Innings ${scored.innings}, over ${scored.over + 1}: ${scored.points} points.`}</p>

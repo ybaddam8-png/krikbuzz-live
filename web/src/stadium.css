@@ -82,13 +82,14 @@ body { font-family: var(--display); }
 .panel, .panel:last-child, .stack > .card, .stack > section[aria-label='Ball by ball'], .talk { border: 0; border-radius: 16px; background: var(--card); box-shadow: var(--shade); }
 .panel { padding: 20px; }
 .card { padding: 20px 20px 8px; }
-.no-summary { padding: 14px 20px; border: 0; border-radius: 16px; background: var(--card); box-shadow: var(--shade); }
+.no-summary, .previous { padding: 14px 20px; border: 0; border-radius: 16px; background: var(--card); box-shadow: var(--shade); }
 .summary.short { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 16px; padding-block: 4px; }
 .summary.short p { font-weight: 600; font-size: 15px; }
 .summary.short details[open] { flex-basis: 100%; }
 .highlights li { font: 600 16px/1.4 var(--display); }
 .away { background: var(--mine) !important; }
 .notice { border-radius: 12px; margin-bottom: 16px; }
+.previous { margin-bottom: 16px; }
 
 /* Balls */
 .stack > section[aria-label='Ball by ball'] { overflow: hidden; }

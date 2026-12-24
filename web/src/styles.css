@@ -128,7 +128,7 @@ nav button:focus-visible { outline-offset: -4px; }
 nav + main { min-height: calc(100dvh - 53px); }
 
 .notice { padding: var(--space-3) var(--space-4); background: var(--lamp); color: var(--on-lamp); }
-.no-summary { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); color: var(--soft); font-size: var(--text-s); }
+.no-summary, .previous { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); color: var(--soft); font-size: var(--text-s); }
 .summary p:not(.hint) { margin-top: var(--space-1); }
 .summary details summary { min-height: 44px; padding: 10px 0; color: var(--soft); cursor: pointer; }
 .summary.short { padding-block: var(--space-2) 0; }

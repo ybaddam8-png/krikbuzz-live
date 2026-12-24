@@ -19,6 +19,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.7 seconds, fo
 | Bonus: voice Ask | Built with the browser's own speech recognition, so it needs Chrome, Edge or Safari. Those browsers may send the audio to Google, Microsoft or Apple. Tried by hand with a real microphone |
 | Match rewind | Drag the slider on the Live tab, or step a ball at a time. The score, win chance, scorecard and graphs show the match as it stood then, and Ask answers from only the balls up to that point. "Back to live" returns |
 | Bonus: wicket push notifications | Tap "Wicket alerts" (the bell on a phone) on the Live tab. Uses Web Push, so alerts arrive with the app closed. On iPhone, add the app to the Home Screen first. An alert was received on a real phone on 23 Dec |
+| Blocked WebSockets | The score still loads and moves, marked "Delayed", by fetching new balls over plain web requests |
 | Match centre extras | Full scorecard (dismissals, strike rates, partnerships, fall of wickets), over-by-over view, run graphs, win chance, projected score, spoken commentary |
 
 ## Proof for each item
@@ -138,14 +139,14 @@ scripts/azure-deploy.sh               # every time you want to ship
 - **Signup always creates a fan.** The admin login comes only from environment variables.
 - **Ten failed logins block that email from that address for 10 minutes** (429). Other addresses are not affected, so guessing at a public test login locks out nobody else.
 
-- **Fans can predict any over of the current match that has not started.** `predictionWindow` on `GET /api/matches/:id` gives the next one. An over starts with its first delivery, even a wide.
+- **Fans can predict any over of the current match that has not started.** `predictionWindow` on `GET /api/matches/:id` gives the next one. An over starts with its first delivery, even a wide. During the last over of a match it gives the first over of the next match, with its `round`.
 - **"3 for the next one" means the bucket beside the right one, on either side.**
 - **A locked or repeated prediction returns 409**, with `code` set to `locked` or `duplicate`.
 - **An over cut short is scored on the runs it produced.** Guesses for overs that are never bowled earn 0.
 - **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts.
 - **The chat limit counts blocked messages too**, so abuse cannot be used to flood the moderator.
 - **If the AI is down or no key is set, chat takes only simple cheers**, so nothing unchecked is posted. Commentary uses templates, and Ask uses keywords.
-- **Ask covers the current match only**, needs no login, and counts overs from 1 as fans do. "Sixes in the match" counts both innings, while an over with no innings named means the current one. When it cannot keep to the over, innings or bowler asked about, it refuses.
+- **Ask covers the current match**, plus who won the one before. It needs no login, and counts overs from 1 as fans do. "Sixes in the match" counts both innings, while an over with no innings named means the current one. When it cannot keep to the over, innings or bowler asked about, it refuses.
 - **`POST /ask` also returns `balls`**, the `seq` of every ball behind the answer, so a fan can check it. `answer` is as the brief asks.
 - **How other fans guessed is shown only for an over that has started**, so nobody can copy the crowd. `GET /api/matches/:id/predictions/split` takes no over number for that reason.
 - **`/ws` needs no login.** The score is public. Without `since`, a fan starts at the next ball.
@@ -189,6 +190,7 @@ Only balls have a `seq`.
 | 23 Dec | Claude Code | Win chance and projected score | A test that 20,000 simulated finishes agree with the calculation to within about 1 point |
 | 23 Dec | Claude Code | Spoken commentary (the Listen button) | Browser run with a stand-in speech engine: live balls are spoken, replayed ones are not |
 | 23 Dec | Claude Code | Wicket push notifications | Tests for who may be called, the saved subscriptions and dropping dead ones. A browser run delivered a test push to the service worker |
+| 24 Dec | Claude Code | Four fixes found by reading ten other entries: wrong or missing Ask answers, blocked WebSockets, one fan using up the AI, last match's winner and guessing during the last over. No code was copied | A failing test for each first. A browser run with the live connection blocked |
 | 23 Dec | Claude Code | Match rewind | Tests that replaying the balls gives the same state the server had, and that Ask sees nothing later. A browser run at phone and laptop sizes |
 | 23 Dec | Claude Code | Ask keeps to the over, innings or bowler named, in English, Hindi and Hinglish; the Test reconnect button | 29 questions to the live site showed 6 answered something else. About 110 tests on a two-innings match, with each number counted again from the balls. A browser run of the button |
 | 23 Dec | Claude Code | A new look: an original drawing of a floodlit ground behind the score, white cards below, tabs at the bottom on phones | The browser check with axe, and screenshots of every tab at 320, 390, 1000 and 1440 px, light and dark, offline and unreachable |

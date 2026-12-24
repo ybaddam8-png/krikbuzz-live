@@ -24,13 +24,13 @@ describe('rules', () => {
     expect(hasStarted(between, 2, 0)).toBe(false);
     expect(hasStarted({ ...between, innings: 2 }, 1, 19)).toBe(true);
   });
-  it('offers the next over, then the next innings, then nothing', () => {
+  it('offers the next over, then the next innings, then the next match', () => {
     const s = newMatch(TEAMS, 20);
     expect(nextOver(s)).toEqual({ innings: 1, over: 0 });
     expect(nextOver({ ...s, ballsInOver: 1 })).toEqual({ innings: 1, over: 1 });
     const last = { ...s, legalBalls: 115, ballsInOver: 1 };
     expect(nextOver(last)).toEqual({ innings: 2, over: 0 });
-    expect(nextOver({ ...last, innings: 2 })).toBeNull();
+    expect(nextOver({ ...last, innings: 2 })).toEqual({ round: 2, innings: 1, over: 0 });
   });
 });
 
@@ -76,6 +76,24 @@ describe('api', () => {
     await bowlAll('wide');
     expect((await guess(0, '0-5')).body.code).toBe('locked');
     expect((await api.get('/api/matches/demo')).body.match.predictionWindow).toEqual({ innings: 1, over: 1 });
+  });
+  it('takes a guess for the next match during the last over, and scores it there', async () => {
+    const overOf = (o: Outcome) => bowlAll(o, o, o, o, o, o);
+    await overOf('dot'); await overOf('dot'); // first innings: 0
+    await overOf('dot'); // the chase needs 1
+    await bowlAll('dot'); // the last over of the match has started
+    const window = (await api.get('/api/matches/demo')).body.match.predictionWindow;
+    expect(window).toEqual({ round: 2, innings: 1, over: 0 });
+    expect((await guess(0, '0-5')).status).toBe(201);
+    expect((await mine(0))[0]).toMatchObject({ round: 2, innings: 1, over: 0, points: null });
+    expect((await guess(1, '0-5', 1)).body.code).toBe('locked'); // this match's last over is still closed
+    await bowlAll('dot', 'dot', 'dot', 'dot', 'dot');
+    expect((await api.get('/api/matches/demo')).body.match).toMatchObject({ round: 2, lastResult: 'Match tied' });
+    await overOf('dot');
+    expect((await mine(0))[0].points).toBe(10);
+  });
+  it('has no last result during the first match', async () => {
+    expect((await api.get('/api/matches/demo')).body.match.lastResult).toBeNull();
   });
   it('makes a guess wait for a ball that is being saved, then refuses it', async () => {
     const tx = await pool.connect();

@@ -51,6 +51,8 @@ The page works out which over is open for guesses, so the buttons change the mom
 
 Missed balls are replayed over the WebSocket. The **Test reconnect** button on the Live tab does this on purpose, and checks the `seq` numbers that come back. Missed chat messages, points and summaries are not: the page asks the API for the latest ones each time it reconnects.
 
+**Blocked WebSockets.** Some office and college networks cut them off. If a socket closes without sending anything, the page fetches `GET /balls?since=` every 2.5 seconds instead, and keeps trying the socket. The server answers from the hub's memory, so a crowd of such phones reads nothing from the database. The chat and leaderboard are fetched every fourth time.
+
 **Offline.** A service worker (`web/public/sw.js`) keeps a copy of the page, its scripts and its fonts. The page saves the balls of the current match in `localStorage`, and works the scorecard out from them as usual. The service worker never stores API answers, so an old score is always labelled "Offline" with its time, and cannot pass for a live one. The newest page is fetched first whenever there is a connection, so a deploy is not hidden behind an old copy.
 
 The login token is kept in `localStorage`. It is simple and survives a reload, but a script injected into the page could read it. React escapes every name and message, and the page loads no outside scripts. A cookie that scripts cannot read would be safer, and would need protection against forged requests. A Content-Security-Policy header narrows the risk: the browser runs only scripts this server sends, plus the one inline theme script, allowed by its hash.
@@ -78,7 +80,7 @@ The failed-login limit is kept in memory, so with two servers each would count f
 
 ## How predictions stay fair
 
-Predicting and bowling both lock the match row. A prediction either gets in before the first ball of the over or sees that the over has started, and there is no moment in between. The points are saved in the same transaction as the ball that ends the over, so a crash cannot lose them or give them twice.
+Predicting and bowling both lock the match row. A prediction either gets in before the first ball of the over or sees that the over has started, and there is no moment in between. During the last over of a match the open over is the first of the next match, so guessing never closes. The points are saved in the same transaction as the ball that ends the over, so a crash cannot lose them or give them twice.
 
 ## Commentary that never delays a ball
 
@@ -94,7 +96,8 @@ Bowling only does a database lookup. If the AI is slow or down, fans see templat
 ## How the AI is stopped from inventing stats
 
 - **Match rewind:** the page shows the same list of balls, cut at an earlier one. For Ask, the page sends that ball's `seq`, and the server rebuilds the match state by playing the earlier balls through the same scoring function. Nothing extra is stored.
-- **Ask the match:** the AI only sorts the question into a fixed list of kinds, and names the player, team or over asked about. Questions that code can read for certain, such as the score after six overs or the worst economy, skip the AI. Which part of the match is meant ("over 5", "this innings", "पिछले ओवर") is always read by code (`src/scope.ts`), never left to the AI, and an answer that cannot keep to it is refused. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused. Without the AI, keywords take over, and a question with a word they do not know is refused too. `test/questions.test.ts` holds 158 checks, most of them a question with the answer or refusal each must get.
+- **Ask the match:** the AI only sorts the question into a fixed list of kinds, and names the player, team or over asked about. Questions that code can read for certain, such as the score after six overs or the worst economy, skip the AI. Which part of the match is meant ("over 5", "this innings", "पिछले ओवर") is always read by code (`src/scope.ts`), never left to the AI, and an answer that cannot keep to it is refused. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused. Without the AI, keywords take over, and a question with a word they do not know is refused too. A refusal says which it was: the data does not hold that, or the question was not understood. Questions about one dismissal, pair, over or milestone are matched as whole sentences and answered in `src/details.ts`.
+- **One fan cannot use up the AI:** each address gets 4 AI readings a minute and then keywords. Questions and commentary also leave the last 3 calls a minute of each model to chat checking. `test/questions.test.ts` and `test/details.test.ts` hold the questions, each with the answer or refusal it must get.
 - **Commentary:** the AI may not write digits, and code checks its claims against the ball. Words about length, shot, field position or spell are rejected, because the ball data holds none of them.
 - **Summaries:** every number and name must appear in facts that code worked out. The 3 highlights are written by code.
 

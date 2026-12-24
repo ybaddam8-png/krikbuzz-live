@@ -20,11 +20,11 @@ export function hasStarted(s: MatchState, innings: number, over: number): boolea
   return over < current || (over === current && s.ballsInOver > 0);
 }
 
-/** The next over fans can predict, or null during the last over of a match. */
-export function nextOver(s: MatchState): { innings: number; over: number } | null {
+/** The next over fans can predict. During the last over of a match it is the next match's first. */
+export function nextOver(s: MatchState): { round?: number; innings: number; over: number } {
   const over = Math.floor(s.legalBalls / 6) + (s.ballsInOver > 0 ? 1 : 0);
   if (over < s.oversPerInnings) return { innings: s.innings, over };
-  return s.innings === 1 ? { innings: 2, over: 0 } : null;
+  return s.innings === 1 ? { innings: 2, over: 0 } : { round: s.round + 1, innings: 1, over: 0 };
 }
 
 export interface Prediction { round: number; innings: number; over: number; bucket: Bucket; points: number | null }
@@ -39,12 +39,14 @@ export async function predict(
       'SELECT state FROM matches WHERE id = $1 FOR SHARE', [matchId]);
     if (!match) return 'no-match';
     if (guess.over >= match.state.oversPerInnings) return 'no-over';
-    if (hasStarted(match.state, guess.innings, guess.over)) return 'locked';
+    // In the last over of a match, "over 1 of innings 1" means the next match's, which has not started.
+    const ahead = guess.innings === 1 && guess.over === 0 ? nextOver(match.state).round : undefined;
+    if (!ahead && hasStarted(match.state, guess.innings, guess.over)) return 'locked';
     // The unique key on the table decides duplicates, so two quick taps cannot both get in.
     const { rows: [saved] } = await tx.query<Prediction>(
       `INSERT INTO predictions (match_id, user_id, round, innings, over_no, bucket) VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT DO NOTHING RETURNING ${FIELDS}`,
-      [matchId, userId, match.state.round, guess.innings, guess.over, guess.bucket]);
+      [matchId, userId, ahead ?? match.state.round, guess.innings, guess.over, guess.bucket]);
     return saved ?? 'duplicate';
   });
 }

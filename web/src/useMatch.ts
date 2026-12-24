@@ -8,7 +8,7 @@ import { addBalls, caughtUp, mergeMessages, retryDelay, type Away } from './feed
 
 /** 'polling': the live connection is blocked, so plain web requests fetch the balls. */
 export type Connection = 'loading' | 'live' | 'polling' | 'reconnecting' | 'failed';
-interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; lastSeq: number; latestSummary: InningsSummary | null }
+interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; lastSeq: number; latestSummary: InningsSummary | null; lastResult: string | null }
 
 type LiveEvent =
   | LiveBall
@@ -37,6 +37,7 @@ export function useMatch(matchId: string) {
   const [connection, setConnection] = useState<Connection>('loading');
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[] | null>(null);
   const [summary, setSummary] = useState<InningsSummary | null>(null);
+  const [lastResult, setLastResult] = useState<string | null>(null); // of the newest match that has finished
   // What this phone saw last time. Shown only when the first connection fails.
   const [saved] = useState(() => JSON.parse(localStorage.getItem(savedKey(matchId)) ?? 'null') as SavedMatch | null);
   const [away, setAway] = useState<Away | null>(null);
@@ -80,6 +81,7 @@ export function useMatch(matchId: string) {
         if (stopped || socket) return; // closed, or coming back online already connected us
         setInfo(match);
         setSummary(match.latestSummary);
+        setLastResult(match.lastResult);
         newest = match.lastSeq;
         if (testingFrom !== null) {
           setDrill({ from: testingFrom, to: match.lastSeq });
@@ -113,6 +115,7 @@ export function useMatch(matchId: string) {
         lastSeq = event.seq;
         received = true;
         attempt = 0;
+        if (event.result) setLastResult(event.result); // noted here, as the next match clears these balls
         // A replay can bring hundreds of balls, in pieces on a slow network. Draw them once, when we
         // have caught up, so that old scores do not flash past or get read out.
         waiting.push(event);
@@ -135,6 +138,8 @@ export function useMatch(matchId: string) {
         if (balls.length) {
           lastSeq = balls.at(-1)!.seq;
           received = true;
+          const finished = balls.findLast((b) => b.result);
+          if (finished) setLastResult(finished.result);
           add(balls);
         }
         setConnection('polling');
@@ -210,5 +215,5 @@ export function useMatch(matchId: string) {
   const tryAgain = () => { setConnection('loading'); setRun((n) => n + 1); };
   const shown = balls.length === 0 && connection === 'failed' && saved ? saved : { balls, info, summary };
   const testReconnect = () => startDrill.current();
-  return { ...shown, away, dismissAway: () => setAway(null), drill, testReconnect, leaderboard, messages, addMessages, connection, tryAgain };
+  return { ...shown, lastResult, away, dismissAway: () => setAway(null), drill, testReconnect, leaderboard, messages, addMessages, connection, tryAgain };
 }

@@ -33,7 +33,7 @@ const ICONS: Record<View, string> = {
 };
 
 export function App() {
-  const { balls, info, summary, away, dismissAway, drill, testReconnect, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
+  const { balls, info, summary, lastResult, away, dismissAway, drill, testReconnect, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
   const wide = useWide();
   const [view, setView] = useState<View>('Live');
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
@@ -159,6 +159,7 @@ export function App() {
         {connection === 'reconnecting' && <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>}
         {connection === 'polling' && <p className="notice" role="status">This network blocks the live connection, so the score is checked every few seconds instead.</p>}
         {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
+        {current === 'Live' && lastResult && !last.result && <p className="previous">Last match: {lastResult}</p>}
         {current !== 'Live' && rewoundNotice}
         {wide && current === 'Live' ? (
           <div className="columns">
