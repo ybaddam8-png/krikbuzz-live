@@ -29,7 +29,8 @@ const problems: string[] = [];
 const browser = await chromium.launch();
 try {
   for (const { name, viewport, colorScheme } of SCREENS) {
-    const page = await (await browser.newContext({ viewport, colorScheme })).newPage();
+    // No motion, so the scan never measures the colours of a ball that is still fading in
+    const page = await (await browser.newContext({ viewport, colorScheme, reducedMotion: 'reduce' })).newPage();
     page.setDefaultTimeout(30_000);
     page.on('pageerror', (err) => problems.push(`${name}: ${err.message}`));
     page.on('console', (m) => { if (m.text().includes('Content Security Policy')) problems.push(`${name}: ${m.text()}`); });
