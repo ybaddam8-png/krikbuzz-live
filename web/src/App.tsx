@@ -14,7 +14,7 @@ import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
 import { SlimScore } from './SlimScore.js';
 import { ThemeButton } from './ThemeButton.js';
-import { asOf, awayNews, type Away } from './feed.js';
+import { asOf, type Away, awayNews, lastMatchLine } from './feed.js';
 import { useMatch } from './useMatch.js';
 import { useReadAloud } from './useReadAloud.js';
 import { useWicketAlerts } from './useWicketAlerts.js';
@@ -119,6 +119,7 @@ export function App() {
   }
 
   const newer = balls.length - past.length;
+  const previous = lastMatchLine(lastResult, last, rewound ? null : summary); // no card while rewound
   const rewoundNotice = rewound && (
     <div className="notice rewound">
       <p>The match as it stood at {pointOf(shown)}. {newer} newer ball{newer === 1 ? '' : 's'}.</p>
@@ -159,7 +160,7 @@ export function App() {
         {connection === 'reconnecting' && <p className="notice" role="status">Connection lost. Reconnecting, and we'll fill in every ball you miss.</p>}
         {connection === 'polling' && <p className="notice" role="status">This network blocks the live connection, so the score is checked every few seconds instead.</p>}
         {expired && <p className="notice" role="status">Your login has run out. Please log in again.</p>}
-        {current === 'Live' && lastResult && !last.result && <p className="previous">Last match: {lastResult}</p>}
+        {current === 'Live' && previous && <p className="previous">Last match: {previous}</p>}
         {current !== 'Live' && rewoundNotice}
         {wide && current === 'Live' ? (
           <div className="columns">

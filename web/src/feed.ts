@@ -29,6 +29,15 @@ export function mergeMessages(list: ChatMessage[], more: ChatMessage[] | { remov
   return [...byId.values()].sort((a, b) => a.at - b.at).slice(-100);
 }
 
+/** The last match's winner to show above the feed, or null when the screen already says it. */
+export function lastMatchLine(
+  lastResult: string | null, last: { round: number; result: string | null },
+  card: { round: number; innings: number } | null, // the innings summary being shown
+): string | null {
+  const cardSaysIt = card?.round === last.round - 1 && card.innings === 2;
+  return last.result || cardSaysIt ? null : lastResult;
+}
+
 /** The balls a reconnect brought back, or null until the last of them is here. `whole`: none missing or repeated. */
 export function caughtUp(balls: LiveBall[], { from, to }: Away) {
   if (!balls.length || balls.at(-1)!.seq < to) return null;

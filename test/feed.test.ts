@@ -6,7 +6,7 @@ import { applyBall, newMatch } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
 import { howOut, isShown, onStrike } from '../web/src/ballText.js';
-import { addBalls, asOf, awayNews, caughtUp, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
+import { addBalls, asOf, awayNews, caughtUp, lastMatchLine, mergeMessages, openOver, overSoFar, retryDelay } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
   .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
@@ -41,6 +41,15 @@ it('shows a chat message once, in order, whether it was loaded or arrived live',
   const live = mergeMessages([], [m('9', 90)]);
   expect(mergeMessages(live, [m('8', 80), m('9', 90), m('10', 100)]).map((x) => x.id)).toEqual(['8', '9', '10']);
   expect(mergeMessages([], Array.from({ length: 130 }, (_, i) => m(String(i), i)))).toHaveLength(100);
+});
+// Seen live: the winner was on the screen twice, once from the line and once from the summary card.
+it('names the last winner only when the summary card does not', () => {
+  const now = { round: 3 }, won = 'Hyderabad Hawks won by 4 wickets';
+  expect(lastMatchLine(won, { ...now, result: null }, null)).toBe(won);
+  expect(lastMatchLine(won, { ...now, result: null }, { round: 2, innings: 2 })).toBeNull();
+  expect(lastMatchLine(won, { ...now, result: null }, { round: 3, innings: 1 })).toBe(won); // the card has moved on
+  expect(lastMatchLine(won, { ...now, result: won }, null)).toBeNull(); // the match on screen has just ended
+  expect(lastMatchLine(null, { ...now, result: null }, null)).toBeNull();
 });
 it('lets a fresh copy of the chat take away a message that was removed', () => {
   const m = (id: string, at: number) => ({ id, userId: '1', name: 'Asha', text: id, at });

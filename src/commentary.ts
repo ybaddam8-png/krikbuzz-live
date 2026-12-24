@@ -59,7 +59,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\bstands\b/i, (b) => b.batRuns === 6],
   // The data does not say how a ball was bowled or hit, where it went, or what came before it.
   [/\b(length|yorker|bouncer|full toss|short ball|slower ball|googly|swing|seam|spin|stumps?|edged?|edges)\b/i, () => false],
-  [/\b(covers?|mid-?(on|off|wicket)|square leg|fine leg|third man|long[- ](on|off)|gully|slips?|the deep)\b/i, () => false],
+  [/\b(covers?|mid-?(on|off|wicket)|square leg|fine leg|third man|long[- ](on|off)|gully|slips?|the deep|tier|roof)\b/i, () => false],
   [/\b(leg[- ]?side|off[- ]?side|down (the )?leg)\b/i, () => false],
   [/\b(drives?|driven|pulls?|pulled|sweeps?|swept|flicks?|flicked|hooks?|hooked|glances?|glanced)\b/i, () => false],
   [/\b(spell|first ball|last ball|maiden|crowd)\b/i, () => false],
