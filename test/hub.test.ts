@@ -1,7 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
+import { inTransaction, notify } from '../src/db.js';
 import { createHub, type Hub } from '../src/hub.js';
 import { bowl, getMatch, seedDemoMatch, type LiveBall } from '../src/matches.js';
 import { predict } from '../src/predictions.js';
@@ -54,7 +55,7 @@ it('replays missed balls in order, then goes live', async () => {
 
 it('loses and repeats nothing when balls are bowled during the replay', async () => {
   const bowling = (async () => { for (let i = 0; i < 40; i++) await save(); })();
-  const fans = [];
+  const fans: Awaited<ReturnType<typeof fan>>[] = [];
   for (let i = 0; i < 20; i++) fans.push(await fan('matchId=demo&since=0'));
   await bowling;
   const last = await save();
@@ -105,6 +106,50 @@ it('sends the new leaderboard when an over with predictions ends', async () => {
   const f = await fan('matchId=demo');
   while (!(await save()).overComplete);
   await expect.poll(() => f.balls.at(-1)).toMatchObject({ type: 'leaderboard', leaderboard: [{ name: 'Priya', predictions: 1 }] });
+});
+
+const event = (body: { type: string; matchId: string }) => inTransaction(pool, (tx) => notify(tx, body));
+const said = (id: string) => ({ type: 'chat', matchId: 'demo', message: { id, userId: '1', name: 'A', text: `go ${id}`, at: 0 } });
+
+it('replays from memory, without asking the database', async () => {
+  const from = (await save()).seq;
+  for (let i = 0; i < 4; i++) await save();
+  const watcher = await fan(`matchId=demo&since=${from}`);
+  await expect.poll(watcher.seqs).toEqual(range(from + 1, from + 4));
+  const query = vi.spyOn(pool, 'query');
+  const f = await fan(`matchId=demo&since=${from}`);
+  await expect.poll(f.seqs).toEqual(range(from + 1, from + 4));
+  expect(query).not.toHaveBeenCalled();
+  query.mockRestore();
+});
+
+it('sends chat in groups, and leaves out a message taken down while it waited', async () => {
+  const f = await fan('matchId=demo');
+  await Promise.all([1, 2, 3].map((n) => event(said(`${n}`))));
+  await event({ type: 'chat-removed', matchId: 'demo', id: '2' } as { type: string; matchId: string });
+  await expect.poll(() => (f.balls as unknown as { type: string }[]).filter((m) => m.type === 'chats').length).toBe(1);
+  const [group] = (f.balls as unknown as { type: string; messages?: { id: string }[] }[]).filter((m) => m.type === 'chats');
+  expect(group!.messages!.map((m) => m.id).sort()).toEqual(['1', '3']);
+});
+
+it('sends only the newest of a crowd of messages in one group', async () => {
+  const f = await fan('matchId=demo');
+  for (let n = 1; n <= 30; n++) await event(said(`${n}`));
+  await expect.poll(() => JSON.stringify(f.balls)).toContain('go 30');
+  const groups = (f.balls as unknown as { messages?: unknown[] }[]).flatMap((m) => (m.messages ? [m.messages.length] : []));
+  expect(Math.max(...groups)).toBeLessThanOrEqual(20);
+});
+
+it('asks a large room to come back more spread out, and a small one not at all', async () => {
+  const other = createServer();
+  const small = await createHub(pool, other, databaseUrl, undefined, 2);
+  await new Promise<void>((resolve) => other.listen(0, resolve));
+  const fans: Awaited<ReturnType<typeof fan>>[] = [];
+  for (let i = 0; i < 3; i++) fans.push(await fan('matchId=demo', other));
+  await expect.poll(() => fans[2]!.balls).toContainEqual({ type: 'crowd', spreadMs: 6 });
+  expect(fans[0]!.balls).toEqual([]);
+  small.close();
+  other.close();
 });
 
 it('refuses an unknown match, a bad since and any other path', async () => {

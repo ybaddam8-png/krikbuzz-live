@@ -15,6 +15,7 @@
     "test": "vitest run --no-file-parallelism",
     "load": "tsx scripts/load-test.ts",
     "live-run": "tsx scripts/live-run.ts",
+    "rush": "tsx scripts/rush.ts",
     "check:browser": "tsx scripts/browser-check.ts",
     "test:unit": "vitest run test/scoring.test.ts test/simulator.test.ts"
   },

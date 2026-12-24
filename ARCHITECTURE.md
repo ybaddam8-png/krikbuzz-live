@@ -117,27 +117,40 @@ What this cannot promise: rules miss new slang and the AI can be wrong, which is
 
 ## What breaks first at 100,000 fans
 
-**The rush to connect breaks first, not the ball feed.** Picture 100,000 fans opening the page after a big wicket, or all returning after a deploy. Each one asks Postgres for the match, then for every ball so far. The answers are the same for everybody, but each fan costs a fresh set of queries through a pool of 10 connections.
+**The rush to connect breaks first, not the ball feed.** Picture 100,000 fans opening the page after a big wicket, or all returning after a deploy. Each one needs the match and then every ball so far. The answers are the same for everybody.
 
-The numbers below come from one server and Postgres on one 4-core machine, with the test fans on it too. The live server has one core, so expect less there. The last column is arithmetic, not a test.
+### Built for it
 
-| What | Measured | At 100,000 fans |
+1. **Answers from memory.** Each server keeps one compressed match reply for half a second (`src/cache.ts`), and the latest 600 balls as ready-made messages (`src/hub.ts`). A crowd costs a few queries, not a few each. A fan whose missed balls are older than memory, or who returns while Postgres cannot be heard, is answered from the database.
+2. **Chat in groups.** A room gets one message of new chat every half second, holding at most the newest 20. A message taken down while it waits is left out.
+3. **A wider reconnect wait.** A room of more than 500 fans is told to spread its return over 2 ms per fan, up to 30 seconds. Smaller rooms reconnect in about a second, as before. This helps after a dropped connection or a restart, not on a first visit.
+4. **A switch-off order** (`src/busy.ts`). When the server runs its own work 200 ms late on average over 5 seconds, chat pauses. At 400 ms the crowd split goes too, and at 800 ms Ask. The score is never switched off.
+
+`npm run rush -- <url> 1000` has 1,000 fans arrive at once, each needing about 220 balls. Two runs before the change and two after, with the server, Postgres and the fans on one 4-core machine, on 24 Dec:
+
+| | Before | After |
 |---|---|---|
-| Asking for the match | 1,900 a second | 53 seconds of queue. Pages give up after 10 seconds and ask again, which makes the queue longer |
-| Replaying a match | 240 balls are 132 KB, or 7 KB compressed, which takes under 1 ms | Under 1 GB in one rush, and over a minute of processor time just to compress it |
+| Half the fans had the match after | 3.7 to 3.9 s | 1.2 to 1.3 s |
+| The last fan had it after | 4.7 to 4.9 s | 1.9 to 2.1 s |
+| Database transactions | 1,565 to 1,774 | 4 to 10 |
+| Balls missing or repeated | none | none |
+
+The live server has one core, so expect slower there.
+
+### What breaks next
+
+| What | Measured on the same kind of machine | At 100,000 fans |
+|---|---|---|
 | Sending one ball to everyone | 5,000 fans: slowest 74 ms, and at most 0.03 ms of processor time each | About 3 seconds of work every 2.7 seconds, so one server falls behind |
 | Saving guesses | 1,600 a second | 63 seconds if everyone guesses at once |
 
 Two limits also come from the hosting. Azure allows [about 50,000 WebSockets per Linux server](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits), and the small database allows [35 connections](https://learn.microsoft.com/en-us/azure/postgresql/configure-maintain/concepts-limits). Each server uses 11, so a fourth server would not fit.
 
-What I would change, in this order:
+What I would do next, in this order:
 
-1. **Answer the rush from memory.** Each server already hears every ball. It would keep the current match in memory, compressed once after each ball, and replay from there, so a new fan costs no query and no compressing. Postgres would only fill the gap after a restart.
-2. **Run about ten servers.** That is 10,000 fans each, or roughly 0.3 seconds of sending per ball. The hub already works on several servers. The database would need a larger size to accept their connections.
-3. **Save guesses in batches.** Each guess holds a shared lock on the match row, and the next ball waits for it. A flood of guesses would make a ball late. Collecting guesses for 50 ms and saving them in one statement means far fewer locks. The server would confirm a guess only after it is saved.
-4. **Limit chat for the room, not only for each fan.** 100 messages a second to 100,000 fans is 10 million sends a second. I would send chat in groups twice a second and show each fan a sample when it is busy.
-
-None of this is built, because the demo does not need it. What already helps: returning phones wait a random time, so they do not all come back together, a ball is turned into text once and not once per fan, and a fan who cannot keep up is dropped and replayed later.
+1. **Run about ten servers.** That is 10,000 fans each, or roughly 0.3 seconds of sending per ball. The hub already works on several servers. The database would need a larger size to accept their connections.
+2. **Save guesses in batches.** Each guess holds a shared lock on the match row, and the next ball waits for it. A flood of guesses would make a ball late. Collecting guesses for 50 ms and saving them in one statement means far fewer locks. The server would confirm a guess only after it is saved.
+3. **Put the match reply on a CDN** for a second or two, so most first visits never reach a server.
 
 ## Trade-offs
 

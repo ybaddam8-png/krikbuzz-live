@@ -75,6 +75,9 @@ export function overSoFar(balls: LiveBall[], guess: Pick<Prediction, 'round' | '
   return `${runs} so far, ${runs > high ? 'past your range' : runs < low ? `${low - runs} short of your range` : 'in your range'}`;
 }
 
-/** 1, 2, 4 ... up to 15 seconds, spread out so a crowd does not reconnect at the same moment. */
-export const retryDelay = (attempt: number, random = Math.random()) =>
-  Math.min(1000 * 2 ** attempt, 15_000) * (0.5 + random / 2);
+/**
+ * 1, 2, 4 ... up to 15 seconds, spread out so a crowd does not reconnect at the same moment.
+ * A very large room is told to spread over `spreadMs` more.
+ */
+export const retryDelay = (attempt: number, random = Math.random(), spreadMs = 0) =>
+  Math.min(1000 * 2 ** attempt, 15_000) * (0.5 + random / 2) + random * spreadMs;

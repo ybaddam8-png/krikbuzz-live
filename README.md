@@ -100,6 +100,8 @@ npm run load -- http://localhost:8080
 
 `npm run live-run -- <url> 50 30` is the longer version: 50 fans stay for 30 minutes, 10 of them are cut off every minute, every ball is checked, and the raw results are written to `evidence/`.
 
+`npm run rush -- <url> 1000` has 1,000 fans arrive together. [What breaks first at 100,000 fans](ARCHITECTURE.md#what-breaks-first-at-100000-fans) has the before and after.
+
 **30 minutes against the live site, 23 Dec 2026** ([summary](evidence/live-run-2026-12-23T1836.json), [every ball](evidence/live-run-2026-12-23T1836.csv)): 50 fans, 669 balls, 33,450 deliveries, and 290 reconnections made on purpose. No ball was missing, repeated or out of order. For balls that arrived live, the delay from bowled to received was 138 ms in the middle, 182 ms for 99%, and 840 ms at the slowest, measured from a cloud machine with a 262 ms round trip to the server.
 
 Results on 22 Dec 2026. In every run, no ball was missing, repeated or out of order, and all 10 returning fans caught up.
@@ -191,3 +193,4 @@ Only balls have a `seq`.
 | 23 Dec | Claude Code | Ask keeps to the over, innings or bowler named, in English, Hindi and Hinglish; the Test reconnect button | 29 questions to the live site showed 6 answered something else. About 110 tests on a two-innings match, with each number counted again from the balls. A browser run of the button |
 | 23 Dec | Claude Code | A new look: an original drawing of a floodlit ground behind the score, white cards below, tabs at the bottom on phones | The browser check with axe, and screenshots of every tab at 320, 390, 1000 and 1440 px, light and dark, offline and unreachable |
 | 24 Dec | Claude Code | A fan below the top 50 sees their own leaderboard row and rank | A test with 60 fans ahead of them, then the same in a browser at phone and laptop size |
+| 24 Dec | Claude Code | For a big crowd: replies and replays from memory, chat in groups, a wider reconnect wait, a switch-off order | Tests for each, then 1,000 fans arriving at once before and after, the load test and the browser check |

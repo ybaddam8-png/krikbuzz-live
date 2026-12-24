@@ -7,7 +7,7 @@ import { bowl, seedDemoMatch } from '../src/matches.js';
 import { applyBall, type BallEvent } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
 import { startTicker } from '../src/ticker.js';
-import { createApi, databaseUrl as url, pool, resetDatabase, secret } from './helpers.js';
+import { createApi, databaseUrl as url, pool, resetDatabase, secret, signup } from './helpers.js';
 
 const api = createApi(null, 2);
 let admin: string;
@@ -181,4 +181,39 @@ it('runs one ticker at a time and hands over when the leader stops', async () =>
   await stopA();
   await expect.poll(() => beats.includes('b')).toBe(true);
   await stopB();
+});
+
+describe('a rush of fans', () => {
+  it('shares one reading of the match, in plain or compressed form', async () => {
+    const api = createApi(null, 3, { freshMs: 60_000 });
+    const first = (await api.get('/api/matches/demo')).body.match;
+    await bowl(pool, 'demo', 3);
+    const again = await api.get('/api/matches/demo');
+    expect(again.headers['content-encoding']).toBe('gzip');
+    expect(again.body.match).toEqual(first); // the same copy, not read again
+    const plain = await api.get('/api/matches/demo').set('Accept-Encoding', 'identity');
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(plain.body.match).toEqual(first);
+    expect((await api.get('/api/matches/none')).status).toBe(404);
+    expect((await api.get('/api/matches/none/chat')).status).toBe(404);
+  });
+  it('switches off chat, then the crowd split, then Ask, and never the score', async () => {
+    let level = 0;
+    const api = createApi(null, 3, { busy: () => level });
+    const fanOne = await signup(api, 'Rush');
+    const status = async () => [
+      (await api.post('/api/matches/demo/chat').set(fanOne).send({ text: 'go team' })).status,
+      (await api.get('/api/matches/demo/predictions/split')).body.split === null,
+      (await api.post('/api/matches/demo/ask').send({ question: 'score?' })).status,
+      (await api.get('/api/matches/demo')).status,
+    ];
+    await bowl(pool, 'demo', 3);
+    expect(await status()).toEqual([201, false, 200, 200]);
+    level = 1;
+    expect(await status()).toEqual([503, false, 200, 200]);
+    level = 2;
+    expect(await status()).toEqual([503, true, 200, 200]);
+    level = 3;
+    expect(await status()).toEqual([503, true, 503, 200]);
+  });
 });

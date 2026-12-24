@@ -24,6 +24,8 @@ it('starts again with each new match', () => {
 it('waits longer after each failure, up to 15 seconds', () => {
   expect([0, 1, 2, 10].map((n) => retryDelay(n, 1))).toEqual([1000, 2000, 4000, 15_000]);
   expect(retryDelay(0, 0)).toBe(500);
+  expect(retryDelay(0, 1, 20_000)).toBe(21_000); // a large room is spread over longer
+  expect(retryDelay(0, 0.5, 20_000)).toBe(10_750);
 });
 it('opens the same over for guesses as the server does, on every ball', () => {
   let state = newMatch(TEAMS, 3);

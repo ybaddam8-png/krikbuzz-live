@@ -4,6 +4,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type pg from 'pg';
 import { z } from 'zod';
 import type { createAsker } from './ask.js';
+import { createCache, pack } from './cache.js';
 import { checkLogin, createDemoFan, createFan, createLoginLimit, createToken, requireAuth } from './auth.js';
 import { postMessage, recentMessages, reportMessage, type Moderator, type Verdict } from './chat.js';
 import { screen } from './filter.js';
@@ -54,15 +55,35 @@ export interface AppOptions {
   bowlBall: (matchId: string) => Promise<LiveBall | null>;
   moderate: Moderator;
   ask: ReturnType<typeof createAsker>;
+  /** How long a reply that is the same for everyone may be shared. 0 shares it only while it is being made. */
+  freshMs?: number;
+  /** How many things are switched off because the server is too busy. See busy.ts. */
+  busy?: () => number;
 }
 
-export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptions) {
+export function createApp({ pool, jwtSecret, bowlBall, moderate, ask, freshMs = 0, busy = () => 0 }: AppOptions) {
   const app = express();
   const loggedIn = requireAuth(pool, jwtSecret);
   const matchExists = async (id: string) =>
     (await pool.query('SELECT 1 FROM matches WHERE id = $1', [id])).rowCount === 1;
 
   const loginLimit = createLoginLimit();
+
+  // Every fan who opens the page asks for these two, and all get the same answer.
+  const sharedMatch = createCache(freshMs, async (id) => {
+    const match = await getMatch(pool, id);
+    return match && pack({ match });
+  });
+  const sharedChat = createCache(freshMs, async (id) =>
+    (await matchExists(id)) ? pack({ messages: await recentMessages(pool, id) }) : null);
+  const sendPacked = (req: express.Request, res: Response, body: Awaited<ReturnType<typeof pack>>) => {
+    res.type('json').vary('Accept-Encoding');
+    if (req.acceptsEncodings('gzip')) res.set('Content-Encoding', 'gzip').end(body.gzip);
+    else res.end(body.json);
+  };
+  // In this order, and never the score: chat at level 1, the crowd split at 2, Ask at 3.
+  const paused = (res: Response, what: string) =>
+    void res.status(503).set('Retry-After', '30').json({ error: `${what} is paused while the match is very busy. The score is still live.` });
 
   app.disable('x-powered-by');
   // Azure's front door adds the fan's real address to the end of X-Forwarded-For.
@@ -113,9 +134,9 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptio
   app.get('/api/matches', async (_req, res) => { res.json({ matches: await listMatches(pool) }); });
 
   app.get('/api/matches/:id', async (req, res) => {
-    const match = await getMatch(pool, req.params.id);
-    if (!match) return void notFound(res);
-    res.json({ match });
+    const body = await sharedMatch(req.params.id);
+    if (!body) return void notFound(res);
+    sendPacked(req, res, body);
   });
 
   app.get('/api/matches/:id/balls', async (req, res) => {
@@ -141,7 +162,7 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptio
 
   app.get('/api/matches/:id/predictions/split', async (req, res) => {
     if (!(await matchExists(req.params.id))) return void notFound(res);
-    res.json({ split: await guessSplit(pool, req.params.id) });
+    res.json({ split: busy() >= 2 ? null : await guessSplit(pool, req.params.id) });
   });
 
   app.get('/api/matches/:id/leaderboard', async (req, res) => {
@@ -156,6 +177,7 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptio
   });
 
   app.post('/api/matches/:id/chat', loggedIn, async (req, res) => {
+    if (busy() >= 1) return paused(res, 'Chat');
     const { text } = Chat.parse(req.body);
     const matchId = String(req.params.id);
     if (!(await matchExists(matchId))) return void notFound(res);
@@ -171,18 +193,21 @@ export function createApp({ pool, jwtSecret, bowlBall, moderate, ask }: AppOptio
     const result = await reportMessage(pool, String(req.params.id), messageId, res.locals.user.id);
     if (result === 'no-message') return void res.status(404).json({ error: 'No such message' });
     if (result === 'own') return void res.status(400).json({ error: 'You cannot report your own message' });
+    sharedChat.forget(String(req.params.id)); // the message may have just been taken down
     res.status(204).end();
   });
 
   app.get('/api/matches/:id/chat', async (req, res) => {
-    if (!(await matchExists(req.params.id))) return void notFound(res);
-    res.json({ messages: await recentMessages(pool, req.params.id) });
+    const body = await sharedChat(req.params.id);
+    if (!body) return void notFound(res);
+    sendPacked(req, res, body);
   });
 
   // Open to everyone, like the score. The AI has a daily budget, and keywords take over after that.
   app.post('/api/matches/:id/ask', async (req, res) => {
     const { question, upto } = Question.parse(req.body);
     if (screen(question) === 'self-harm') return void res.json({ answer: HELPLINE });
+    if (busy() >= 3) return paused(res, 'Ask');
     const reply = await ask(req.params.id, question, upto);
     if (!reply) return void notFound(res);
     res.json(reply);

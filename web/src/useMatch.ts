@@ -12,8 +12,9 @@ interface MatchInfo { title: string; oversPerInnings: number; firstSeq: number; 
 type LiveEvent =
   | LiveBall
   | { type: 'leaderboard'; leaderboard: LeaderboardRow[] }
-  | { type: 'chat'; message: ChatMessage }
+  | { type: 'chats'; messages: ChatMessage[] }
   | { type: 'chat-removed'; id: string }
+  | { type: 'crowd'; spreadMs: number }
   | { type: 'summary'; summary: InningsSummary };
 
 interface SavedMatch { balls: LiveBall[]; info: MatchInfo; summary: InningsSummary | null }
@@ -45,6 +46,7 @@ export function useMatch(matchId: string) {
     let socket: WebSocket | null = null;
     let lastSeq: number | null = null; // the last ball received, sent as `since` when we return
     let attempt = 0;
+    let spreadMs = 0; // the server asks for this in a large room, so everyone does not return at once
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
     let silence: ReturnType<typeof setTimeout>;
@@ -92,7 +94,8 @@ export function useMatch(matchId: string) {
         heard();
         const event = JSON.parse(message.data) as LiveEvent;
         if (event.type === 'leaderboard') setLeaderboard(event.leaderboard);
-        if (event.type === 'chat') addMessages([event.message]);
+        if (event.type === 'chats') addMessages(event.messages);
+        if (event.type === 'crowd') spreadMs = event.spreadMs;
         if (event.type === 'chat-removed') addMessages({ removed: event.id });
         if (event.type === 'summary') setSummary(event.summary);
         if (event.type !== 'ball') return;
@@ -126,7 +129,7 @@ export function useMatch(matchId: string) {
       if (stopped) return;
       setConnection(lastSeq !== null ? 'reconnecting' : attempt >= 2 || saved ? 'failed' : 'loading');
       clearTimeout(retry);
-      retry = setTimeout(connect, heldUntil > Date.now() ? heldUntil - Date.now() : retryDelay(attempt++));
+      retry = setTimeout(connect, heldUntil > Date.now() ? heldUntil - Date.now() : retryDelay(attempt++, Math.random(), spreadMs));
     }
 
     const online = () => { if (!socket) void connect(); };

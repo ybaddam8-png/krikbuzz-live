@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app.js';
 import { createAsker } from './ask.js';
 import { seedUser } from './auth.js';
+import { watchLoad } from './busy.js';
 import { createModerator } from './chat.js';
 import { createPlanner } from './commentary.js';
 import { loadConfig } from './config.js';
@@ -39,6 +40,7 @@ const bowlBall = async (matchId: string) => {
 
 server.on('request', createApp({
   pool, jwtSecret: config.JWT_SECRET, bowlBall, moderate: createModerator(llm), ask: createAsker(pool, llm),
+  freshMs: 500, busy: watchLoad(),
 }));
 server.listen(config.PORT, () => console.log(`Krikbuzz Live is on port ${config.PORT}`));
 const planCommentary = llm && createPlanner(pool, llm, DEMO_MATCH);

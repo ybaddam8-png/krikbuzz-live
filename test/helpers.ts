@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { createApp } from '../src/app.js';
+import { createApp, type AppOptions } from '../src/app.js';
 import { createAsker } from '../src/ask.js';
 import { createModerator } from '../src/chat.js';
 import { createPool, migrate } from '../src/db.js';
@@ -33,8 +33,8 @@ export const fakeLlm = (answer: (job: Job, prompt: string) => unknown) => {
   return { llm, calls };
 };
 
-export const createApi = (llm: Llm | null = null, keepRounds = 3) => request(createApp({
-  pool, jwtSecret: secret, moderate: createModerator(llm), ask: createAsker(pool, llm),
+export const createApi = (llm: Llm | null = null, keepRounds = 3, more: Partial<AppOptions> = {}) => request(createApp({
+  ...more, pool, jwtSecret: secret, moderate: createModerator(llm), ask: createAsker(pool, llm),
   bowlBall: (id) => bowl(pool, id, keepRounds),
 }));
 

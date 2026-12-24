@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import pg from 'pg';
 import { WebSocket, WebSocketServer } from 'ws';
+import type { ChatMessage } from './chat.js';
 import { EVENT_CHANNEL } from './db.js';
 import { ballsSince, listMatches, type LiveBall } from './matches.js';
 import { leaderboard } from './predictions.js';
@@ -8,6 +9,10 @@ import { subscribeToRedis } from './redis.js';
 
 const HEARTBEAT_MS = 25_000;
 const MAX_UNSENT_BYTES = 4_000_000;
+const RECENT_BALLS = 600; // more than a whole match, about 400 KB
+const CHAT_EVERY_MS = 500;
+const CHAT_AT_ONCE = 20; // in a crowd that types faster, each group holds the newest
+const LARGE_ROOM = 500; // beyond this, fans are asked to come back spread out
 
 interface Fan {
   socket: WebSocket;
@@ -19,15 +24,22 @@ interface Fan {
 interface Room {
   fans: Set<Fan>;
   lastSeq: number; // the newest ball sent to the room
+  recent: { ball: LiveBall; text: string }[]; // the newest balls in order with no gap, ready to send again
+  chats: ChatMessage[]; // waiting for the next group
+  crowded: boolean; // the room has been told to spread out
   queue: Promise<void>; // makes balls go out one at a time, in order
 }
 
 /** Sends every ball to every fan of a match, and replays the ones a returning fan missed. */
-export async function createHub(pool: pg.Pool, server: Server, connectionString: string, redisUrl?: string) {
+export async function createHub(pool: pg.Pool, server: Server, connectionString: string, redisUrl?: string, largeRoom = LARGE_ROOM) {
   const rooms = new Map<string, Room>();
   for (const match of await listMatches(pool)) {
-    rooms.set(match.id, { fans: new Set(), lastSeq: match.lastSeq, queue: Promise.resolve() });
+    const recent = (await ballsSince(pool, match.id, match.lastSeq - RECENT_BALLS)).map((ball) => ({ ball, text: JSON.stringify(ball) }));
+    const lastSeq = recent.at(-1)?.ball.seq ?? match.lastSeq; // a ball may have been bowled meanwhile
+    rooms.set(match.id, { fans: new Set(), lastSeq, recent, chats: [], crowded: false, queue: Promise.resolve() });
   }
+  // How long a fan of this room should spread their return over, so they do not all arrive together.
+  const spreadFor = (room: Room) => (room.fans.size > largeRoom ? Math.min(room.fans.size * 2, 30_000) : 0);
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false });
 
@@ -54,9 +66,20 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     socket.on('error', () => socket.terminate());
     socket.on('close', () => room.fans.delete(fan));
 
+    // Usually everything a fan missed is in memory. Nothing here waits, so no ball can slip in between.
+    const oldest = room.recent[0]?.ball.seq;
+    if (since !== null && oldest !== undefined && lastSeq >= oldest - 1 && hearing()) {
+      fan.waiting = null;
+      room.fans.add(fan);
+      greet(room, socket);
+      for (const { ball, text } of room.recent.slice(lastSeq - oldest + 1)) send(fan, ball, text);
+      return;
+    }
+
     // The order matters. Join first and hold live balls back, then replay from the database, then
     // release the held balls. A ball bowled during the replay is in one list or both, never neither.
     room.fans.add(fan);
+    greet(room, socket);
     try {
       if (since !== null) for (const ball of await ballsSince(pool, matchId, lastSeq)) send(fan, ball);
       const held = fan.waiting!;
@@ -68,6 +91,15 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     }
   }
 
+  function greet(room: Room, socket: WebSocket) {
+    const spreadMs = spreadFor(room);
+    if (spreadMs && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'crowd', spreadMs }));
+  }
+
+  function toRoom(room: Room, text: string) {
+    for (const { socket } of room.fans) if (socket.readyState === WebSocket.OPEN) socket.send(text);
+  }
+
   function send(fan: Fan, ball: LiveBall, text = JSON.stringify(ball)) {
     if (ball.seq <= fan.lastSeq) return; // already sent, for example by the replay
     if (fan.socket.readyState !== WebSocket.OPEN) return;
@@ -77,17 +109,26 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     fan.socket.send(text);
   }
 
-  type FanEvent = LiveBall | { type: 'leaderboard' | 'chat' | 'chat-removed' | 'summary'; matchId: string };
+  type FanEvent =
+    | LiveBall
+    | { type: 'chat'; matchId: string; message?: ChatMessage }
+    | { type: 'chat-removed'; matchId: string; id: string }
+    | { type: 'leaderboard' | 'summary'; matchId: string };
 
   function onEvent(event: FanEvent) {
     const room = rooms.get(event.matchId);
     if (!room) return;
     if (event.type === 'ball') return publish(room, event);
+    if (event.type === 'chat') {
+      if (event.message) room.chats = [...room.chats, event.message].slice(-CHAT_AT_ONCE);
+      return;
+    }
+    // A message taken down while it waited for its group must not go out at all.
+    if (event.type === 'chat-removed') room.chats = room.chats.filter((m) => m.id !== event.id);
     inOrder(room, async () => {
       // A leaderboard is too big for a notice, so each server reads the new one itself.
       const extra = event.type === 'leaderboard' ? { leaderboard: await leaderboard(pool, event.matchId) } : {};
-      const text = JSON.stringify({ ...event, ...extra });
-      for (const { socket } of room.fans) if (socket.readyState === WebSocket.OPEN) socket.send(text);
+      toRoom(room, JSON.stringify({ ...event, ...extra }));
     });
   }
 
@@ -117,6 +158,9 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
   function sendToRoom(room: Room, ball: LiveBall) {
     room.lastSeq = ball.seq;
     const text = JSON.stringify(ball); // once per ball, not once per fan
+    if (room.recent.length && room.recent.at(-1)!.ball.seq !== ball.seq - 1) room.recent = [];
+    room.recent.push({ ball, text });
+    if (room.recent.length > RECENT_BALLS) room.recent.shift();
     for (const fan of room.fans) {
       if (fan.waiting) fan.waiting.push(ball);
       else send(fan, ball, text);
@@ -126,6 +170,8 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
   // Every server listens to Postgres or Redis, so fans get each ball no matter which server bowled it.
   let listener: pg.Client | null = null;
   let closed = false;
+  // While Postgres cannot be heard, memory may be behind, so replays go to the database.
+  const hearing = () => Boolean(redisUrl) || listener !== null;
 
   async function listen() {
     const client = new pg.Client({ connectionString, connectionTimeoutMillis: 5000, query_timeout: 5000 });
@@ -157,13 +203,24 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
     catchUpAll();
   } else await listen();
 
+  const chatting = setInterval(() => {
+    for (const [matchId, room] of rooms) {
+      if (!room.chats.length) continue;
+      toRoom(room, JSON.stringify({ type: 'chats', matchId, messages: room.chats }));
+      room.chats = [];
+    }
+  }, CHAT_EVERY_MS);
+
   // Phones that lose signal do not say goodbye. Ping everyone, and drop those who miss a round.
   const heartbeat = setInterval(() => {
     // The same goes for the database: a query that times out ends the connection, and we reconnect.
     const checked = listener;
     checked?.query('SELECT 1').catch((err: Error) => checked.emit('error', err));
-    for (const { fans } of rooms.values()) {
-      for (const fan of fans) {
+    for (const room of rooms.values()) {
+      const spreadMs = spreadFor(room);
+      if (spreadMs || room.crowded) toRoom(room, JSON.stringify({ type: 'crowd', spreadMs }));
+      room.crowded = spreadMs > 0;
+      for (const fan of room.fans) {
         if (!fan.alive) { fan.socket.terminate(); continue; }
         fan.alive = false;
         fan.socket.ping();
@@ -174,6 +231,7 @@ export async function createHub(pool: pg.Pool, server: Server, connectionString:
   function close() {
     closed = true;
     clearInterval(heartbeat);
+    clearInterval(chatting);
     listener?.end().catch(() => {});
     unsubscribe?.();
     // 1001 means "going away". Fans reconnect to the new server with their last seq.
