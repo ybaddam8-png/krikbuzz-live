@@ -9,7 +9,7 @@ import { howOut, isShown, onStrike } from '../web/src/ballText.js';
 import { addBalls, asOf, atOverEnd, awayNews, caughtUp, lastMatchLine, mergeMessages, openOver, overSoFar, retryDelay, standNow, tabTitle } from '../web/src/feed.js';
 
 const balls = lookAhead(newMatch(TEAMS, 1), 'feed', 'demo', 60)
-  .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
+  .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template', situation: null }));
 
 it('ignores repeated balls after a reconnect', () => {
   const first = addBalls([], balls.slice(0, 4));
@@ -135,7 +135,7 @@ it('rewinds to an earlier ball, and is live again once that match is gone', () =
 
 describe('what the match screen says about pairs and overs', () => {
   const long = lookAhead(newMatch(TEAMS, 20), 'feed', 'demo', 100)
-    .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template' }));
+    .map((b): LiveBall => ({ ...b, at: 0, commentary: '', commentarySource: 'template', situation: null }));
   const innings = long.filter((b) => b.innings === 1);
   const fell = innings.findLastIndex((b) => b.wicket);
 

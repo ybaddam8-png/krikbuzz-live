@@ -6,12 +6,16 @@ import { nextBall } from './play.js';
 import { nextOver, scorePredictions } from './predictions.js';
 import { buildScorecard, newMatch, scoreOf, type BallEvent, type MatchState } from './scoring.js';
 import type { Outcome } from './simulator.js';
+import { situations } from './situation.js';
 import { TEAMS } from './teams.js';
 
 export const DEMO_MATCH = 'demo';
 
-/** A ball as stored and sent. `at` is the server time in milliseconds, used to measure delay. */
-export type LiveBall = BallEvent & { at: number; commentary: string; commentarySource: 'ai' | 'template' };
+/**
+ * A ball as stored and sent. `at` is the server time in milliseconds, used to measure delay. `situation` is what
+ * the ball did to the match, such as "The Hawks need 85 from 38 balls.", for the balls that have it.
+ */
+export type LiveBall = BallEvent & { at: number; commentary: string; commentarySource: 'ai' | 'template'; situation: string | null };
 
 export async function seedDemoMatch(pool: pg.Pool, oversPerInnings: number) {
   const title = `${TEAMS[0].name} vs ${TEAMS[1].name}`;
@@ -34,7 +38,7 @@ export async function bowl(
     if (!rows[0]) return null;
     const { state, seed } = rows[0];
     const { event, next } = nextBall(state, matchId, seed, forced);
-    const ball: LiveBall = { ...event, ...(await commentaryFor(tx, event)), at: Math.max(Date.now(), dueAt) };
+    const ball: LiveBall = { ...event, ...(await commentaryFor(tx, event)), situation: await situationAt(tx, event, state.oversPerInnings), at: Math.max(Date.now(), dueAt) };
     await tx.query('INSERT INTO balls (match_id, seq, round, innings, event) VALUES ($1, $2, $3, $4, $5)',
       [matchId, event.seq, event.round, event.innings, ball]);
     await tx.query('UPDATE matches SET state = $2 WHERE id = $1', [matchId, next]);
@@ -50,6 +54,13 @@ export async function bowl(
     while (Date.now() < ball.at) await sleep(ball.at - Date.now());
     return ball;
   });
+}
+
+/** Counted from the balls of this innings. The new ball is not saved yet, so it is added here. */
+async function situationAt(tx: pg.PoolClient, b: BallEvent, oversPerInnings: number): Promise<string | null> {
+  const { rows } = await tx.query<{ event: BallEvent }>(
+    'SELECT event FROM balls WHERE match_id = $1 AND round = $2 AND innings = $3 ORDER BY seq', [b.matchId, b.round, b.innings]);
+  return situations([...rows.map((r) => r.event), b], oversPerInnings).get(b.seq) ?? null;
 }
 
 export async function ballsSince(pool: pg.Pool, matchId: string, since: number): Promise<LiveBall[]> {

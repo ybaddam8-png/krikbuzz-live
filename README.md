@@ -155,7 +155,7 @@ az webapp config appsettings set -g krikbuzz -n "$APP" --settings GROQ_API_KEY="
 - **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts The page opens on the match being played, which is `GET /leaderboard?match=current`.
 - **The chat limit counts blocked messages too**, so abuse cannot be used to flood the moderator.
 - **If the AI is down or no key is set, chat takes only simple cheers**, so nothing unchecked is posted. Commentary uses lines written by code, and Ask uses keywords.
-- **The AI's commentary line is only about the ball.** The sentence after it, such as "The Hawks need 85 from 38 balls.", is worked out from the balls by `src/situation.ts`, so no figure in the feed comes from the AI.
+- **The AI's commentary line is only about the ball.** The sentence after it, such as "The Hawks need 85 from 38 balls.", is worked out from the balls by `src/situation.ts` and sent as `situation`, so no figure in the feed comes from the AI.
 - **Ask covers the current match**, plus who won the one before. It needs no login, and counts overs from 1 as fans do. "His" means the one player in the last question or its answer, and Ask says so when it cannot tell. "Sixes in the match" counts both innings, while an over with no innings named means the current one. When it cannot keep to the over, innings or bowler asked about, it refuses.
 - **`POST /ask` also returns `balls`**, the `seq` of every ball behind the answer, so a fan can check it. `answer` is as the brief asks.
 - **How other fans guessed is shown only for an over that has started**, so nobody can copy the crowd. `GET /api/matches/:id/predictions/split` takes no over number for that reason.
@@ -165,7 +165,7 @@ az webapp config appsettings set -g krikbuzz -n "$APP" --settings GROQ_API_KEY="
 
 | `type` | Sent when | Holds |
 |---|---|---|
-| `ball` | Every delivery | `seq`, the delivery, the new score and the commentary |
+| `ball` | Every delivery | `seq`, the delivery, the new score, the `commentary` and, for some balls, the match `situation` |
 | `leaderboard` | An over with predictions ends | The top 50 of all time, and of this match in `thisMatch` |
 | `chat` | A message passes moderation | The message and who sent it |
 | `summary` | An innings ends | A short text and 3 highlights |
@@ -228,3 +228,4 @@ Only balls have a `seq`.
 | 25 Dec | Claude Code | The new commentary prompt failed two trials on the real AI, so it was not deployed: first 73% of the lines opened with a player's name, then they shrank to stubs. Now the AI retells a plain sentence written by code, because it copies the style of what it is given: from a row of facts it wrote "a good length ball flicked for one". Wording of a report is refused | Seven ways of asking, side by side on the same 200 balls. The one with the best scores read badly, so the lines were read and not only counted. The new check refuses 32 of 38 lines of that kind and keeps 56 of 65 from the version chosen, which was then set beside its balls |
 | 25 Dec | Claude Code | The open tab is kept in the address: Back on a phone returns to Live instead of leaving the site, a refresh stays on the tab, and a tab can be shared as a link | [`scripts/browser-check.ts`](scripts/browser-check.ts) presses Back, Forward and refresh on a phone and a laptop. It failed first |
 | 25 Dec | Claude Code | Ask says who is batting with their figures, how long since the last boundary, and what happened between a batter and a bowler set against each other. Commentary opens less often with the same word, and stiff wording is refused | 289 checks and 103 real questions on the live site gave the list. Failing tests first, then the large question runs before and after the change: no answer got worse |
+| 25 Dec | Claude Code | The AI writes a short, a middling and a long version of every ball, and code picks one so that the length keeps changing. Fours, sixes and wickets always name the batter. The match situation is part of the feed, not worked out on the page | Read beside another entry's feed, 428 of our 445 lines had 12 or 13 words. Failing tests first, then the new rules on 352 live lines |

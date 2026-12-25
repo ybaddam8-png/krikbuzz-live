@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
-import { milestones, situations } from '../../src/situation.js';
+import { milestones } from '../../src/situation.js';
 import { isShown, markOf, type Filter } from './ballText.js';
 import { atOverEnd } from './feed.js';
 
@@ -10,8 +10,8 @@ const BELL = 'M12 22a2.500 2.500 0 0 0 2.400-2H9.600a2.500 2.500 0 0 0 2.400 2Zm
 
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" fillRule="evenodd" aria-hidden><path d={d} /></svg>;
 
-export function BallFeed({ balls, oversPerInnings, page, freshSeq, aloud, alerts }: {
-  balls: LiveBall[]; oversPerInnings: number; page: number; // how many balls to show at first, and to add each time
+export function BallFeed({ balls, page, freshSeq, aloud, alerts }: {
+  balls: LiveBall[]; page: number; // how many balls to show at first, and to add each time
   freshSeq: number; aloud: { on: boolean; toggle: () => void } | null;
   alerts: { on: boolean; problem: string; toggle: () => void } | null;
 }) {
@@ -19,7 +19,6 @@ export function BallFeed({ balls, oversPerInnings, page, freshSeq, aloud, alerts
   const [filter, setFilter] = useState<Filter>('All');
   const picked = balls.filter((b) => isShown(b, filter));
   const reached = useMemo(() => milestones(balls), [balls]);
-  const situation = useMemo(() => situations(balls, oversPerInnings), [balls, oversPerInnings]);
   const newestFirst = picked.slice(-shown).reverse();
 
   return (
@@ -49,7 +48,7 @@ export function BallFeed({ balls, oversPerInnings, page, freshSeq, aloud, alerts
                 <p>
                   <span className="who">{b.bowler} to {b.striker}</span>
                   {/* A template line starts with "bowler to batter: ", which is already shown above. */}
-                  <span className="said">{b.commentarySource === 'ai' ? b.commentary : b.commentary?.split(': ')[1] ?? mark.words} {(b.wicket || !reached.has(b.seq)) && situation.get(b.seq)}</span>
+                  <span className="said">{b.commentarySource === 'ai' ? b.commentary : b.commentary?.split(': ')[1] ?? mark.words} {(b.wicket || !reached.has(b.seq)) && b.situation}</span>
                   {reached.has(b.seq) && <strong className="reached">{reached.get(b.seq)}</strong>}
                 </p>
               </li>

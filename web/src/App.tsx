@@ -47,7 +47,7 @@ export function App() {
   const shown = past.at(-1);
   const isLive = connection === 'live' || connection === 'polling'; // balls are arriving, one way or the other
   const freshSeq = useFreshSeq(last?.seq ?? 0, isLive, current);
-  const aloud = useReadAloud(rewound ? null : balls, info?.oversPerInnings ?? 20, freshSeq);
+  const aloud = useReadAloud(rewound ? null : balls, freshSeq);
   const alerts = useWicketAlerts();
 
   useEffect(() => { document.title = tabTitle(last, isLive); }, [last, isLive]);
@@ -148,7 +148,7 @@ export function App() {
       {missed}
       {reconnect}
       {innings}
-      <BallFeed balls={past} oversPerInnings={info?.oversPerInnings ?? 20} page={30} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />
+      <BallFeed balls={past} page={30} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />
     </>
   ) : (
     // On a phone the balls come straight after the score. The two tools share one line until they are opened.
@@ -161,7 +161,7 @@ export function App() {
       {rewoundNotice}
       {missed}
       {isNews && innings}
-      <BallFeed balls={past} oversPerInnings={info?.oversPerInnings ?? 20} page={12} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />
+      <BallFeed balls={past} page={12} freshSeq={freshSeq} aloud={aloud} alerts={alerts} />
       {!isNews && innings}
     </>
   );

@@ -25,7 +25,7 @@ export function situations(balls: BallEvent[], oversPerInnings: number): Map<num
   for (const [i, b] of balls.entries()) {
     if (b.innings !== innings) {
       innings = b.innings;
-      [bat, bowl, stand, legal, dots, sinceBoundary] = [new Map(), new Map(), { runs: 0, balls: 0 }, 0, 0, 0];
+      [bat, bowl, stand, legal, dots, sinceBoundary, quiet] = [new Map(), new Map(), { runs: 0, balls: 0 }, 0, 0, 0, 0];
       last.clear();
     }
     if (balls[i - 1]?.over !== b.over || balls[i - 1]?.innings !== b.innings) over = 0;

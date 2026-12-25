@@ -5,6 +5,7 @@ import {
 import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
 import { nextDelivery } from '../src/simulator.js';
+import { situations } from '../src/situation.js';
 import { TEAMS } from '../src/teams.js';
 import { fakeLlm, pool, resetDatabase } from './helpers.js';
 
@@ -156,9 +157,9 @@ describe('grounding', () => {
     ]) expect(isWorthSaying(line, single), line).toBe(false);
     expect(isWorthSaying('Cut away to deep point for a single.', single)).toBe(true);
     for (const [outcome, dull, good] of [
-      ['four', 'Away it races past deep square leg.', 'FOUR! Away it races past deep square leg.'],
-      ['six', 'A good length ball, and a clean hit.', 'SIX! A clean hit, right out of reach.'],
-      ['wicket', 'A big moment in this match, surely.', 'OUT! A big moment in this match, surely.'],
+      ['four', 'Away it races past deep square leg.', `FOUR! Away it races past deep square leg, and ${surname} is away.`],
+      ['six', 'A good length ball, and a clean hit.', `SIX! A clean hit from ${surname}, right out of reach.`],
+      ['wicket', 'A big moment in this match, surely.', `OUT! ${surname} has to go, and that is a big moment.`],
     ] as const) {
       expect(isWorthSaying(dull, ball(outcome)), dull).toBe(false);
       expect(isWorthSaying(good, ball(outcome)), good).toBe(true);
@@ -217,8 +218,9 @@ describe('grounding', () => {
   // The AI copies the examples closely, so each must itself be a line we would accept.
   it('gives the AI only examples that pass every check', () => {
     const prompt = buildPrompt([ball('dot')], new Map());
-    for (const { b, line: main, other } of EXAMPLES) {
-      for (const line of [main, other]) {
+    for (const { b, short, line: main, long } of EXAMPLES) {
+      expect([short, main, long].map((l) => l.split(' ').length).map((n) => (n <= 8 ? 'short' : n <= 12 ? 'line' : 'long'))).toEqual(['short', 'line', 'long']);
+      for (const line of [short, main, long]) {
         expect(prompt).toContain(line);
         expect(isGrounded(line, b) && isWorthSaying(line, b), line).toBe(true);
       }
@@ -251,6 +253,32 @@ describe('grounding', () => {
     expect(pickLine([line, other], ball('single'), [line, ...Array<string>(80).fill('Tidy work, no run.')])).toBe(other);
     const heard = ['They stroll through for the single.', 'They push hard and get it.', 'Tidy, and no run comes of it.'];
     expect(freshest(['They come back quickly for one.', 'Off he goes for a quick one.'], heard)).toBe('Off he goes for a quick one.');
+  });
+  // From a reading beside the best rival, 25 Dec: 428 of 445 of our live lines had 12 or 13 words, and 19 of 84 fours and sixes named nobody.
+  it('names the batter on a four, a six and a wicket', () => {
+    for (const [outcome, line] of [['four', 'FOUR! That was hit with precision and it races away.'], ['six', 'SIX! That is a big hit, right into the stands.'], ['wicket', 'OUT! He has to go, and that is a big moment.']] as const) {
+      expect(isWorthSaying(line, ball(outcome)), line).toBe(false);
+      expect(isWorthSaying(line.replace(/That|He/, surname), ball(outcome)), line).toBe(true);
+    }
+  });
+  it('refuses an ending cut short', () => {
+    const drive = { ...ball('single'), play: { length: 'good length', shot: 'drive', place: 'long on', fielder: TEAMS[1].players[3]! } } as BallEvent;
+    for (const line of [`${surname} drives that good length ball to long.`, `${surname} drives it to mid for a single.`]) expect(isGrounded(line, drive), line).toBe(false);
+    expect(isGrounded(`${surname} drives it to long on, and it has gone a long way for a single.`, drive)).toBe(true);
+    const lbw = { ...ball('wicket'), wicket: { kind: 'lbw', batter: ball('wicket').striker, fielder: null }, play: { length: 'yorker', shot: null, place: null, fielder: null } } as BallEvent;
+    for (const line of [`OUT! ${surname} is trapped right in front leg.`, `OUT! ${surname} is trapped, and goes back to pavilion.`]) expect(isGrounded(line, lbw), line).toBe(false);
+    expect(isGrounded(`OUT! ${surname} is trapped right in front, and goes back to the pavilion.`, lbw)).toBe(true);
+  });
+  it('mixes short, middling and long lines when the AI offers all three', () => {
+    const heard: string[] = [];
+    // Words that never repeat, so that only the length can decide.
+    let next = 0;
+    const words = (n: number) => Array.from({ length: n }, () => (next++).toString(26).replace(/\d/g, (d) => 'qrstuvwxyz'[Number(d)]!)).join(' ');
+    for (let i = 0; i < 300; i++) heard.push(freshest([words(6 + (i % 3)), words(9 + (i % 4)), words(13 + (i % 6))], heard)!);
+    const lengths = heard.map((line) => line.split(' ').length);
+    const share = (from: number, to: number) => lengths.filter((n) => n >= from && n <= to).length / lengths.length;
+    for (const [from, to] of [[6, 8], [9, 12], [13, 18]] as const) expect(share(from, to), `${from} to ${to}`).toBeGreaterThan(0.2);
+    for (let n = 6; n <= 18; n++) expect(share(n, n), `${n} words`).toBeLessThan(0.2);
   });
   it('does not take the word "more" for the player More', () => {
     expect(isGrounded('Solid enough, and on we go once more.', ball('dot'))).toBe(true);
@@ -295,8 +323,9 @@ describe('planner', () => {
     const [ballPart, inningsPart] = prompt.split('BALLS\n')[1]!.split('FINISHED INNINGS') as [string, string];
     const ns = (part: string) => [...part.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
     const big = (n: number) => ballPart.match(new RegExp(`^${n}\\. .*?\\b(FOUR|SIX|OUT)!`, 'm'))?.[1];
+    const batter = (n: number) => ballPart.match(new RegExp(`^${n}\\. \\S+ to (\\S+)\\.`, 'm'))![1];
     return {
-      lines: ns(ballPart).map((n) => ({ n, line: `${big(n) ? `${big(n)}! ` : ''}Here is another moment in this match.`, other: 'And on we go.' })),
+      lines: ns(ballPart).map((n) => ({ n, short: 'And on we go.', line: `${big(n) ? `${big(n)}! ${batter(n)}, and here` : 'Here'} is another moment in this match.`, long: 'And on we go.' })),
       summaries: ns(inningsPart).map((n) => ({ n, text: 'A lively innings comes to an end here.' })),
     };
   });
@@ -340,7 +369,7 @@ describe('planner', () => {
     await down();
     await down(); // backs off quietly
     expect(await bowl(pool, 'demo', 99)).toMatchObject({ commentarySource: 'template', commentary: expect.stringContaining(' to ') });
-    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), line: 'He reaches 100!', other: 'That is 7 in a row!' })), summaries: [] }));
+    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), short: 'He reaches 100!', line: 'That is 7 in a row!', long: 'That is 7 in a row!' })), summaries: [] }));
     await createPlanner(pool, liar.llm, 'demo')();
     expect((await bowl(pool, 'demo', 99))!.commentarySource).toBe('template');
   });
@@ -357,7 +386,7 @@ describe('planner', () => {
     let good = 100;
     const slipping = fakeLlm((_job, prompt) => ({
       lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m, i) => ({
-        n: Number(m[1]), line: i < good ? 'Here is another moment in this match.' : 'He reaches 100!', other: 'That is 7 in a row!',
+        n: Number(m[1]), short: 'He reaches 100!', line: i < good ? 'Here is another moment in this match.' : 'He reaches 100!', long: 'That is 7 in a row!',
       })),
       summaries: [],
     }));
@@ -382,7 +411,7 @@ describe('planner', () => {
   it('takes the whole sentence and not the stub, and the template when both are stubs', async () => {
     const answering = (words: string) => fakeLlm((_job, prompt) => ({
       lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m) => ({
-        n: Number(m[1]), line: 'On we go.', other: words,
+        n: Number(m[1]), short: 'On we go.', line: words, long: 'On we go.',
       })),
       summaries: [],
     })).llm;
@@ -394,6 +423,12 @@ describe('planner', () => {
     const plain = balls.filter((b) => b!.batRuns < 4 && !b!.wicket);
     expect(plain.length).toBeGreaterThan(5);
     for (const b of plain) expect(b!.commentary).toBe('And the match moves along nicely.');
+  });
+  it('sends the match situation with every ball that has one, worked out from the balls', async () => {
+    for (let i = 0; i < 60; i++) await bowl(pool, 'demo', 99);
+    const balls = await ballsSince(pool, 'demo', 0);
+    expect(balls.filter((b) => b.situation).length).toBeGreaterThan(15);
+    for (const b of balls) expect(b.situation).toBe(situations(balls.filter((x) => x.round === b.round), 2).get(b.seq) ?? null);
   });
   it('never sends the secret seed to a fan', async () => {
     const { rows: [m] } = await pool.query("SELECT seed FROM matches WHERE id = 'demo'");

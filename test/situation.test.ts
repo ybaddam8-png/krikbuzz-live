@@ -102,6 +102,13 @@ describe('the match situation after a ball', () => {
     expect([...said.values()].filter((text) => /undefined|NaN|null| -\d|\b0 balls|\b1 balls/.test(text))).toEqual([]);
   });
 
+  it('reads the same worked out from one innings alone, as the server does', () => {
+    const [balls] = matches as [BallEvent[]];
+    const chase = balls.filter((b) => b.innings === 2);
+    const whole = situations(balls, 20);
+    expect([...situations(chase, 20)]).toEqual([...whole].filter(([seq]) => seq >= chase[0]!.seq));
+  });
+
   it('never knows what came later, so a rewound match reads the same', () => {
     const [balls] = matches as [BallEvent[]];
     const whole = situations(balls, 20);
