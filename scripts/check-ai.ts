@@ -37,20 +37,21 @@ if (reply) {
   const byId = new Map(balls.map((b, i) => [rowId(i), b]));
   const checked = reply.lines.flatMap((l) => {
     const ball = byId.get(l.n);
-    return ball ? [l.first, l.second].map((text) => ({ n: l.n, text, ball, ok: isGrounded(text.trim(), ball) && isWorthSaying(text.trim(), ball) })) : [];
+    return ball ? [l.withoutName, l.nameLater].map((text) => ({ n: l.n, text, ball, ok: isGrounded(text.trim(), ball) && isWorthSaying(text.trim(), ball) })) : [];
   });
   console.log(`  ${checked.filter((l) => l.ok).length} of ${checked.length} lines accepted, and ${new Set(checked.filter((l) => l.ok).map((l) => l.n)).size} of ${balls.length} balls have one, in ${((Date.now() - began) / 1000).toFixed(1)} s`);
   const heard: string[] = [];
   for (const [i, b] of balls.entries()) {
     const line = pickLine(checked.filter((l) => l.n === rowId(i)).map((l) => l.text.trim()), b, heard);
     if (line) heard.push(line);
-    if (i < 40) console.log(`  ${line ?? `(no AI line) ${templateLine(b)}`}`);
+    if (i < 25 || i >= balls.length - 25) console.log(`  ${line ?? `(no AI line) ${templateLine(b)}`}`);
   }
   const names = new Set(TEAMS.flatMap((t) => t.players).flatMap((p) => p.split(' ')));
   const named = heard.filter((line) => names.has(line.split(/[^\p{L}]/u)[0]!)).length;
   const words = heard.reduce((sum, line) => sum + line.split(' ').length, 0) / (heard.length || 1);
+  const late = heard.slice(-50).filter((line) => names.has(line.split(/[^\p{L}]/u)[0]!)).length; // the AI drifts as a reply goes on
   const repeats = heard.length - new Set(heard).size;
-  console.log(`  ${heard.length} of ${balls.length} balls have a line, ${words.toFixed(1)} words on average, ${Math.round((100 * named) / (heard.length || 1))}% open with a name, ${repeats} exact repeats`);
+  console.log(`  ${heard.length} of ${balls.length} balls have a line, ${words.toFixed(1)} words on average, ${Math.round((100 * named) / (heard.length || 1))}% open with a name (${2 * late}% of the last 50), ${repeats} exact repeats`);
   isPoor = heard.length < balls.length * 0.85 || words < 8 || named > heard.length / 2 || repeats > heard.length * 0.1;
   for (const l of checked.filter((x) => !x.ok).slice(0, 8)) console.log(`  REJECTED  ${l.text}   <- ${templateLine(l.ball)}`);
   for (const s of reply.summaries) console.log(`  summary ${isGroundedSummary(s.text, facts) ? 'ok' : 'REJECTED'}: ${s.text}\n  facts: ${facts}`);

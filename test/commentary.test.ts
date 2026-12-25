@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  angles, buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isWorthSaying, lookAhead, rowId, summarise, templateLine,
+  angles, buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isWorthSaying, lookAhead, Reply, rowId, summarise, templateLine,
 } from '../src/commentary.js';
 import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
@@ -198,12 +198,37 @@ describe('grounding', () => {
     expect(isGrounded('OUT! Caught in the outfield for one.', caught)).toBe(false);
     expect(isGrounded('A run chase needs more than that.', { ...ball('dot'), innings: 1 })).toBe(false);
   });
+  // All but the last were accepted from the real AI in the trial run of 25 Dec, 2:20 PM.
+  it('refuses a wrong shot, a bowler who fields, and wording nobody says', () => {
+    const cut = { ...ball('single'), play: { length: 'short', shot: 'cut', place: 'point', fielder: TEAMS[1].players[3]! } } as BallEvent;
+    for (const line of ['A gentle push towards point brings up a comfortable single.', 'Cut to point, where the bowler quickly mops it up.', 'The fielder completes the fielding duties as a single is taken.',
+      'Cut away off the toes to point for a single.', `${surname} helps it past a helpless fielder at point.`, 'That mistimed cut goes to point for a single.']) {
+      expect(isGrounded(line, cut), line).toBe(false);
+    }
+    const drive = { ...ball('dot'), play: { length: 'full', shot: 'drive', place: 'mid-off', fielder: TEAMS[1].players[3]! } } as BallEvent;
+    const bowler = drive.bowler.split(' ').at(-1)!;
+    for (const line of [`${bowler} fires it in at mid-off, and the drive is stopped.`, `${surname} drives it straight to mid-off for no score.`, 'Collected cleanly, meaning the drive yields zero reward.']) {
+      expect(isGrounded(line, drive), line).toBe(false);
+    }
+    for (const line of [`A full ball from ${bowler}, pushed firmly to mid-off, and no run comes.`, `${bowler} bowls a full one that is driven straight to mid-off.`, 'The bowler is happy to see that drive go to mid-off.']) {
+      expect(isGrounded(line, drive), line).toBe(true);
+    }
+  });
+  // In that run 73% of the lines opened with a name. The AI forgot a rule given once, so each line now carries it as its label.
+  it('asks for a line without a name and a line with one, neither opening with it', () => {
+    expect(Object.keys(Reply.shape.lines.element.shape)).toEqual(['n', 'withoutName', 'nameLater']);
+    const names = new Set(TEAMS.flatMap((t) => t.players).flatMap((p) => p.split(' ')));
+    for (const { withoutName, nameLater } of EXAMPLES) {
+      for (const line of [withoutName, nameLater]) expect(names.has(line.replace(/^\w+! /, '').split(/[^\p{L}]/u)[0]!), line).toBe(false);
+      expect(nameLater.split(/[^\p{L}]/u).some((word) => names.has(word)), nameLater).toBe(true);
+    }
+  });
   // The AI copies the examples closely, so each must itself be a line we would accept.
   it('gives the AI only examples that pass every check', () => {
     const prompt = buildPrompt([ball('dot')], new Map());
-    for (const { b, first, second } of EXAMPLES) {
-      expect(first.toLowerCase().split(/[^a-z]+/).filter((w) => TEAMS.some((t) => t.players.join(' ').toLowerCase().split(' ').includes(w))), first).toEqual([]);
-      for (const line of [first, second]) {
+    for (const { b, withoutName, nameLater } of EXAMPLES) {
+      expect(withoutName.toLowerCase().split(/[^a-z]+/).filter((w) => TEAMS.some((t) => t.players.join(' ').toLowerCase().split(' ').includes(w))), withoutName).toEqual([]);
+      for (const line of [withoutName, nameLater]) {
         expect(prompt).toContain(line);
         expect(isGrounded(line, b) && isWorthSaying(line, b), line).toBe(true);
       }
@@ -249,7 +274,7 @@ describe('planner', () => {
     const ns = (part: string) => [...part.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
     const big = (n: number) => ballPart.match(new RegExp(`^${n}\\. .*?: (?:no-ball, and )?(FOUR|SIX|OUT)`, 'm'))?.[1];
     return {
-      lines: ns(ballPart).map((n) => ({ n, first: `${big(n) ? `${big(n)}! ` : ''}Here is another moment in this match.`, second: 'And on we go.' })),
+      lines: ns(ballPart).map((n) => ({ n, withoutName: `${big(n) ? `${big(n)}! ` : ''}Here is another moment in this match.`, nameLater: 'And on we go.' })),
       summaries: ns(inningsPart).map((n) => ({ n, text: 'A lively innings comes to an end here.' })),
     };
   });
@@ -293,7 +318,7 @@ describe('planner', () => {
     await down();
     await down(); // backs off quietly
     expect(await bowl(pool, 'demo', 99)).toMatchObject({ commentarySource: 'template', commentary: expect.stringContaining(' to ') });
-    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), first: 'He reaches 100!', second: 'That is 7 in a row!' })), summaries: [] }));
+    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), withoutName: 'He reaches 100!', nameLater: 'That is 7 in a row!' })), summaries: [] }));
     await createPlanner(pool, liar.llm, 'demo')();
     expect((await bowl(pool, 'demo', 99))!.commentarySource).toBe('template');
   });
@@ -310,7 +335,7 @@ describe('planner', () => {
     let good = 100;
     const slipping = fakeLlm((_job, prompt) => ({
       lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m, i) => ({
-        n: Number(m[1]), first: i < good ? 'Here is another moment in this match.' : 'He reaches 100!', second: 'That is 7 in a row!',
+        n: Number(m[1]), withoutName: i < good ? 'Here is another moment in this match.' : 'He reaches 100!', nameLater: 'That is 7 in a row!',
       })),
       summaries: [],
     }));
@@ -335,7 +360,7 @@ describe('planner', () => {
   it('takes the whole sentence and not the stub, and the template when both are stubs', async () => {
     const answering = (words: string) => fakeLlm((_job, prompt) => ({
       lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m) => ({
-        n: Number(m[1]), first: 'On we go.', second: words,
+        n: Number(m[1]), withoutName: 'On we go.', nameLater: words,
       })),
       summaries: [],
     })).llm;
