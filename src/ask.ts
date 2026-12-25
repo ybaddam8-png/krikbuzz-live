@@ -189,6 +189,8 @@ const TEMPLATES: Template[] = [
   // One player: the answer has their runs, balls, strike rate, wickets and economy.
   [/^(?:what (?:is |s |was )?)?(?:the )?(?:@(?: s| ka| ki)? (?:strike rate|economy(?: rate)?)|(?:strike rate|economy(?: rate)?) (?:of|for) @)(?: (?:kya|kitna|kitni) (?:hai|he))?$|^how (?:is|has) @ (?:doing|playing|bowling|batting|done)$/,
     (_, [player]) => ({ intent: 'player', player })],
+  [/^@(?: s| ka| ke| ki)?(?: (?:total|kitn[ea]|bowling|batting))? (?:runs?|wickets?|score|figures|stats|numbers|performance)(?: (?:kya|kitna|kitne) (?:hai|hain|he)| hain?| batao)?$|^(?:what (?:is |are |s )?)?(?:the )?(?:runs|wickets|score|figures|stats) (?:of|by|for) @$/,
+    (_, [player]) => ({ intent: 'player', player })],
   [/^how many (?:runs|balls|wickets) (?:has|have|did) @ (?:scored?|made|make|got|get|hit|faced?|played|play|taken|take|took)$|^@ (?:ne )?kitn[eai] (?:runs?|balls?|wickets?) (?:banaye|banaya|bana|mare|maare|khele|kheli|liye|liya|li)(?: hain?)?$/,
     (_, [player]) => ({ intent: 'player', player })],
   [/^(?:kitne overs? (?:ho gaye|ho gaya|hue|hua|huye)(?: hain?)?|(?:which|what) team is batting)$/, one('score')],
@@ -242,10 +244,12 @@ function plainCount(rest: string): Meaning['intent'] | null {
 
 const NTH_WICKET = new RegExp(`\\b(\\d+(?:st|nd|rd|th)|${ORDINALS.join('|')})\\s+wicket\\b`);
 const WHO = /\b(who|which|kisne|kaun|kiska)\b/;
-// Kinds of answer that pick one player out of everyone.
+// Kinds of answer that are about the team, and kinds that pick one player out of everyone.
+const ABOUT_THE_TEAM = new Set<Meaning['intent']>(['score', 'run_rate', 'wickets']);
 const ABOUT_EVERYONE = new Set<Meaning['intent']>([
   'strike_rate', 'top_scorer', 'best_bowler', 'best_economy', 'worst_economy', 'most_boundaries', 'most_conceded', 'most_dots', 'most_catches',
 ]);
+const JUST_A_NAME = /^\W*\p{L}+ \p{L}+(?:['’]?s)? (?:runs?|wickets?|score|figures|stats)\W*$/iu; // "Umran Malik wickets"
 const SUPERLATIVE = /\b(most|top|best|biggest|highest|maximum|sabse)\b/;
 
 /**
@@ -365,6 +369,7 @@ const BESIDE_A_NAME = new Set(`
   look looks looking seem seems mr mister captain brother bro guy player poor our dear hello hey hi ok okay actually
   should would could might must may let lets why because if or not no yes good better any anything something
   bhai yaar yar ji sir ne ko ka ki ke kaisa kaisi kaise khel khela kheli khele raha rahi rahe rha aaj bhi toh to wala na nahi
+  live cricket overall whole entire full final
   mera apna hamara haal bolo dikhao aur kab kahan kyun out kar kiya kiye maare mara maara
 `.trim().split(/\s+/));
 
@@ -1021,15 +1026,16 @@ Question: ${JSON.stringify(question)}`, Meaning, 7000);
       // Asked about one person, not for the best or the most.
       const isAboutOne = !/\b(who|which|kisne|kaun|most|top|best|highest|lowest|worst|least|sabse)\b/i.test(question);
       const isAboutAll = ABOUT_EVERYONE.has(meaning.intent);
-      if ((meaning.player || (isAboutAll && isAboutOne)) && namesStranger(question)) return { intent: 'unknown', player: null, over: null };
+      const player = findPlayer(question);
+      const isAboutTeam = ABOUT_THE_TEAM.has(meaning.intent) && (player !== null || JUST_A_NAME.test(question));
+      if ((meaning.player || isAboutTeam || (isAboutAll && isAboutOne)) && namesStranger(question)) return { intent: 'unknown', player: null, over: null };
       // The AI gave up, or answered about everyone when one player is named: trust the words, not the AI.
       // What it gave up on is not kept, because it may read the same question well next time.
       const guess = guessMeaning(question);
       if (meaning.intent === 'unknown') return /\S\s+(?:and|aur|&)\s/i.test(question) ? meaning : guess; // two things at once stay refused
-      const player = findPlayer(question);
-      if (player && isAboutAll && isAboutOne) {
+      if (player && isAboutOne && (isAboutAll || isAboutTeam)) {
         if (guess.intent === 'player') return guess;
-        if (/rate|economy/.test(meaning.intent)) return { intent: 'player', player, over: null };
+        if (isAboutTeam || /rate|economy/.test(meaning.intent)) return { intent: 'player', player, over: null };
       }
       // The question counts one thing and the AI named another: the same.
       const subject = subjectOf(readScope(question).rest);

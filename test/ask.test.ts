@@ -143,13 +143,19 @@ describe('api', () => {
     expect(calls.length - before).toBe(3); // the AI was asked each time
   });
   it('does not believe an AI that answers about everyone when one player is named', async () => {
+    let n = 0;
     const { bowler } = (await ballsSince(pool, 'demo', 29))[0]!;
     const from = async (question: string) =>
-      (await api.post('/api/matches/demo/ask').set('X-Forwarded-For', '203.0.113.21').send({ question })).body.answer;
+      (await api.post('/api/matches/demo/ask').set('X-Forwarded-For', `203.0.113.${100 + n++}`).send({ question })).body.answer;
     meaning = { intent: 'strike_rate', player: null, over: null };
     expect(await from(`Now what is the strike rate for ${bowler} right now?`)).toContain(bowler);
     meaning = { intent: 'best_economy', player: bowler, over: null };
     expect(await from(`${bowler} economy rate now please?`)).toContain(`${bowler} `);
+    // Seen live: "Tambe wickets" was answered with the team's lost wickets.
+    for (const intent of ['wickets', 'score', 'run_rate'] as const) {
+      meaning = { intent, player: null, over: null };
+      expect(await from(`And ${bowler} ${intent === 'wickets' ? 'wickets' : 'score'} please`), intent).toMatch(new RegExp(`^${bowler} has`));
+    }
     // A word the keywords do not know, so only the name can be trusted.
     meaning = { intent: 'strike_rate', player: null, over: null };
     expect(await from(`How good has ${bowler} been?`)).toMatch(new RegExp(`^${bowler} has taken`));
@@ -165,8 +171,16 @@ describe('api', () => {
       meaning = { intent: 'player', player: ours, over: null };
       expect(await from(`${name} runs`, i)).toBe(REFUSAL);
       expect(await from(`how is ${name} doing`, i)).toBe(REFUSAL);
+      meaning = { intent: 'wickets', player: null, over: null };
+      if (!name.includes('Raina')) expect(await from(`${name} wickets`, i), name).toBe(REFUSAL);
       meaning = { intent: 'strike_rate', player: null, over: null };
       expect(await from(`${name} strike rate`, i)).toBe(REFUSAL);
+    }
+  });
+  it('still gives the team score when the words before it are not a name', async () => {
+    for (const [i, question] of ['live cricket score', 'final overall score', 'Mumbai Monsoons score'].entries()) {
+      meaning = { intent: 'score', player: null, over: null };
+      expect((await api.post('/api/matches/demo/ask').set('X-Forwarded-For', `203.0.116.${i}`).send({ question })).body.answer, question).toMatch(/are \d+\/\d+/);
     }
   });
   it('still lets the AI read a question with a word that is not a name beside a player', async () => {

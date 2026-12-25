@@ -180,8 +180,13 @@ describe('one player, and the last wicket, never need the AI', () => {
   it.each([
     `What is ${player} strike rate?`, `What is ${player}'s strike rate?`, `strike rate of ${player}`, `${player}'s economy`,
     `How many runs has ${player} scored?`, `How many wickets has ${player} taken?`, `How many balls has ${player} faced?`,
+    `${player} wickets`, `${player} runs`, `${player} score`, `${player}'s figures`, `${player} ke kitne wickets hain`, `${player} ka score kya hai`, `runs by ${player}`, `${player} stats`,
     `${player} ne kitne runs banaye`, `${player} ka strike rate kya hai`, `How is ${player} doing?`,
   ])('%s', (question) => expect(readByCode(question)).toMatchObject({ intent: 'player', player }));
+  it('still tells how a batter got out', () => {
+    expect(readByCode(`How did ${player} get out?`)).toMatchObject({ intent: 'how_out' });
+    expect(readByCode(`Who took ${player} wicket?`)).toMatchObject({ intent: 'how_out' });
+  });
   it.each(['Who was the last wicket?', 'Who got out last?', 'last wicket kiska tha', 'last wicket kisne liya', 'Who took the last wicket?'])(
     '%s', (question) => expect(readByCode(question)).toMatchObject({ intent: 'wickets', player: null }));
 });
