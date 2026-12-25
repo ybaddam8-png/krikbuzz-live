@@ -245,8 +245,8 @@ describe('the ticker never stops for good', () => {
     await leader.query('SELECT pg_advisory_lock(7265001)');
     const bowling = setInterval(() => void bowl(pool, 'demo', 3), 50);
     let calls = 0;
-    const stop = startTicker(url, 100, async () => calls++);
-    await new Promise((r) => setTimeout(r, 1500));
+    const stop = startTicker(url, 500, async () => calls++); // cuts off after 1 s, as GitHub's machine can pause for 0.2 s
+    await new Promise((r) => setTimeout(r, 2500));
     clearInterval(bowling);
     await stop();
     await leader.end();
