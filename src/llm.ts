@@ -28,10 +28,6 @@ const ASK_BACKUP_AFTER_MS: Partial<Record<Job, number>> = { moderation: 1500, as
 // Seen live: both Gemini models hung, so a fan waited 7 seconds before Groq was asked. Now it is asked after this long.
 const ASK_GROQ_AFTER_MS: Partial<Record<Job, number>> = { moderation: 3500, ask: 3500 };
 
-// How hard Gemini thinks before it answers. These models hardly think unless told to, and in a trial of 200 balls
-// that gave stubs and repeats. Commentary is written minutes ahead, so it has the time. The other jobs must be quick.
-const THINKING: Partial<Record<Job, 'HIGH'>> = { commentary: 'HIGH' };
-
 /** Gemini refused to read the prompt. For chat moderation, that is an answer in itself. */
 export class BlockedError extends Error {}
 
@@ -71,10 +67,7 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch, groq
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } },
-              ...(THINKING[job] && { thinkingConfig: { thinkingLevel: THINKING[job] } }),
-            },
+            generationConfig: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema } } },
           }),
           signal,
         });
