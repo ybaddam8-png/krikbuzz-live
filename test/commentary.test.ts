@@ -254,8 +254,8 @@ describe('grounding', () => {
     ] as const) expect(isReworded(said, was), said).toBe(false);
     const single = ball('single');
     const [line, other] = ['They stroll through for a comfortable single.', 'Easy enough, and there is one in it.'];
-    expect(pickLine([line, other], [line, 'Simple enough, and there is one in it.'], single, [])).toBe(other);
-    expect(pickLine([line, other], [line, other], single, [])).toBeNull();
+    expect(pickLine([line, other], [line, 'Simple enough, and there is one in it.', 'Off they go for one.'], single, [])).toBe(other);
+    expect(pickLine([line, other], [line, other, 'Off they go for one.'], single, [])).toBeNull();
   });
   // Accepted from the real AI in the trial of 25 Dec, 4:44 PM.
   it('refuses made-up detail about the bat and the ball', () => {
@@ -263,6 +263,7 @@ describe('grounding', () => {
     for (const line of [`Full on the pads, and ${surname} takes a single.`, `${surname} rocks back and takes a single.`, 'He fires in a full one, and they take a single.', 'He loses his line, and they take a single.']) {
       expect(isGrounded(line, flick), line).toBe(false);
     }
+    expect(isGrounded(`SIX! ${surname} has sent it into the tiers.`, ball('six'))).toBe(false);
     expect(isGrounded(`${surname} gets off strike with a single.`, flick)).toBe(true);
     expect(isGrounded(`${surname} gets off strike with a single.`, { ...flick, overComplete: true })).toBe(false);
   });
@@ -347,13 +348,13 @@ it('summarises an innings from its balls', () => {
 });
 
 describe('planner', () => {
-  /** The rows of a prompt, each with its number and the two lines to reword. */
-  const rowsIn = (prompt: string) => [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .*\n  line: (.*)\n  other: (.*)$/gm)].map((m) => ({ n: Number(m[1]), given: [m[2]!, m[3]!] as const }));
+  /** The rows of a prompt, each with its number and the three lines to reword. */
+  const rowsIn = (prompt: string) => [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .*\n  line: (.*)\n  other: (.*)\n  third: (.*)$/gm)].map((m) => ({ n: Number(m[1]), given: [m[2]!, m[3]!, m[4]!] as const }));
   /** One word more after "FOUR!" and the like, so it is a new line that is still true. */
   const reword = (line: string) => line.replace(/^((?:FOUR|SIX|OUT)! )?/, '$1Well, ');
   // Rewords every row it is given, and writes a summary with no numbers.
   const helpful = () => fakeLlm((_job, prompt) => ({
-    lines: rowsIn(prompt).map(({ n, given }) => ({ n, line: reword(given[0]), other: reword(given[1]) })),
+    lines: rowsIn(prompt).map(({ n, given }) => ({ n, line: reword(given[0]), other: reword(given[1]), third: reword(given[2]) })),
     summaries: [...prompt.split('FINISHED INNINGS')[1]!.matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), text: 'A lively innings comes to an end here.' })),
   }));
   beforeEach(async () => {
@@ -403,7 +404,7 @@ describe('planner', () => {
       expect(b.commentary).toBe(templateLine(b, heard));
       heard.push(b.commentary);
     }
-    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), line: 'He reaches 100!', other: 'That is 7 in a row!' })), summaries: [] }));
+    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), line: 'He reaches 100!', other: 'That is 7 in a row!', third: 'On we go.' })), summaries: [] }));
     await createPlanner(pool, liar.llm, 'demo')();
     expect((await bowl(pool, 'demo', 99))!.commentarySource).toBe('template');
   });
@@ -419,7 +420,7 @@ describe('planner', () => {
     await pool.query("UPDATE matches SET seed = 'asks-again'"); // a fixed match
     let good = 100;
     const slipping = fakeLlm((_job, prompt) => ({
-      lines: rowsIn(prompt).map(({ n, given }, i) => ({ n, line: i < good ? reword(given[0]) : 'He reaches 100!', other: i < good ? reword(given[1]) : 'That is 7 in a row!' })),
+      lines: rowsIn(prompt).map(({ n, given }, i) => ({ n, line: i < good ? reword(given[0]) : 'He reaches 100!', other: i < good ? reword(given[1]) : 'That is 7 in a row!', third: 'On we go.' })),
       summaries: [],
     }));
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -440,12 +441,12 @@ describe('planner', () => {
     }
   });
   it('takes the reworded line and not the stub, and a written line when both are stubs or the same as before', async () => {
-    const answering = (say: (given: readonly [string, string]) => [string, string]) => fakeLlm((_job, prompt) => ({
-      lines: rowsIn(prompt).map(({ n, given }) => ({ n, line: say(given)[0], other: say(given)[1] })), summaries: [],
+    const answering = (say: (given: readonly [string, string, string]) => [string, string, string]) => fakeLlm((_job, prompt) => ({
+      lines: rowsIn(prompt).map(({ n, given }) => ({ n, line: say(given)[0], other: say(given)[1], third: say(given)[2] })), summaries: [],
     })).llm;
     const sources = async () => (await Promise.all(Array.from({ length: 10 }, () => bowl(pool, 'demo', 99)))).map((b) => b!.commentarySource);
     await pool.query("UPDATE matches SET seed = 'stubs'");
-    for (const [say, source] of [[() => ['On we go.', 'Tidy.'], 'template'], [(given) => [...given], 'template'], [(given) => ['On we go.', reword(given[1])], 'ai']] as [Parameters<typeof answering>[0], string][]) {
+    for (const [say, source] of [[() => ['On we go.', 'Tidy.', 'Easy.'], 'template'], [(given) => [...given], 'template'], [(given) => ['On we go.', reword(given[1]), 'Easy.'], 'ai']] as [Parameters<typeof answering>[0], string][]) {
       await pool.query('DELETE FROM commentary');
       await createPlanner(pool, answering(say), 'demo')();
       expect(await sources()).toEqual(Array(10).fill(source));
@@ -471,14 +472,14 @@ describe('planner', () => {
     expect(JSON.stringify([await getMatch(pool, 'demo'), await bowl(pool, 'demo', 99)])).not.toContain(m.seed);
   });
   // Given a row of facts, the AI wrote like a row of facts. Given lines that sound right, it says them again.
-  it('gives the AI what happened and two written lines for each ball, with no digit to copy', () => {
+  it('gives the AI what happened and three written lines for each ball, with no digit to copy', () => {
     const balls = lookAhead(newMatch(TEAMS, 20), 'accounts', 'demo', 200);
     const given = linesToReword(balls, []);
     const rows = rowsIn(buildPrompt(balls, given, new Map()));
     expect(rows.map((r) => r.n)).toEqual(balls.map((_, i) => rowId(i)));
     balls.forEach((b, i) => {
       expect(rows[i]!.given).toEqual(given[i]);
-      expect(given[i]![0]).not.toBe(given[i]![1]);
+      if (b.extraType !== 'noball') expect(new Set(given[i]).size).toBe(3);
       for (const line of given[i]!) expect(isGrounded(line, b) && isWorthSaying(line, b), line).toBe(true);
     });
     expect(buildPrompt(balls, given, new Map()).split('BALLS\n')[1]!.replace(/^\d+\. /gm, '')).not.toMatch(/\d/);

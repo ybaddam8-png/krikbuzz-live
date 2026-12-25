@@ -38,7 +38,7 @@ if (reply) {
   const byId = new Map(balls.map((b, i) => [rowId(i), { ball: b, was: given[i]! }]));
   const checked = reply.lines.flatMap((l) => {
     const row = byId.get(l.n);
-    return row ? [l.line, l.other].map((text, i) => ({
+    return row ? [l.line, l.other, l.third].map((text, i) => ({
       n: l.n, text: text.trim(), was: row.was[i]!, ok: isReworded(text.trim(), row.was[i]!) && isGrounded(text.trim(), row.ball) && isWorthSaying(text.trim(), row.ball),
     })) : [];
   });
