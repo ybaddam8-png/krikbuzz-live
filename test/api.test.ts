@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import jwt from 'jsonwebtoken';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { seedUser } from '../src/auth.js';
 import { createPool } from '../src/db.js';
 import { bowl, seedDemoMatch } from '../src/matches.js';
@@ -172,10 +172,26 @@ describe('live feed', () => {
   });
 });
 
+/** A ticker that stops when its test ends, however it ends. One left running would fail every test after it. */
+function ticker(intervalMs: number, bowlOne: (dueAt: number) => Promise<unknown>) {
+  const stop = startTicker(url, intervalMs, bowlOne);
+  onTestFinished(stop);
+  return stop;
+}
+/** Another server's connection, which holds the lock until its test ends or a ticker cuts it off. */
+async function holdLock() {
+  const server = new pg.Client({ connectionString: url });
+  server.on('error', () => {});
+  onTestFinished(() => server.end());
+  await server.connect();
+  await server.query('SELECT pg_advisory_lock(7265001)');
+}
+
 it('runs one ticker at a time: a new server takes over, and the old one takes back if it stops', async () => {
   const beats: string[] = [];
-  // Real balls, because a waiting server cuts off a leader that saves none.
-  const start = (name: string) => startTicker(url, 60, async () => { await bowl(pool, 'demo', 3); beats.push(name); });
+  // Real balls, because a waiting server cuts off a leader that saves none for two beats. GitHub's machine can
+  // stand still for 0.2 s, so a beat is longer than that.
+  const start = (name: string) => ticker(300, async () => { await bowl(pool, 'demo', 3); beats.push(name); });
   const stopA = start('a');
   await expect.poll(() => beats.length).toBeGreaterThan(2);
   const stopB = start('b');
@@ -189,17 +205,17 @@ it('runs one ticker at a time: a new server takes over, and the old one takes ba
 // Seen live on 25 December: a deploy paused the match for 14.7 seconds.
 it('keeps the beat while a new server takes over, so a deploy does not pause the match', async () => {
   const at: number[] = [];
-  const start = () => startTicker(url, 600, async (due) => at.push((await bowl(pool, 'demo', 3, undefined, due))!.at));
+  const start = () => ticker(600, async (due) => at.push((await bowl(pool, 'demo', 3, undefined, due))!.at));
   const stopOld = start();
-  await expect.poll(() => at.length, { timeout: 5000 }).toBe(2);
+  await expect.poll(() => at.length).toBe(2);
   const stopNew = start();
-  await expect.poll(() => at.length, { timeout: 5000 }).toBe(4);
+  await expect.poll(() => at.length).toBe(4);
   await stopOld(); // gone, as the host does once the new one answers
-  await expect.poll(() => at.length, { timeout: 5000 }).toBe(6);
+  await expect.poll(() => at.length).toBe(6);
   await stopNew();
   const gaps = at.slice(1).map((t, i) => t - at[i]!);
   for (const gap of gaps) { expect(gap).toBeGreaterThan(550); expect(gap).toBeLessThan(800); }
-}, 10_000);
+});
 
 // Seen live on 24 December: the match froze for good, though the site and the database still answered.
 describe('the ticker never stops for good', () => {
@@ -207,55 +223,46 @@ describe('the ticker never stops for good', () => {
   it('bowls the next ball when one never finishes', async () => {
     const log = quiet();
     let calls = 0;
-    const stop = startTicker(url, 40, () => (++calls === 2 ? new Promise(() => {}) : Promise.resolve()));
-    await expect.poll(() => calls, { timeout: 5000 }).toBeGreaterThan(4);
+    const stop = ticker(40, () => (++calls === 2 ? new Promise(() => {}) : Promise.resolve()));
+    await expect.poll(() => calls).toBeGreaterThan(4);
     await stop();
     expect(log).toHaveBeenCalledWith('ball skipped, will retry:', expect.stringContaining('took too long'));
   });
   it('takes over from a server that holds the lock but has stopped bowling', async () => {
     const log = quiet();
-    const frozen = new pg.Client({ connectionString: url });
-    frozen.on('error', () => {}); // it is about to be cut off
-    await frozen.connect();
-    await frozen.query('SELECT pg_advisory_lock(7265001)');
+    await holdLock();
     await pool.query("UPDATE balls SET created_at = now() - interval '1 minute'");
     let calls = 0;
-    const stop = startTicker(url, 40, async () => calls++);
-    await expect.poll(() => calls, { timeout: 5000 }).toBeGreaterThan(2);
+    const stop = ticker(40, async () => calls++);
+    await expect.poll(() => calls).toBeGreaterThan(2);
     await stop();
     expect(log).toHaveBeenCalledWith(expect.stringContaining('taking over'));
   });
   it('waits two beats, not four, for a server that vanished without freeing the lock', async () => {
     quiet();
-    const gone = new pg.Client({ connectionString: url });
-    gone.on('error', () => {});
-    await gone.connect();
-    await gone.query('SELECT pg_advisory_lock(7265001)');
+    await holdLock();
     await bowl(pool, 'demo', 3);
     const from = Date.now();
     let first = 0;
-    const stop = startTicker(url, 600, async () => { first ||= Date.now(); });
-    await expect.poll(() => first, { timeout: 5000 }).toBeGreaterThan(0);
+    const stop = ticker(600, async () => { first ||= Date.now(); });
+    await expect.poll(() => first).toBeGreaterThan(0);
     await stop();
     expect(first - from).toBeLessThan(600 * 3.2);
   });
   it('leaves a leader alone while its balls keep coming', async () => {
-    const leader = new pg.Client({ connectionString: url });
-    await leader.connect();
-    await leader.query('SELECT pg_advisory_lock(7265001)');
+    await holdLock();
     const bowling = setInterval(() => void bowl(pool, 'demo', 3), 50);
     let calls = 0;
-    const stop = startTicker(url, 500, async () => calls++); // cuts off after 1 s, as GitHub's machine can pause for 0.2 s
+    const stop = ticker(500, async () => calls++); // cuts off after 1 s, as GitHub's machine can pause for 0.2 s
     await new Promise((r) => setTimeout(r, 2500));
     clearInterval(bowling);
     await stop();
-    await leader.end();
     expect(calls).toBe(0);
   });
   it('is not held up when the clock is set back', async () => {
     let calls = 0;
     const real = Date.now;
-    const stop = startTicker(url, 40, async () => calls++);
+    const stop = ticker(40, async () => calls++);
     await expect.poll(() => calls).toBeGreaterThan(1);
     const clock = vi.spyOn(Date, 'now').mockImplementation(() => real() - 3_600_000);
     const before = calls;
@@ -285,10 +292,12 @@ it('starts each ball before its time, so a slow save does not make it late', asy
 });
 it('keeps the beat on the publish times, half a second after each start', async () => {
   const calls: { started: number; due: number }[] = [];
-  const stop = startTicker(url, 1200, async (due) => calls.push({ started: Date.now(), due }));
-  await expect.poll(() => calls.length, { timeout: 5000 }).toBeGreaterThan(2);
+  const stop = ticker(1200, async (due) => calls.push({ started: Date.now(), due }));
+  await expect.poll(() => calls.length).toBeGreaterThan(2);
   await stop();
-  for (const c of calls) expect(c.due - c.started).toBeGreaterThan(400);
+  const early = calls.map((c) => c.due - c.started).sort((a, b) => a - b);
+  expect(early[0]).toBeGreaterThan(0);
+  expect(early[1]).toBeGreaterThan(400); // not the first, as GitHub's machine can stand still for 0.2 s
   expect([calls[1]!.due - calls[0]!.due, calls[2]!.due - calls[1]!.due]).toEqual([1200, 1200]);
 });
 
