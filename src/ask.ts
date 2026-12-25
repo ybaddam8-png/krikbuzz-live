@@ -123,7 +123,7 @@ const one = (intent: Meaning['intent'], more: Partial<Meaning> = {}) => () => ({
 const mark = (word: string): 50 | 100 => (/century|hundred|100/.test(word) && !/half/.test(word) ? 100 : 50);
 const TEMPLATES: Template[] = [
   // The everyday questions, with "more" already taken out of the outline. The AI has read "kitne chhakke lage" as a question about wickets.
-  [/^(?:what (?:is |s |was )?)?(?:the )?(?:current |live |latest )?(?:score|total)$|^score (?:kya|kitna|batao)(?: (?:hai|he|hua))?$|^(?:kya|kitna) score(?: hai)?$/, one('score')],
+  [/^(?:what (?:is |s |was )?)?(?:the )?(?:current |live |latest )?(?:(?:cricket |match )?score|total)$|^(?:live )?(?:cricket |match )?score (?:kya|kitna|batao)(?: (?:hai|he|hua))?$|^(?:kya|kitna) score(?: hai)?$/, one('score')],
   [/^(?:what (?:is |s |was )?)?(?:the )?(?:target|required (?:run )?rate)$|^how many (?:more )?runs (?:(?:do|does|are) )?(?:they )?(?:still )?(?:need|needed|required)(?: to win)?$|^(?:aur )?kitne runs? chahiye(?: hain?)?$/, one('chase')],
   [/^(?:what (?:is |s )?)?(?:the )?(?:current )?run rate(?: kya hai)?$/, one('run_rate')],
   [/^(?:who (?:is |s )?)?(?:the )?(?:top|highest|leading) (?:run )?scorer$|^(?:(?:who|which (?:batter|batsman|player)) (?:has )?(?:scored |made |got |hit )?(?:the )?)?most runs$|^sabse zyada runs? kisne (?:banaye|banaya|bana|mare|maare)(?: hain?)?$|^top scorer kaun (?:hai|he)$/, one('top_scorer')],

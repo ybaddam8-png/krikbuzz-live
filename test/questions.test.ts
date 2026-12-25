@@ -30,6 +30,10 @@ describe('answers the question that was asked', () => {
   it.each([
     ['What is the score?', /are 46\/1 after 7\.2 overs/],
     ['score kya hai?', /46\/1/],
+    ['live cricket score', /46\/1/],
+    ['cricket score', /46\/1/],
+    ['what is the match score', /46\/1/],
+    ['live match score kya hai', /46\/1/],
     ['What is the first innings score?', /46\/1/],
     ['What was the score after 5 overs?', /^Mumbai Monsoons were 34\/1 after 5 overs\.$/],
     ['What was the total after six overs?', /^Mumbai Monsoons were 38\/1 after 6 overs\.$/],
