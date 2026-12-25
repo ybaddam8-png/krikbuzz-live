@@ -3,7 +3,7 @@
 // With "commentary" at the end it asks for one batch, prints the lines a fan would read, and fails if they are poor.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createModerator } from '../src/chat.js';
-import { buildPrompt, isGroundedSummary, linesFrom, linesToReword, lookAhead, pickLine, Reply, rowId, summarise, templateLine } from '../src/commentary.js';
+import { buildPrompt, isPraise, linesFrom, linesToReword, lookAhead, pickLine, Reply, rowId, starsOf, summarise, templateLine } from '../src/commentary.js';
 import { createAsker } from '../src/ask.js';
 import { createGemini, type Llm } from '../src/llm.js';
 import { newMatch } from '../src/scoring.js';
@@ -30,7 +30,8 @@ const llm: Llm = {
 const start = newMatch(TEAMS, 20);
 const balls = lookAhead(start, 'check', 'demo', 200);
 const end = balls.findIndex((b) => b.inningsComplete);
-const facts = (() => { const s = summarise(balls.slice(0, end + 1)); return [s.text, ...s.highlights].join(' | '); })();
+const innings = summarise(balls.slice(0, end + 1));
+const stars = starsOf(innings);
 
 console.log('COMMENTARY');
 const began = Date.now();
@@ -38,7 +39,7 @@ const given = await linesToReword(balls, []);
 let reply: z.infer<typeof Reply> | null = null;
 for (const wait of [0, 30_000, 60_000]) { // Google is often busy for a minute
   await sleep(wait);
-  reply = await llm.json('commentary', buildPrompt(balls, given, new Map([[end, facts]])), Reply, 150_000).catch(() => null);
+  reply = await llm.json('commentary', buildPrompt(balls, given, new Map([[end, stars]])), Reply, 150_000).catch(() => null);
   if (reply) break;
 }
 if (reply) {
@@ -57,7 +58,8 @@ if (reply) {
   // line gets a written one, which reads as well, but fewer than half with one means the prompt has gone wrong.
   isPoor = heard.length < balls.length * 0.5 || repeats > heard.length * 0.1;
   for (const l of made.filter((x) => !x.ok).slice(0, 15)) console.log(`  REJECTED  ${l.line}`);
-  for (const s of reply.summaries) console.log(`  summary ${isGroundedSummary(s.text, facts) ? 'ok' : 'REJECTED'}: ${s.text}\n  facts: ${facts}`);
+  console.log(`  ${innings.text} (${stars})`);
+  for (const way of reply.summaries.flatMap((s) => s.ways)) console.log(`  summary ${isPraise(way, stars) ? 'ok' : 'REJECTED'}: ${way}`);
 }
 
 if (process.argv[2] === 'commentary') {

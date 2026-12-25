@@ -26,6 +26,10 @@ The row lock means two callers can never take the same `seq`, and a crash can ne
 
 The code is `join()` in `src/hub.ts`. A phone reconnects to `/ws?matchId=demo&since=120`.
 
+**Usually from memory.** Each server keeps the last 600 balls, about 27 minutes. The fan joins the room and is sent every ball after 120 in one step of the program. Nothing in that step waits, so no new ball can slip in between.
+
+**Otherwise from Postgres**, for a fan who was away longer, or when the server cannot hear new balls for a moment and its memory may be behind:
+
 1. The fan joins the room at once, but live balls are held in a list.
 2. Every saved ball after 120 is read from Postgres and sent in order.
 3. The held balls are sent, skipping any the replay already covered.
@@ -95,11 +99,11 @@ Predicting and bowling both lock the match row. A prediction either gets in befo
 
 ## Commentary that never delays a ball
 
-A ball every 2.7 seconds is 32,000 a day, and the free AI tier is reported to allow about 500 calls. So the AI writes 200 lines per call, before the balls are bowled.
+A ball every 2.7 seconds is 32,000 a day, and the free AI tier is reported to allow about 500 calls. So the AI writes lines for up to 200 balls in one call, before they are bowled. It is asked again when fewer than 60 are left, which makes about 225 calls a day.
 
 1. The simulator is seeded. The same seed and `seq` always give the same delivery, so the planner in `src/commentary.ts` can work out the next 200 balls. The seed never leaves the server.
 2. `src/play.ts` also decides how each ball was bowled and hit: the length, the shot, the place and the fielder. It draws them after the score, from random numbers of its own, so they cannot change a result (`test/play.test.ts` proves it with a fingerprint of 1,500 balls taken before they existed).
-3. Code says what happened, and the AI adds the colour. `src/voice.ts` holds 369 lines written for this app, each true of one kind of ball, with one part of each marked for the AI: "Great shot, wrong place! Baig [does not have to move] at cover." For every ball code picks two lines that suit it and were not used lately, and the AI gives three other ways to say the marked part of each. One call covers 200 balls, with a summary for any innings that ends among them. The rows carry numbers that are out of order (100, 647, 294), so the AI has to copy each one. With 0, 1, 2 it once skipped a row and counted on, and 80 lines each described the ball after their own.
+3. Code says what happened, and the AI adds the colour. `src/voice.ts` holds 369 lines written for this app, each true of one kind of ball, with one part of each marked for the AI: "Great shot, wrong place! Baig [does not have to move] at cover." For every ball code picks two lines that suit it and were not used lately, and the AI gives three other ways to say the marked part of each. One call covers up to 200 balls, with a sentence for any innings that ends among them. The rows carry numbers that are out of order (100, 647, 294), so the AI has to copy each one. With 0, 1, 2 it once skipped a row and counted on, and 80 lines each described the ball after their own.
 4. Code puts the AI's words into the line and checks the whole of it. The names and the result are in the part that code wrote. A line with a digit, another player's name, or a claim such as "four", "yorker" or "past point" that the ball does not support is thrown away. Of the lines left, the one least like the last 30 is kept. If ten balls or more in a row have none, the reply went wrong, so those balls are asked for once more.
 5. Each line is stored with the facts it describes. When the ball is bowled, the line is used only if the facts are the same. If a new version of the simulator changed the match, they differ, and the ball gets one of the written lines, chosen the same way. It is marked `template`.
 
@@ -113,7 +117,7 @@ This split between code and AI came out of trials with the real AI. Asked to wri
 - **Ask the match:** the AI only sorts the question into a fixed list of kinds, and names the player, team or over asked about. Questions that code can read for certain, such as the everyday ones and the score after six overs, skip the AI. If a question names one thing to count, such as sixes, and the AI names another, the AI's reading is dropped. Which part of the match is meant ("over 5", "this innings", "पिछले ओवर") is always read by code (`src/scope.ts`), never left to the AI, and an answer that cannot keep to it is refused. `answerFrom()` in `src/ask.ts` works out the answer from the stored balls. The AI writes no part of the answer, so it cannot make up a number. Anything outside the list is refused. Without the AI, keywords take over, and a question with a word they do not know is refused too. A refusal says which it was: the data does not hold that, or the question was not understood. Questions about one dismissal, pair, over or milestone are matched as whole sentences and answered in `src/details.ts`.
 - **One fan cannot use up the AI:** each address gets 4 AI readings a minute and then keywords. Questions and commentary also leave the last 3 calls a minute of each model to chat checking. `test/questions.test.ts` and `test/details.test.ts` hold the questions, each with the answer or refusal it must get.
 - **Commentary:** code writes the names and the result, and the AI only finds words for the rest. It may not write digits, and code checks its claims against the ball. A length, shot, place or fielder must be the one stored with that ball. Swing, spin, edges, spells and anything else the data does not hold are always rejected. So are true lines that are not worth reading: a stub such as "Cut away.", one that reads out the whole row, or a four, six or wicket that never says so.
-- **Summaries:** every number and name must appear in facts that code worked out. The 3 highlights are written by code.
+- **Summaries:** code writes the score, the winner and the 3 highlights. The AI adds one sentence of praise for the top scorer, or for a bowler with three wickets or more. It is thrown away if it holds a number, in digits or in words, names anyone else, or says when, how or who won. So every figure that a fan reads is worked out by code.
 
 ## Chat
 
@@ -162,7 +166,7 @@ The live server has one core, so expect slower there.
 | Sending one ball to everyone | 5,000 fans: slowest 74 ms, and at most 0.03 ms of processor time each | About 3 seconds of work every 2.7 seconds, so one server falls behind |
 | Saving guesses | 1,600 a second | 63 seconds if everyone guesses at once |
 
-Two limits also come from the hosting. Azure allows [about 50,000 WebSockets per Linux server](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits), and the small database allows [35 connections](https://learn.microsoft.com/en-us/azure/postgresql/configure-maintain/concepts-limits). Each server uses 11, so a fourth server would not fit.
+Two limits also come from the hosting. Azure allows [about 50,000 WebSockets per Linux server](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits), and the small database allows [35 connections](https://learn.microsoft.com/en-us/azure/postgresql/configure-maintain/concepts-limits). A busy server uses up to 12 (10 for requests, one that listens for balls and one for the ticker), so only two are sure to fit.
 
 What I would do next, in this order:
 

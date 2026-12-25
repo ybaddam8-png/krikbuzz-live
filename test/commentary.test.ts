@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildPrompt, createPlanner, EXAMPLES, fill, freshest, isGrounded, isGroundedSummary, isWorthSaying, linesFrom, linesToReword, lookAhead, pickLine, rowId, summarise, templateLine,
+  buildPrompt, createPlanner, EXAMPLES, fill, freshest, isGrounded, isPraise, isWorthSaying, linesFrom, linesToReword, lookAhead, pickLine, rowId, summarise, templateLine,
 } from '../src/commentary.js';
 import { ballsSince, bowl, getMatch, seedDemoMatch, type LiveBall } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
@@ -388,12 +388,23 @@ describe('grounding', () => {
     }
     expect(isGrounded('No run.', ball('dot'))).toBe(true);
   });
-  it('checks every number and name in a summary', () => {
-    const facts = 'Mumbai Monsoons finished on 171/4 in 20.0 overs. | Dev Sawant top-scored with 62 off 40 balls';
-    expect(isGroundedSummary('Mumbai Monsoons made 171/4. Dev Sawant led the way with 62 off 40.', facts)).toBe(true);
-    expect(isGroundedSummary('Mumbai Monsoons made 175. Dev Sawant led the way with 62.', facts)).toBe(false);
-    expect(isGroundedSummary('Mumbai Monsoons made 171/4, thanks to Kabir Merchant.', facts)).toBe(false);
-  });
+  const stars = 'Dev Sawant top-scored with 62 off 40 balls | Vikram Yadav took 4 for 27';
+  it.each([
+    'Sawant carried them on his back, and Yadav made him work for it.',
+    'You would pay to watch Dev Sawant bat like that.',
+    'Yadav was simply too good for them.',
+  ])('takes praise in a summary: %s', (line) => expect(isPraise(line, stars)).toBe(true));
+  it.each([
+    ['a number, even the right one', 'Sawant led the way with 62 off 40.'],
+    ['a number in words', 'Sawant hit twelve sixes and never looked back.'],
+    ['a landmark', 'That was a half-century to remember from Sawant.'],
+    ['a player who is not in the facts', 'Kabir Merchant was the pick of them.'],
+    ['no player at all', 'That was a lovely thing to watch.'],
+    ['who won', 'Sawant won it for them on his own.'],
+    ['when it happened', 'Sawant was brilliant from start to finish.'],
+    ['how it was done', 'Yadav got the ball to swing, and nobody could touch him.'],
+    ['the rest of the team', 'The middle order fell apart around Sawant.'],
+  ])('refuses %s in a summary', (_why, line) => expect(isPraise(line, stars)).toBe(false));
 });
 
 it('summarises an innings from its balls', () => {
@@ -420,10 +431,12 @@ describe('planner', () => {
   const rowsIn = (prompt: string) => [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .*\n  line: (.*)\n  other: (.*)$/gm)].map((m) => ({ n: Number(m[1]), given: [m[2]!, m[3]!] as const }));
   /** The marked words with one more, so they make a new line that is still true. */
   const reword = (line: string) => [`well ${/\[(.+)\]/.exec(line)![1]}`];
-  // Rewords every row it is given, and writes a summary with no numbers.
+  /** The finished innings of a prompt, each with its number and its top scorer. */
+  const inningsIn = (prompt: string) => [...prompt.split('FINISHED INNINGS\n')[1]!.matchAll(/^(\d+)\. (.+?) top-scored/gm)].map((m) => ({ n: Number(m[1]), name: m[2]! }));
+  // Rewords every row it is given, and praises the top scorer of each innings.
   const helpful = () => fakeLlm((_job, prompt) => ({
     lines: rowsIn(prompt).map(({ n, given }) => ({ n, line: reword(given[0]), other: reword(given[1]) })),
-    summaries: [...prompt.split('FINISHED INNINGS')[1]!.matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), text: 'A lively innings comes to an end here.' })),
+    summaries: inningsIn(prompt).map(({ n, name }) => ({ n, ways: ['They hit twelve sixes.', `${name} was a joy to watch.`] })),
   }));
   beforeEach(async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -449,8 +462,23 @@ describe('planner', () => {
     expect(balls.every((b) => b.commentarySource === 'ai')).toBe(true);
     const { rows } = await pool.query('SELECT summary FROM innings_summaries');
     expect(rows.length).toBeGreaterThan(1);
-    expect(rows.every((r) => r.summary.source === 'ai' && r.summary.highlights.length === 3)).toBe(true);
+    for (const { summary } of rows) {
+      expect(summary.source).toBe('ai');
+      expect(summary.highlights).toHaveLength(3);
+      expect(summary.text).toMatch(/^(Mumbai Monsoons|Hyderabad Hawks) finished on \d+\/\d+ in [\d.]+ overs\..* was a joy to watch\.$/); // code's numbers, then the AI's words
+    }
     expect((await getMatch(pool, 'demo'))!.latestSummary).toMatchObject({ source: 'ai' });
+  });
+  it('sums up an innings alone when the AI only offers numbers', async () => {
+    const liar = fakeLlm((_job, prompt) => ({ lines: [], summaries: inningsIn(prompt).map(({ n, name }) => ({ n, ways: ['They hit twelve sixes.', `${name} made 99.`] })) }));
+    await createPlanner(pool, liar.llm, 'demo')();
+    for (let i = 0; i < 60; i++) await bowl(pool, 'demo', 99);
+    const { rows } = await pool.query('SELECT summary FROM innings_summaries');
+    expect(rows.length).toBeGreaterThan(1);
+    for (const { summary } of rows) {
+      expect(summary.source).toBe('template');
+      expect(summary.text).not.toMatch(/sixes|made/);
+    }
   });
   it('uses the template when an admin changes the future, then plans again', async () => {
     await createPlanner(pool, helpful().llm, 'demo')();

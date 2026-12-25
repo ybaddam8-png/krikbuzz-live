@@ -7,7 +7,7 @@ import { buildScorecard, type BallEvent, type MatchState } from './scoring.js';
 import { TEAMS } from './teams.js';
 import { markedLines, unmarked } from './voice.js';
 
-const PLAN_AHEAD = 200; // balls per AI call: 28,800 balls or more a day in fewer than 200 calls
+const PLAN_AHEAD = 200; // balls. A call covers about 140 new ones, so the 32,000 balls of a day take about 225 calls
 const REFILL_BELOW = 60; // ask for more when any of the next 60 balls has no line yet
 const REFUSED_RUN = 10; // this many balls in a row with no true line means the reply went wrong, not the lines
 
@@ -226,17 +226,21 @@ export function summarise(balls: BallEvent[]): Summary {
   };
 }
 
-const summaryFacts = (s: Summary) => [s.text, ...s.highlights].join(' | ');
-const numbersIn = (text: string) => text.match(/\d+(?:\.\d+)?/g) ?? [];
+/** The players the AI may praise when an innings ends: the top scorer, and a bowler with three wickets or more. */
+export const starsOf = (s: Summary) => s.highlights.filter((h) => / top-scored | took ([3-9]|10) for /.test(h)).join(' | ');
 
-/** Every number and every player in the AI summary must appear in the facts. */
-export function isGroundedSummary(text: string, facts: string): boolean {
-  const known = new Set(numbersIn(facts));
-  return text.length >= 20 && text.length <= 500
-    && numbersIn(text).every((n) => known.has(n))
-    && !mentionsOthers(text, facts)
-    && !/\b(fifty|half-century|century|hundred|hat-trick|maiden)\b/i.test(text);
-}
+// Code has already written the score, the figures and who won, and the facts hold nothing else. So a sentence with one of these is refused.
+const NOT_PRAISE = [
+  /\d|\b(two|three|four|five|six(es)?|seven|eight|nine|ten|eleven|twelve|\w+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|dozens?|couple|pair|double|triple|half|century|ton|hat-trick|maiden|duck|one (run|ball|wicket|over))\b/i,
+  /\b(w[io]ns?|winner|winning|victory|los[et]s?|losing|defeat|chas(e|ed|ing)|total|target|score(s|board)?|match|monsoons|hawks|mumbai|hyderabad)\b/i,
+  /\b(first|last|start(ed|s)?|began|early|late|finish(ed)?|final|end(ed|s)?|death|overs|powerplay|opening|middle|order|tail|partners?|partnership|collapse|only|alone|single-handed(ly)?|nobody|everyone|others|rest|team-?mates?|captain|record|debut|crowd|pitch|extras?)\b/i,
+  /\b(boundar(y|ies)|ropes?|gaps?|drives?|pulls?|cuts?|flicks?|sweeps?|swings?|spin|seam|pace|yorkers?|bouncers?|catch(es)?|caught|bowled|stump(s|ed)?|lbw|edges?|dropped)\b/i,
+];
+
+/** True if the AI's sentence only praises players named in the facts. */
+export const isPraise = (line: string, facts: string) =>
+  line.length >= 20 && line.length <= 160 && !NOT_PRAISE.some((words) => words.test(line)) && !mentionsOthers(line, facts)
+  && facts.match(/\p{Lu}\p{L}+/gu)!.some((name) => line.includes(name));
 
 // ---------- Used while bowling: one quick lookup, never an AI call ----------
 
@@ -258,10 +262,10 @@ export async function summariseInnings(tx: pg.PoolClient, last: BallEvent) {
     'SELECT event FROM balls WHERE match_id = $1 AND round = $2 AND innings = $3 ORDER BY seq',
     [last.matchId, last.round, last.innings]);
   const summary = summarise(rows.map((r) => r.event));
-  const line = await prepared(tx, last.matchId, last.seq, 'summary', summaryFacts(summary));
+  const praise = await prepared(tx, last.matchId, last.seq, 'summary', starsOf(summary));
   const saved: InningsSummary = {
     round: last.round, innings: last.innings, battingTeam: last.battingTeam,
-    text: line ?? summary.text, highlights: summary.highlights, source: line ? 'ai' : 'template',
+    text: praise ? `${summary.text} ${praise}` : summary.text, highlights: summary.highlights, source: praise ? 'ai' : 'template',
   };
   await tx.query(
     `INSERT INTO innings_summaries (match_id, round, innings, summary) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
@@ -339,10 +343,10 @@ export async function linesToReword(balls: BallEvent[], heard: string[]): Promis
   return given;
 }
 
-// Three other ways to say the marked words of each line.
+// Three other ways to say the marked words of each line, and three sentences for each finished innings.
 export const Reply = z.object({
   lines: z.array(z.object({ n: z.int(), line: z.array(z.string()), other: z.array(z.string()) })),
-  summaries: z.array(z.object({ n: z.int(), text: z.string() })),
+  summaries: z.array(z.object({ n: z.int(), ways: z.array(z.string()) })),
 });
 
 /**
@@ -378,7 +382,7 @@ export const EXAMPLES = [
 
 export function buildPrompt(balls: BallEvent[], given: Given[], summaries: Map<number, string>): string {
   const facts = [...summaries].map(([i, text]) => `${rowId(i)}. ${text}`);
-  return `You are a warm, sharp cricket commentator on live television. Each row below is one ball: the bowler, the batter and what happened, then two lines for it. In each line, a few words stand in [brackets]. For each line, give three other ways to say what is in the brackets. Then write one summary for each finished innings.
+  return `You are a warm, sharp cricket commentator on live television. Each row below is one ball: the bowler, the batter and what happened, then two lines for it. In each line, a few words stand in [brackets]. For each line, give three other ways to say what is in the brackets. Then give three sentences for each finished innings.
 
 - Each of the three must drop into the line exactly where the brackets are, so that the whole line sounds natural when it is said aloud. Say the whole line to yourself with your words in it.
 - Talk the way friends talk about cricket: short, lively, sometimes funny. Never a word from a report, such as "commendable", "secures" or "swiftly".
@@ -388,8 +392,15 @@ export function buildPrompt(balls: BallEvent[], given: Given[], summaries: Map<n
 Examples:
 ${EXAMPLES.map((e) => `${rowOf(e.b, e.given)}\nbecomes\n  line: ${JSON.stringify(e.ways[0])}\n  other: ${JSON.stringify(e.ways[1])}`).join('\n\n')}
 
-Rules for summaries:
-- Two sentences. Use only the numbers and names given. Do not add up or work out new numbers.
+Rules for finished innings:
+- Fans have just read the score and the figures in the row. Give three different sentences you could say next, with every player named in the row.
+- Only praise them or tease them. Nothing about how or when they did it, about anyone else, or about who won. No number, in digits or in words.
+
+Examples:
+Kabir Merchant top-scored with 71 off 48 balls | Karthik Rao took 4 for 26
+becomes ["Merchant carried them on his back, and Rao was a handful all the same.", "You would pay to watch Merchant bat like that, and then Rao goes and steals the show.", "Take a bow, Merchant. And somebody buy Rao a cold drink, because he earned it."]
+Imran Baig top-scored with 38 off 31 balls
+becomes ["Baig did the hard work, and he made it look like fun.", "It was not always pretty, but you would want Baig in your team.", "Baig just would not go away."]
 
 The balls are in match order, but their numbers are not. Copy each ball's own number into "n", then give the words for that ball's two lines only. Leave none out, and give the last ball as much care as the first.
 
@@ -488,7 +499,7 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     const summaries = new Map<number, string>();
     missing.forEach((b, n) => {
       if (b.inningsComplete) {
-        summaries.set(n, summaryFacts(summarise(all.filter((x) => x.round === b.round && x.innings === b.innings))));
+        summaries.set(n, starsOf(summarise(all.filter((x) => x.round === b.round && x.innings === b.innings))));
       }
     });
 
@@ -496,7 +507,7 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     const given = await linesToReword(missing, heard);
     const reply = await llm.json('commentary', buildPrompt(missing, given, summaries), Reply, 150_000);
     const ways = new Map(reply.lines.map((l) => [l.n, [l.line, l.other]]));
-    const texts = new Map(reply.summaries.map((l) => [l.n, l.text.trim()]));
+    const praise = new Map(reply.summaries.map((s) => [s.n, s.ways]));
 
     // Of the good lines, keep the one least like the last 30. With none, an empty line is saved: the ball
     // gets a written line, and we do not ask again.
@@ -514,8 +525,7 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
       from = i + 1;
     }
     for (const [n, facts] of summaries) {
-      const text = texts.get(rowId(n));
-      rows.push({ seq: missing[n]!.seq, kind: 'summary', facts, line: text && isGroundedSummary(text, facts) ? text : null });
+      rows.push({ seq: missing[n]!.seq, kind: 'summary', facts, line: praise.get(rowId(n))?.find((way) => isPraise(way, facts)) ?? null });
     }
     await pool.query(
       `INSERT INTO commentary (match_id, seq, kind, facts, line)

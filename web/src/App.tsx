@@ -264,7 +264,10 @@ function Summary({ summary, last }: { summary: InningsSummary; last: LiveBall })
   return (
     <section className={`panel summary ${isOld ? 'short' : ''}`} aria-label={`${summary.battingTeam} innings`}>
       {!isOld && <h2>{summary.battingTeam} innings</h2>}
-      <p>{!isThisMatch && 'Last match: '}{summary.text}</p>
+      <p>
+        {!isThisMatch && 'Last match: '}{summary.text}
+        {summary.source === 'ai' && <small className="by-ai" title="The AI wrote the last sentence, and code the rest">AI</small>}
+      </p>
       <details>
         <summary>{summary.highlights.length} highlights</summary>
         <ul className="highlights">{summary.highlights.map((h) => <li key={h}>{h}</li>)}</ul>

@@ -45,7 +45,7 @@ Everything here works on the live site, which needs only one server (G1 is prove
 | M6 Ask the match | The AI only sorts the question. Code counts the answer, and refuses what the balls do not hold |
 | M7 Mobile UI | Loading, empty, offline and error states, keyboard and screen reader, light and dark |
 | G1 Several servers | Redis pub/sub when `REDIS_URL` is set, tested with two servers |
-| G2 Innings summary | Three highlights worked out from the balls, and a short text by the AI |
+| G2 Innings summary | The score and three highlights worked out from the balls, and a sentence by the AI about the best players |
 | Bonus | Wicket notifications, an offline scorecard you can install, and voice Ask |
 | Extras | Match rewind, win chance, run graphs, partnerships, spoken commentary, "While you were away" |
 
