@@ -240,6 +240,10 @@ describe('grounding', () => {
       }
     }
   });
+  it('does not take the word "more" for the player More', () => {
+    expect(isGrounded('Solid enough, and on we go once more.', ball('dot'))).toBe(true);
+    expect(isGrounded('Solid enough from More, and on we go.', ball('dot'))).toBe(false);
+  });
   it('refuses lines padded to a length', () => {
     for (const line of ['Defended back down the pitch now.', 'Kept out to the off side area', 'No run comes from it today.', `The batter ${surname} gets no run.`]) {
       expect(isGrounded(line, ball('dot')), line).toBe(false);

@@ -99,7 +99,8 @@ const NAME_PARTS = new Set(TEAMS.flatMap((t) => t.players).flatMap((p) => p.toLo
 
 const mentionsOthers = (line: string, allowed: string) => {
   const ok = new Set(allowed.toLowerCase().split(/[^\p{L}]+/u));
-  return line.toLowerCase().split(/[^\p{L}]+/u).some((word) => NAME_PARTS.has(word) && !ok.has(word));
+  // Only with a capital letter: "once more" is not the player More.
+  return line.split(/[^\p{L}]+/u).some((word) => /^\p{Lu}/u.test(word) && NAME_PARTS.has(word.toLowerCase()) && !ok.has(word.toLowerCase()));
 };
 
 const BATS = /^(faces|facing|takes (a|one|two|three)|(runs?|scampers|jogs)\b(?! (in|up)\b)|drives|pulls|cuts|flicks|sweeps|defends|blocks|hits|smashes|launches|nudges|pushes|taps)\b/i;
