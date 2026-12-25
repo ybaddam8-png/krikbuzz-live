@@ -114,7 +114,7 @@ it('uses Groq when Gemini is out of calls, within its own smaller limits', async
   expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(27); // 9 a minute from each of the three
   expect(urls(fetchFn).filter((u) => u.includes('groq'))).toHaveLength(9);
 });
-it('asks Groq for a question after a few seconds of silence, and keeps listening to Gemini', async () => {
+it.each(['moderation', 'ask'] as const)('asks Groq for %s after a few seconds of silence, and keeps listening to Gemini', async (job) => {
   const from = (groqStatus: number) => vi.fn((url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
     init.signal!.addEventListener('abort', () => reject(new Error('timed out')));
     if (url.includes('groq')) resolve(new Response(JSON.stringify(groqText('{"ok":true}')), { status: groqStatus }));
@@ -122,7 +122,7 @@ it('asks Groq for a question after a few seconds of silence, and keeps listening
   }));
   const started = Date.now();
   const [quick, late] = [from(200), from(503)];
-  await Promise.all([withGroq(quick).json('ask', 'x', shape, 7000), withGroq(late).json('ask', 'x', shape, 7000)]
+  await Promise.all([withGroq(quick).json(job, 'x', shape, 7000), withGroq(late).json(job, 'x', shape, 7000)]
     .map((answer) => expect(answer).resolves.toEqual({ ok: true }))); // the second comes from Gemini, after Groq has failed
   expect(Date.now() - started).toBeLessThan(6000);
   expect(urls(quick).filter((u) => u.includes('groq'))).toHaveLength(1);

@@ -25,8 +25,8 @@ const GROQ_TIMEOUT_MS = 4000; // its own limit, as a Gemini that never answers h
 // A fan is waiting on these two, so after this long the backup is asked as well and the first answer wins.
 // Commentary is written ahead of time and is slow by nature, so it moves on only after a failure.
 const ASK_BACKUP_AFTER_MS: Partial<Record<Job, number>> = { moderation: 1500, ask: 1500 };
-// Seen live: both Gemini models hung, so a question waited 7 seconds before Groq was asked. A question now moves on sooner.
-const ASK_GROQ_AFTER_MS: Partial<Record<Job, number>> = { ask: 3500 };
+// Seen live: both Gemini models hung, so a fan waited 7 seconds before Groq was asked. Now it is asked after this long.
+const ASK_GROQ_AFTER_MS: Partial<Record<Job, number>> = { moderation: 3500, ask: 3500 };
 
 /** Gemini refused to read the prompt. For chat moderation, that is an answer in itself. */
 export class BlockedError extends Error {}
