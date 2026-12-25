@@ -1,6 +1,6 @@
 # Testing
 
-GitHub runs every test below on each push, then the 50-fan load test and the browser check against the built server.
+GitHub runs every test below on each push, then the 50-fan load test against the built server, and the browser check in the engines of Chrome, Firefox and Safari.
 
 ## Proof for each item
 
@@ -14,7 +14,7 @@ GitHub runs every test below on each push, then the 50-fan load test and the bro
 | M5 Fan chat | [`test/chat.test.ts`](../test/chat.test.ts): abuse, the rate limit, reports, what happens when the AI is down |
 | M6 Commentary and Ask | [`test/commentary.test.ts`](../test/commentary.test.ts) refuses invented facts, [`test/play.test.ts`](../test/play.test.ts) shows that how a ball is played never changes the score, [`test/questions.test.ts`](../test/questions.test.ts) and [`test/ask.test.ts`](../test/ask.test.ts) check what Ask answers and refuses |
 | G2 Innings summary | [`test/commentary.test.ts`](../test/commentary.test.ts) |
-| M7 Mobile UI | [`scripts/browser-check.ts`](../scripts/browser-check.ts): every screen at phone and laptop size, with an accessibility scan |
+| M7 Mobile UI | [`scripts/browser-check.ts`](../scripts/browser-check.ts): every screen at phone and laptop size, in three browser engines, with an accessibility scan |
 | G1 Several servers | [`test/redis.test.ts`](../test/redis.test.ts) and [`test/hub.test.ts`](../test/hub.test.ts) |
 | Offline scorecard, voice Ask | Checked by hand: flight mode and a real microphone |
 | Wicket notifications | [`test/push.test.ts`](../test/push.test.ts), and an alert received on a real phone |
@@ -32,7 +32,7 @@ The two-server Redis tests run when `TEST_REDIS_URL` is set (`redis://localhost:
 
 `npm run test:unit` runs the scoring and simulator tests without a database.
 
-With the server running, `npm run check:browser -- http://localhost:8080` opens every screen as a phone and as a laptop, and runs an accessibility scan on each. It needs a browser once: `npx playwright install chromium`. Run it against your own server, because it posts a chat message and makes a guess.
+With the server running, `npm run check:browser -- http://localhost:8080` opens every screen as a phone and as a laptop, and runs an accessibility scan on each. It needs a browser once: `npx playwright install chromium`. For another engine, install `firefox` or `webkit` (Safari's) and add that name at the end. In `webkit` it runs without the offline mode, because Playwright loses the page there once a service worker starts. Run it against your own server, because it posts a chat message and makes a guess.
 
 ## Load test
 

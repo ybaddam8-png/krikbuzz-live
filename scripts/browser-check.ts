@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import { chromium, firefox, webkit, type Page } from 'playwright';
 
 const [url = 'http://localhost:8080', engine = 'chromium'] = process.argv.slice(2);
+// Playwright loses the page in WebKit 26.6 as soon as a service worker starts. The page itself goes on, so only this check does without one.
+const serviceWorkers = engine === 'webkit' ? 'block' : 'allow';
 const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const SCREENS = [
   { name: 'phone', viewport: { width: 375, height: 740 }, colorScheme: 'light' },
@@ -54,7 +56,7 @@ const browser = await [chromium, firefox, webkit].find((type) => type.name() ===
 try {
   for (const { name, viewport, colorScheme } of SCREENS) {
     // No motion, so the scan never measures the colours of a ball that is still fading in
-    const page = await (await browser.newContext({ viewport, colorScheme, reducedMotion: 'reduce' })).newPage();
+    const page = await (await browser.newContext({ viewport, colorScheme, serviceWorkers, reducedMotion: 'reduce' })).newPage();
     page.setDefaultTimeout(30_000);
     page.on('pageerror', (err) => problems.push(`${name}: ${err.message}`));
     page.on('console', (m) => { if (m.text().includes('Content Security Policy')) problems.push(`${name}: ${m.text()}`); });
@@ -114,7 +116,7 @@ try {
   }
 
   // Some office and college networks block WebSockets. The score must still load and move.
-  const blocked = await browser.newContext({ viewport: SCREENS[0].viewport, reducedMotion: 'reduce' });
+  const blocked = await browser.newContext({ viewport: SCREENS[0].viewport, serviceWorkers, reducedMotion: 'reduce' });
   await blocked.routeWebSocket(/\/ws/, (ws) => void ws.close());
   const page = await blocked.newPage();
   page.setDefaultTimeout(30_000);

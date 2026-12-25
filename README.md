@@ -68,7 +68,7 @@ createdb krikbuzz_test
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test npm test
 ```
 
-Every push also runs a 50-fan load test and a browser check with an accessibility scan. [All the checks](docs/TESTING.md).
+Every push also runs a 50-fan load test, and goes through every screen in the engines of Chrome, Firefox and Safari with an accessibility scan. [All the checks](docs/TESTING.md).
 
 ## AI usage log
 
