@@ -1,10 +1,11 @@
+import { setImmediate } from 'node:timers/promises';
 import type pg from 'pg';
 import { z } from 'zod';
 import type { Llm } from './llm.js';
 import { FAR, nextBall, OFF_SIDE, PLACES, type Play } from './play.js';
 import { buildScorecard, type BallEvent, type MatchState } from './scoring.js';
 import { TEAMS } from './teams.js';
-import { voiceLines } from './voice.js';
+import { markedLines, unmarked } from './voice.js';
 
 const PLAN_AHEAD = 200; // balls per AI call: 28,800 balls or more a day in fewer than 200 calls
 const REFILL_BELOW = 60; // ask for more when any of the next 60 balls has no line yet
@@ -184,7 +185,7 @@ const REPORT = /^(\w+! )?(Driv|Pull|Cutt|Flick|Sweep|Defend|Block|Turn|Watch|Pus
 export function isWorthSaying(line: string, b: BallEvent): boolean {
   const words = line.split(/\s+/).length;
   const isExtra = b.extraType !== null && !b.batRuns; // there is little to say about a wide
-  return words >= (isExtra ? 4 : 6) && words <= 18 && !REPORT.test(line)
+  return words >= (isExtra ? 4 : 6) && words <= 20 && !REPORT.test(line)
     && (!(b.wicket || b.batRuns >= 4) || line.includes(surname(b.wicket?.batter ?? b.striker)))
     && (b.batRuns !== 4 || /\b(four|boundary|fence|ropes?)\b/i.test(line))
     && (b.batRuns !== 6 || /\b(six|maximum|stands|ropes?)\b/i.test(line))
@@ -304,32 +305,34 @@ export function freshest(lines: string[], heard: string[]): string | null {
 }
 
 /** The lines written by hand for this ball. They pass the same checks as the AI's, since a few do not suit a no-ball. */
-const writtenLines = (b: BallEvent) => voiceLines(b).filter((line) => isGrounded(line, b) && isWorthSaying(line, b));
+const writtenLines = (b: BallEvent) => markedLines(b).filter((line) => isGrounded(unmarked(line), b) && isWorthSaying(unmarked(line), b));
 const plainly = (b: BallEvent) => `${cap(describeBall(b))}.`; // for the rare no-ball that no written line suits
 /** What a fan reads when there is no AI line. */
-export const templateLine = (b: BallEvent, heard: string[]) => freshest(writtenLines(b), heard) ?? plainly(b);
+export const templateLine = (b: BallEvent, heard: string[]) => freshest(writtenLines(b).map(unmarked), heard) ?? plainly(b);
 
-/** Three written lines for one ball, for the AI to say again in its own way. */
-export type Given = [string, string, string];
-export function linesToReword(balls: BallEvent[], heard: string[]): Given[] {
+/** Two written lines for one ball. The AI finds other words for the part in [brackets]. */
+export type Given = [string, string];
+export async function linesToReword(balls: BallEvent[], heard: string[]): Promise<Given[]> {
   const said = [...heard];
-  return balls.map((b) => {
+  const given: Given[] = [];
+  for (const b of balls) {
+    await setImmediate(); // 200 balls take half a second in one go, which could hold up the next ball
     const lines = writtenLines(b);
-    // A no-ball may have fewer than three. Then the last one is given again.
-    const next = (before: string[]) => {
-      const line = freshest(lines.filter((l) => !before.includes(l)), said) ?? before.at(-1) ?? plainly(b);
-      said.push(line);
+    // A no-ball may have only one. Then it is given twice.
+    const next = (before?: string) => {
+      const line = freshest(lines.filter((l) => l !== before), said) ?? before ?? plainly(b);
+      said.push(unmarked(line));
       return line;
     };
-    const first = next([]);
-    const second = next([first]);
-    return [first, second, next([first, second])];
-  });
+    const line = next();
+    given.push([line, next(line)]);
+  }
+  return given;
 }
 
-// One new version of each of the three lines. The AI gives some back unchanged, and some come out untrue or have just been heard.
+// Three other ways to say the marked words of each line.
 export const Reply = z.object({
-  lines: z.array(z.object({ n: z.int(), line: z.string(), other: z.string(), third: z.string() })),
+  lines: z.array(z.object({ n: z.int(), line: z.array(z.string()), other: z.array(z.string()) })),
   summaries: z.array(z.object({ n: z.int(), text: z.string() })),
 });
 
@@ -340,47 +343,46 @@ export const Reply = z.object({
  */
 export const rowId = (i: number) => 100 + ((i * 547) % 900);
 
-/** One ball as the AI reads it: what happened, in words with no digit to copy, and the two lines to say again. */
-const rowOf = (b: BallEvent, [line, other, third]: Given) => {
+/** One ball as the AI reads it: what happened, in words with no digit to copy, and the two lines. */
+const rowOf = (b: BallEvent, [line, other]: Given) => {
   const facts = [b.freeHit && 'free hit', describePlay(b), describeBall(b)].filter(Boolean).join(', ').replace(/\d/g, (n) => ['no', 'one', 'two', 'three'][Number(n)]!);
-  return `${surname(b.bowler)} to ${surname(b.striker)}: ${facts}\n  line: ${line}\n  other: ${other}\n  third: ${third}`;
+  return `${surname(b.bowler)} to ${surname(b.striker)}: ${facts}\n  line: ${line}\n  other: ${other}`;
 };
 
-const example = (bowler: string, striker: string, ball: Partial<BallEvent>, given: Given, reworded: Given) =>
-  ({ b: { bowler, striker, batRuns: 0, totalRuns: ball.batRuns ?? 0, extraType: null, wicket: null, ...ball } as BallEvent, given, reworded });
+const example = (bowler: string, striker: string, ball: Partial<BallEvent>, given: Given, ways: [string[], string[]]) =>
+  ({ b: { bowler, striker, batRuns: 0, totalRuns: ball.batRuns ?? 0, extraType: null, wicket: null, ...ball } as BallEvent, given, ways });
 /** Worked examples for the prompt. The AI follows these more closely than any rule. They use real players, so a copied name is caught. */
 export const EXAMPLES = [
   example('Tarun Naidu', 'Kabir Merchant', { play: { length: 'good length', shot: 'drive', place: 'cover', fielder: 'Rahim Pasha' } },
-    ['Lovely drive from Merchant, but Pasha at cover has read it all the way.', 'Of all the places to hit it, Merchant finds Pasha. No run.', 'That is a handsome drive, and a very good stop from Pasha.'],
-    ['Gorgeous drive from Merchant, but Pasha at cover has read it all the way.', 'Of all the places to send it, Merchant picks Pasha. No run.', 'That is a handsome drive, and a brilliant stop from Pasha.']),
+    ['Lovely drive from Merchant, but Pasha at cover [has read it all the way].', 'Merchant drives it hard, and straight at Pasha. [No run.]'],
+    [['is on his toes', 'was waiting for it', 'gets there first'], ['Nothing doing.', 'So close!', 'Not this time.']]),
   example('Uday Shankar', 'Ishaan Rane', { batRuns: 1, play: { length: 'full', shot: 'flick', place: 'mid-wicket', fielder: 'Imran Baig' } },
-    ['Smart batting from Rane. He sees the single, and he takes it.', 'Quick call, quick legs, and they have pinched one to Baig.', 'Just a turn of the wrists from Rane, and that is one more.'],
-    ['Clever batting from Rane. He spots the single, and he takes it.', 'Quick call, quick legs, and they have stolen one to Baig.', 'Just a roll of the wrists from Rane, and there is one more.']),
+    ['[No drama there.] Rane hits, Rane runs, and that is one.', 'Just a turn of the wrists from Rane, and that is [one more].'],
+    [['Easy as you like.', 'Simple stuff.', 'Nothing to it.'], ['a cheeky little single', 'just the one', 'all he wanted']]),
   example('Rahim Pasha', 'Dev Sawant', { batRuns: 4, play: { length: 'short', shot: 'pull', place: 'deep square leg', fielder: null } },
-    ['FOUR! That was short enough to pull, and Sawant needs no invitation.', 'FOUR! Pasha was off by a fraction, and Sawant made him pay.', 'FOUR! Sawant does not hit that, he hammers it.'],
-    ['FOUR! That was begging to be pulled, and Sawant needs no invitation.', 'FOUR! Pasha was off by an inch, and Sawant made him pay for it.', 'FOUR! Sawant does not just hit that, he smashes it.']),
+    ['FOUR! That was short enough to pull, and Sawant [needs no invitation].', 'FOUR! Pasha was off by a fraction, and Sawant [made him pay].'],
+    [['does not need to be asked', 'says yes please', 'was never going to say no'], ['was onto it like a shot', 'cashed in', 'did the rest']]),
   example('Vikram Yadav', 'Kabir Merchant', { wicket: { kind: 'caught', batter: 'Kabir Merchant', fielder: 'Karthik Rao' }, play: { length: 'full', shot: 'sweep', place: 'fine leg', fielder: 'Karthik Rao' } },
-    ['OUT! Oh no, Merchant! He has found Rao at fine leg, and that is a simple catch.', 'OUT! He had to clear Rao, and he has not. Merchant is caught at fine leg.', 'OUT! In the air, and Rao is under it at fine leg. Taken! Merchant has to go.'],
-    ['OUT! Oh dear, Merchant! He has picked out Rao at fine leg, and that is a simple catch.', 'OUT! He had to beat Rao, and he has not. Merchant is caught at fine leg.', 'OUT! Up in the air, and Rao is under it at fine leg. Taken! Merchant is gone.']),
+    ['OUT! [Oh no], Merchant! He has found Rao at fine leg, and that is a simple catch.', 'OUT! In the air, and Rao is under it at fine leg. Taken! Merchant [has to go].'],
+    [['Oh dear', 'What have you done', 'Not there'], ['cannot believe it', 'is on his way', 'has a long walk back']]),
 ];
 
 export function buildPrompt(balls: BallEvent[], given: Given[], summaries: Map<number, string>): string {
   const facts = [...summaries].map(([i, text]) => `${rowId(i)}. ${text}`);
-  return `You are a warm, sharp cricket commentator on live television. Each row below is one ball: the bowler, the batter and what happened, then three lines that already sound right for it. Say each of the three lines again in your own way. Then write one summary for each finished innings.
+  return `You are a warm, sharp cricket commentator on live television. Each row below is one ball: the bowler, the batter and what happened, then two lines for it. In each line, a few words stand in [brackets]. For each line, give three other ways to say what is in the brackets. Then write one summary for each finished innings.
 
-- Change two to four words in each line, and keep the rest. Fans have already heard the lines as they are given, so a line that comes back the same is thrown away. Check each one before you move on: if nothing has changed, change it.
-- Swap in words that people use when they talk, such as "clever" for "smart". Never "zero" for "no", and never a formal word such as "delivery", "attempts", "secures", "restricts", "rapidly" or "acknowledges".
-- The result stays the same. Use only the names, the shot, the place and the kind of ball in the row. Write no number, and nothing about other balls or the match. Add no new fact, such as swing, spin, an edge, footwork, pads, speed or the crowd.
-- Keep "FOUR!", "SIX!" or "OUT!" at the front when it is there, and keep the batter's name in that line.
-- Plain spoken words. If you would not say it aloud, choose another word.
+- Each of the three must drop into the line exactly where the brackets are, so that the whole line sounds natural when it is said aloud. Say the whole line to yourself with your words in it.
+- Talk the way friends talk about cricket: short, lively, sometimes funny. Never a word from a report, such as "commendable", "secures" or "swiftly".
+- All three must be true of that ball. They must differ from the words in the brackets and from each other: fans have heard the words in the brackets many times.
+- Add no new fact: no number, no name that is not in the row, nothing about other balls or the match, and nothing about swing, spin, an edge, footwork, pads, speed or the crowd.
 
 Examples:
-${EXAMPLES.map((e) => `${rowOf(e.b, e.given)}\nbecomes\n  line: ${e.reworded[0]}\n  other: ${e.reworded[1]}\n  third: ${e.reworded[2]}`).join('\n\n')}
+${EXAMPLES.map((e) => `${rowOf(e.b, e.given)}\nbecomes\n  line: ${JSON.stringify(e.ways[0])}\n  other: ${JSON.stringify(e.ways[1])}`).join('\n\n')}
 
 Rules for summaries:
 - Two sentences. Use only the numbers and names given. Do not add up or work out new numbers.
 
-The balls are in match order, but their numbers are not. Copy each ball's own number into "n", then reword that ball's three lines only. Leave none out, and give the last ball as much care as the first.
+The balls are in match order, but their numbers are not. Copy each ball's own number into "n", then give the words for that ball's two lines only. Leave none out, and give the last ball as much care as the first.
 
 BALLS
 ${balls.map((b, i) => `${rowId(i)}. ${rowOf(b, given[i]!)}`).join('\n')}
@@ -389,21 +391,47 @@ FINISHED INNINGS
 ${facts.join('\n') || 'none (return an empty list)'}`;
 }
 
-const spoken = (line: string) => line.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+const spoken = (line: string) => line.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).join(' ');
+const VERB = /^(is|are|was|were|has|had|did|does|will|can|could|would|cannot|\w+n't)\b/i;
+const NOT_VERB = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look)\b/i;
 /**
- * True if the AI changed the line and kept at least two words in three. In a trial, lines that kept fewer read like
- * a report: "Off they go, and they are home in comfort" came back as "Away they sprint, reaching safety comfortably".
+ * Whether the new words can stand where the old ones stood. "Is on his way" is good English, and so is "You could hear
+ * Rane hit that from the car park", but "You could hear Rane hit that is on his way" is not.
  */
-export function isReworded(line: string, given: string): boolean {
-  const [now, before] = [spoken(line), spoken(given)];
-  const left = [...before];
-  const kept = now.filter((word) => left.includes(word) && left.splice(left.indexOf(word), 1)).length;
-  return now.join() !== before.join() && kept * 3 >= Math.max(now.length, before.length) * 2;
+function fits(before: string, was: string, said: string, names: string[]): boolean {
+  if (!before || /[.!?] $/.test(before)) return !/^(is|are|was|were|has|had|did|does|will)\b/i.test(said) || said.endsWith('?');
+  const last = before.trim().split(' ').at(-1)!;
+  if (last === 'is' || last === 'was') return !VERB.test(said) && !/^(he|she|it|they|we|you|that|this|there) /i.test(said);
+  if (NOT_VERB.test(was)) return !VERB.test(said);
+  const needsVerb = ['he', 'it', 'they', 'who', ...names].includes(last);
+  return !needsVerb || !NOT_VERB.test(said);
 }
 
-/** The line a fan will read, out of the three the AI reworded. Null when none is true, whole and new. */
-export const pickLine = (lines: string[], given: Given, b: BallEvent, heard: string[]) =>
-  freshest(lines.filter((line, i) => isReworded(line, given[i]!) && isGrounded(line, b) && isWorthSaying(line, b)), heard);
+/**
+ * A written line with the AI's words in place of the marked ones, or null when they are the same words or do not fit.
+ * The capital letter and the full stop follow the words they replace, because the AI is careless about both.
+ */
+export function fill(line: string, words: string, b: BallEvent): string | null {
+  const [, before = '', was = '', after = ''] = /^(.*)\[(.+)\](.*)$/.exec(line) ?? [];
+  let said = words.trim().replace(/^["'[]+|["'\]]+$/g, '');
+  if (!was || !spoken(said) || spoken(said) === spoken(was)) return null;
+  const end = /[.!?]$/.exec(was)?.[0];
+  if (!end) said = said.replace(/[.!?,;]+$/, '');
+  else if (!/[.!?]$/.test(said)) said += end;
+  const names = [b.bowler, b.striker, b.play?.fielder, b.wicket?.batter, b.wicket?.fielder].join(' ').split(' ');
+  if (!fits(before, was, said, names)) return null;
+  if (!before || /[.!?] $/.test(before)) said = cap(said);
+  else if (!['I', ...names].includes(said.split(/[^\p{L}]/u)[0]!)) said = said[0]!.toLowerCase() + said.slice(1);
+  return before + said + after;
+}
+
+/** Every new line the AI's words make for one ball, and whether a fan may read it. "says says thanks" is a slip. */
+export const linesFrom = (ways: string[][], given: Given, b: BallEvent) =>
+  ways.flatMap((some, i) => some.flatMap((words) => fill(given[i]!, words, b) ?? []))
+    .map((line) => ({ line, ok: !/\b(\p{L}+) \1\b/iu.test(line) && isGrounded(line, b) && isWorthSaying(line, b) }));
+/** The one a fan will read: the good line least like the last ones. Null when there is none. */
+export const pickLine = (ways: string[][], given: Given, b: BallEvent, heard: string[]) =>
+  freshest(linesFrom(ways, given, b).flatMap(({ line, ok }) => (ok ? line : [])), heard);
 
 export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
   let busy = false;
@@ -436,15 +464,15 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     });
 
     const heard = planned.flatMap((p) => p.line ?? []);
-    const given = linesToReword(missing, heard);
+    const given = await linesToReword(missing, heard);
     const reply = await llm.json('commentary', buildPrompt(missing, given, summaries), Reply, 150_000);
-    const lines = new Map(reply.lines.map((l) => [l.n, [l.line.trim(), l.other.trim(), l.third.trim()]]));
+    const ways = new Map(reply.lines.map((l) => [l.n, [l.line, l.other]]));
     const texts = new Map(reply.summaries.map((l) => [l.n, l.text.trim()]));
 
     // Of the good lines, keep the one least like the last 30. With none, an empty line is saved: the ball
     // gets a written line, and we do not ask again.
     const rows = missing.map((b, n) => {
-      const line = pickLine(lines.get(rowId(n)) ?? [], given[n]!, b, heard);
+      const line = pickLine(ways.get(rowId(n)) ?? [], given[n]!, b, heard);
       if (line) heard.push(line);
       return { seq: b.seq, kind: 'ball', facts: ballFacts(b), line };
     });

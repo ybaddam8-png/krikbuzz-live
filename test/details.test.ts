@@ -288,10 +288,12 @@ describe('asked of the live site', () => {
     expect(reply(`How many catches did ${hyd.name} take?`)).toContain('1 catch');
   });
   it.each(['How many overs had no runs?', 'overs without runs'])('%s', (question) => expect(reply(question)).toBe('No maiden over has been bowled yet.'));
+  // Refused until 25 December. Now the runs from one kind of hit have an answer of their own.
+  it('counts the runs that came in singles', () => expect(reply('how many runs came in singles')).toBe('There have been 0 singles in the match so far.'));
   it('names the bowler of the last over', () => expect(reply('Who bowled the last over?')).toContain(balls.at(-1)!.bowler));
   it.each([
     'which over had runs', 'over with no wickets', 'how many runs did the openers score', 'opener score', 'free hit runs', 'how many runs off free hits',
-    'who hit the most twos', 'how many runs came in singles', 'who took the best catch', 'who opened the scoring', `how many runs did ${batters[0]} score and how did ${batters[1]} get out`,
+    'who hit the most twos', 'who took the best catch', 'who opened the scoring', `how many runs did ${batters[0]} score and how did ${batters[1]} get out`,
   ])('is not answered with something close: %s', (question) => expect(reply(question)).toBe(REFUSAL));
   it.each([
     ['first wicket kab gira', () => 'when the first wicket fell'], ['last wicket kaise gira', () => 'The last to fall was'], ['last wicket kab gira', () => 'The last to fall was'],

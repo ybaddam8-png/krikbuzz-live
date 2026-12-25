@@ -1,0 +1,558 @@
+openapi: 3.0.3
+info:
+  title: Krikbuzz Live
+  version: 1.0.0
+  description: >
+    A live cricket match centre. The demo match has the id `demo` and never stops.
+    `test/contract.test.ts` checks that every route here exists on the server, and that no route is missing here.
+    Live balls arrive on a WebSocket, which OpenAPI cannot describe: see API.md.
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Auth
+  - name: Match
+  - name: Predictions
+  - name: Chat
+  - name: Ask
+  - name: Admin
+  - name: Wicket alerts
+
+paths:
+  /api/health:
+    get:
+      tags: [Match]
+      summary: Is the server up
+      responses:
+        '200':
+          description: Yes. `X-Server-Time` holds the server's clock in milliseconds
+          content:
+            application/json:
+              schema: { type: object, properties: { status: { type: string, example: ok } } }
+
+  /api/auth/signup:
+    post:
+      tags: [Auth]
+      summary: Create a fan. A role sent here is ignored
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 6, maxLength: 200 }
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '201': { $ref: '#/components/responses/Session' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in. Ten failures from one address for one email mean a 10-minute wait
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: fan@krikbuzz.test }
+                password: { type: string, example: fan-demo-2026 }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /api/auth/demo:
+    post:
+      tags: [Auth]
+      summary: Make a new demo fan and log in, with nothing to fill in
+      responses:
+        '201': { $ref: '#/components/responses/Session' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /api/matches:
+    get:
+      tags: [Match]
+      summary: Every match, with its score
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  matches: { type: array, items: { $ref: '#/components/schemas/Match' } }
+
+  /api/matches/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Match]
+      summary: One match, with its scorecard and the next over open for guesses
+      responses:
+        '200':
+          description: The match
+          content:
+            application/json:
+              schema: { type: object, properties: { match: { $ref: '#/components/schemas/MatchDetail' } } }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/balls:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Match]
+      summary: Every ball after `since`, in order
+      parameters:
+        - { name: since, in: query, schema: { type: integer, minimum: 0, default: 0 }, description: The last seq you have }
+      responses:
+        '200':
+          description: The balls
+          content:
+            application/json:
+              schema: { type: object, properties: { balls: { type: array, items: { $ref: '#/components/schemas/Ball' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/predictions:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      tags: [Predictions]
+      summary: Guess the runs in an over that has not started
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [innings, over, bucket]
+              properties:
+                innings: { type: integer, enum: [1, 2] }
+                over: { type: integer, minimum: 0, description: Counts from 0 }
+                bucket: { $ref: '#/components/schemas/Bucket' }
+      responses:
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema: { type: object, properties: { prediction: { $ref: '#/components/schemas/Prediction' } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: The over has started, or you already guessed it
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string, enum: [locked, duplicate] }
+                  error: { type: string }
+    get:
+      tags: [Predictions]
+      summary: Your own guesses
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: Your guesses, with points once the over has ended
+          content:
+            application/json:
+              schema: { type: object, properties: { predictions: { type: array, items: { $ref: '#/components/schemas/Prediction' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/predictions/split:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Predictions]
+      summary: How fans guessed the latest over that has started
+      responses:
+        '200':
+          description: Counts for each bucket, or null when there is no over yet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  split:
+                    type: object
+                    nullable: true
+                    properties:
+                      innings: { type: integer }
+                      over: { type: integer }
+                      counts: { type: object, additionalProperties: { type: integer }, example: { '0-5': 3, '6-10': 5 } }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/leaderboard:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Predictions]
+      summary: The top 50 fans
+      parameters: [{ $ref: '#/components/parameters/match' }]
+      responses:
+        '200':
+          description: The leaderboard. `round` is there only with `match=current`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  round: { type: integer }
+                  leaderboard: { type: array, items: { $ref: '#/components/schemas/LeaderboardRow' } }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/leaderboard/me:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get:
+      tags: [Predictions]
+      summary: Your own row and rank, also below the top 50
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/match' }]
+      responses:
+        '200':
+          description: Your row, or null before your first guess
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  row: { nullable: true, allOf: [{ $ref: '#/components/schemas/LeaderboardRow' }] }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/chat:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      tags: [Chat]
+      summary: Say something. Every message is checked before anyone sees it
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [text], properties: { text: { type: string, minLength: 1, maxLength: 300 } } }
+      responses:
+        '201':
+          description: Posted
+          content:
+            application/json:
+              schema: { type: object, properties: { message: { $ref: '#/components/schemas/ChatMessage' } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { description: 'Refused: abuse, a link or contact details', content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '429': { description: 'More than 5 messages in 10 seconds, or several blocked ones', content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '503': { description: No AI could check it just now, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+    get:
+      tags: [Chat]
+      summary: The latest messages
+      responses:
+        '200':
+          description: Oldest first
+          content:
+            application/json:
+              schema: { type: object, properties: { messages: { type: array, items: { $ref: '#/components/schemas/ChatMessage' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/chat/{messageId}/report:
+    parameters:
+      - { $ref: '#/components/parameters/id' }
+      - { name: messageId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Chat]
+      summary: Report a message. Three reports take it down for everyone
+      security: [{ bearer: [] }]
+      responses:
+        '204': { description: Noted }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/ask:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      tags: [Ask]
+      summary: Ask about this match, in English, Hindi, Hinglish and more
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: { type: string, minLength: 1, maxLength: 300, example: 'Who is the top scorer?' }
+                upto: { type: integer, description: Answer as the match stood after this seq }
+                before: { type: array, maxItems: 2, items: { type: string }, description: 'The last question and its answer, so "his" can be understood' }
+      responses:
+        '200':
+          description: The answer, worked out from the stored balls, or a refusal when they do not hold it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [answer]
+                properties:
+                  answer: { type: string, example: Charan Teja is the top scorer with 84 off 51 balls. }
+                  balls: { type: array, items: { type: integer }, description: The seq of every ball behind the answer }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/matches/{id}/simulate:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post:
+      tags: [Admin]
+      summary: Bring the next ball early. The seed has already decided it, so nobody can choose the result
+      security: [{ bearer: [] }]
+      responses:
+        '201':
+          description: The ball
+          content:
+            application/json:
+              schema: { type: object, properties: { ball: { $ref: '#/components/schemas/Ball' } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { description: Not an admin, content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/push/key:
+    get:
+      tags: [Wicket alerts]
+      summary: The public key a browser needs to ask for alerts
+      responses:
+        '200':
+          description: The key
+          content:
+            application/json:
+              schema: { type: object, properties: { publicKey: { type: string } } }
+
+  /api/push/subscribe:
+    post:
+      tags: [Wicket alerts]
+      summary: Turn wicket alerts on for this browser
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string, format: uri, description: An address of a real browser's push service }
+                keys: { type: object, required: [p256dh, auth], properties: { p256dh: { type: string }, auth: { type: string } } }
+      responses:
+        '201': { description: Alerts are on }
+        '400': { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Wicket alerts]
+      summary: Turn them off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [endpoint], properties: { endpoint: { type: string, format: uri } } }
+      responses:
+        '204': { description: Alerts are off }
+        '400': { $ref: '#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: string, example: demo } }
+    match:
+      name: match
+      in: query
+      schema: { type: string, enum: [current] }
+      description: '`current` means only the match being played. Without it, every match so far'
+
+  responses:
+    Session:
+      description: 'Logged in. Send the token as `Authorization: Bearer <token>`'
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: { type: string }
+              user:
+                type: object
+                properties:
+                  id: { type: string }
+                  email: { type: string }
+                  name: { type: string }
+                  role: { type: string, enum: [fan, admin] }
+    Problem:
+      description: What went wrong, in words a fan can read
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem: { type: object, required: [error], properties: { error: { type: string } } }
+
+    Bucket: { type: string, enum: ['0-5', '6-10', '11+'] }
+
+    Score:
+      type: object
+      properties:
+        runs: { type: integer }
+        wickets: { type: integer }
+        overs: { type: string, example: '6.4', description: Legal balls only }
+        runRate: { type: number }
+        target: { type: integer, nullable: true, description: Set in the second innings }
+
+    Ball:
+      type: object
+      description: One delivery, the same on the WebSocket and here
+      required: [type, matchId, seq, score, commentary]
+      properties:
+        type: { type: string, enum: [ball] }
+        matchId: { type: string }
+        seq: { type: integer, description: Goes up by one with every ball and never starts again }
+        at: { type: integer, description: 'When it was bowled, in milliseconds' }
+        round: { type: integer, description: Which match under this id }
+        innings: { type: integer, enum: [1, 2] }
+        over: { type: integer, description: Counts from 0 }
+        ball: { type: integer, description: Legal balls bowled in this over so far }
+        legal: { type: boolean }
+        battingTeam: { type: string }
+        striker: { type: string }
+        nonStriker: { type: string }
+        bowler: { type: string }
+        batRuns: { type: integer }
+        extraType: { type: string, nullable: true, enum: [wide, noball, bye, legbye, null] }
+        extraRuns: { type: integer }
+        totalRuns: { type: integer }
+        freeHit: { type: boolean }
+        wicket:
+          type: object
+          nullable: true
+          properties:
+            kind: { type: string, enum: [bowled, caught, lbw, stumped, runout] }
+            batter: { type: string }
+            fielder: { type: string, nullable: true }
+        score: { $ref: '#/components/schemas/Score' }
+        overComplete: { type: boolean }
+        inningsComplete: { type: boolean }
+        matchComplete: { type: boolean }
+        result: { type: string, nullable: true }
+        play:
+          type: object
+          description: How it was bowled and hit. The commentary may use only this
+          properties:
+            length: { type: string, nullable: true, enum: [yorker, full, good length, short, null] }
+            shot: { type: string, nullable: true, enum: [drive, pull, cut, flick, sweep, defend, leave, null] }
+            place: { type: string, nullable: true }
+            fielder: { type: string, nullable: true }
+        commentary: { type: string }
+        commentarySource: { type: string, enum: [ai, template], description: '`template` is a line written by hand, used when the AI has none' }
+        situation: { type: string, nullable: true, description: 'What the ball means for the match, worked out by code' }
+
+    Match:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [live] }
+        round: { type: integer }
+        innings: { type: integer }
+        battingTeam: { type: string }
+        score: { $ref: '#/components/schemas/Score' }
+        lastSeq: { type: integer }
+
+    MatchDetail:
+      allOf:
+        - $ref: '#/components/schemas/Match'
+        - type: object
+          properties:
+            oversPerInnings: { type: integer }
+            firstSeq: { type: integer, description: The first ball of this match }
+            predictionWindow:
+              type: object
+              description: The next over open for guesses. `round` is there when it belongs to the next match
+              properties: { innings: { type: integer }, over: { type: integer }, round: { type: integer } }
+            scorecard: { type: array, items: { $ref: '#/components/schemas/InningsCard' } }
+            latestSummary: { nullable: true, allOf: [{ $ref: '#/components/schemas/InningsSummary' }] }
+            lastResult: { type: string, nullable: true, description: How the match before this one ended }
+
+    InningsCard:
+      type: object
+      properties:
+        innings: { type: integer }
+        battingTeam: { type: string }
+        score: { $ref: '#/components/schemas/Score' }
+        batting:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              runs: { type: integer }
+              balls: { type: integer }
+              fours: { type: integer }
+              sixes: { type: integer }
+              out: { type: string, nullable: true, description: How they got out }
+              bowler: { type: string, nullable: true }
+              fielder: { type: string, nullable: true }
+        bowling:
+          type: array
+          items:
+            type: object
+            properties: { name: { type: string }, overs: { type: string }, runs: { type: integer }, wickets: { type: integer } }
+        extras: { type: integer }
+        byType: { type: object, additionalProperties: { type: integer } }
+        fallOfWickets:
+          type: array
+          items:
+            type: object
+            properties: { wicket: { type: integer }, runs: { type: integer }, overs: { type: string }, batter: { type: string } }
+        partnerships:
+          type: array
+          items:
+            type: object
+            properties: { batters: { type: array, items: { type: string } }, runs: { type: integer }, balls: { type: integer } }
+
+    InningsSummary:
+      type: object
+      properties:
+        round: { type: integer }
+        innings: { type: integer }
+        battingTeam: { type: string }
+        text: { type: string }
+        highlights: { type: array, items: { type: string }, minItems: 3, maxItems: 3 }
+        source: { type: string, enum: [ai, template] }
+
+    Prediction:
+      type: object
+      properties:
+        round: { type: integer }
+        innings: { type: integer }
+        over: { type: integer }
+        bucket: { $ref: '#/components/schemas/Bucket' }
+        points: { type: integer, nullable: true, enum: [10, 3, 0, null], description: Null until the over ends }
+
+    LeaderboardRow:
+      type: object
+      properties:
+        rank: { type: integer }
+        userId: { type: string }
+        name: { type: string }
+        points: { type: integer }
+        predictions: { type: integer }
+        correct: { type: integer, description: How many hit the right bucket }
+
+    ChatMessage:
+      type: object
+      properties:
+        id: { type: string }
+        userId: { type: string }
+        name: { type: string }
+        text: { type: string }
+        at: { type: number, description: 'When it was sent, in milliseconds' }
