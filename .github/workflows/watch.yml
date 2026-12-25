@@ -1,0 +1,31 @@
+# Looks at the live site every half hour while the entry is being judged. If the newest ball is more than a minute
+# old, the run fails and GitHub emails the owner. Free on a public repository, so it does nothing while this one is private.
+name: Watch the live match
+on:
+  schedule: [{ cron: '7,37 * * * *' }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  watch:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The newest ball is less than a minute old
+        env:
+          MATCH: https://krikbuzz-live-67639f.azurewebsites.net/api/matches/demo
+        run: |
+          [[ $(date +%F) < 2027-02-01 ]] || exit 0 # judging is over
+          age() {
+            last=$(curl -fsS -m 20 "$MATCH" | jq .match.lastSeq) &&
+              curl -fsS -m 20 "$MATCH/balls?since=$((last - 1))" | jq '(now - .balls[-1].at / 1000) | floor'
+          }
+          # A restart takes about a minute and a half, so look again before raising the alarm.
+          for wait in 0 60 90; do
+            sleep $wait
+            seconds=$(age || echo 9999)
+            echo "The newest ball is $seconds seconds old"
+            if [ "$seconds" -lt 60 ]; then exit 0; fi
+          done
+          echo '::error::The live match has stopped. Restart it: az webapp restart -g krikbuzz -n krikbuzz-live-67639f'
+          exit 1
