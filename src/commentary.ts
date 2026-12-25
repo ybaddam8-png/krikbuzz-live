@@ -125,7 +125,7 @@ function placesAreTrue(line: string, b: BallEvent): boolean {
 }
 
 // Words the AI adds only to make a line longer, such as "defends to mid-off area here".
-const PADDED = /\b(now|today|here|area|region|(a|the|driven) (full|short)|(past|to) (fine|square|deep))[.!]?$|\b(bowling|batting|fielding) (effort|display|result|side|unit)\b|\bfor (batting|bowling)\b|\b[Tt]he result (is|was)\b|\b(zero|[Nn]o) runs (are|were|is|made|scored|taken)\b|\b[Rr]uns? (is |are |was |were )?(scored|secured|earned|added|taken)\b|\bto the total\b|\b(zero|no) (reward|score)\b|\bfielding duties\b|\bsignals? extras\b|\b(batter|batsman|bowler|fielder) (?=[A-Z])/;
+const PADDED = /\b(now|today|tonight|folks|indeed|here|area|region|to total|(a|the|driven) (full|short)|(past|to|at)( the)? (fine|(deep )?square|deep))[.!]?$|(?<=[a-z] )[A-Z][a-z]+ fielder\b|\b(bowling|batting|fielding) (effort|display|result|side|unit)\b|\bfor (batting|bowling)\b|\b[Tt]he result (is|was)\b|\b(zero|[Nn]o) runs (are|were|is|made|scored|taken)\b|\b[Rr]uns? (is |are |was |were )?(scored|secured|earned|added|taken)\b|\bto the total\b|\b(zero|no) (reward|score)\b|\bfielding duties\b|\bsignals? extras\b|\b(batter|batsman|bowler|fielder) (?=[A-Z])/;
 
 const lengthIs = (length: Play['length']) => (b: BallEvent) => b.play?.length === length;
 const shotIs = (shot: Play['shot']) => (b: BallEvent) => b.play?.shot === shot;

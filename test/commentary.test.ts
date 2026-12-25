@@ -224,6 +224,16 @@ describe('grounding', () => {
       }
     }
   });
+  // Read on the live site on 25 Dec, 3:17 PM, among 90 lines that were otherwise true and natural.
+  it('refuses padding and a place cut short at the end of a line', () => {
+    const sweep = { ...ball('single'), play: { length: 'good length', shot: 'sweep', place: 'deep square leg', fielder: TEAMS[1].players[3]! } } as BallEvent;
+    const fielder = TEAMS[1].players[3]!.split(' ').at(-1)!;
+    for (const line of ['They rotate the strike with a neat sweep down to the deep square.', `${surname} sweeps it away and gets the single tonight folks.`, `${fielder} stops that sweep quite easily indeed.`,
+      'Wonderful wrist work to beat the field down at fine.', `${surname} sweeps it straight to the waiting ${fielder} fielder.`, 'That sweep adds a single to total.']) {
+      expect(isGrounded(line, sweep), line).toBe(false);
+    }
+    for (const line of ['They rotate the strike with a neat sweep down to deep square leg.', 'The fielder at deep square leg keeps them to one.']) expect(isGrounded(line, sweep), line).toBe(true);
+  });
   it('does not take the word "more" for the player More', () => {
     expect(isGrounded('Solid enough, and on we go once more.', ball('dot'))).toBe(true);
     expect(isGrounded('Solid enough from More, and on we go.', ball('dot'))).toBe(false);
