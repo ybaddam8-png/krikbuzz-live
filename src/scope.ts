@@ -22,11 +22,22 @@ const HINDI: Record<string, string> = {
   'वाइड': 'wide', 'डॉट': 'dot', 'बताओ': 'batao', 'मैच': 'match', 'जीता': 'jeeta', 'पिछली': 'pichle',
 };
 
+// The few Telugu words the everyday questions use, written as the Hinglish that means the same.
+const TELUGU: Record<string, string> = {
+  'స్కోరు': 'score', 'స్కోర్': 'score', 'ఎంత': 'kitna', 'ఎన్ని': 'kitne', 'ఎవరు': 'kaun', 'పరుగులు': 'runs', 'రన్స్': 'runs', 'రన్': 'run',
+  'వికెట్లు': 'wickets', 'వికెట్': 'wicket', 'పడ్డాయి': 'gire', 'సిక్సర్లు': 'sixes', 'సిక్స్': 'six', 'ఫోర్లు': 'fours', 'ఫోర్': 'four',
+  'కొట్టారు': 'mare', 'ఓవర్లు': 'overs', 'ఓవర్': 'over', 'అయ్యాయి': 'hue', 'టార్గెట్': 'target', 'లక్ష్యం': 'target',
+  'బ్యాటింగ్': 'batting', 'బౌలింగ్': 'bowling', 'చేస్తున్నారు': 'kar rahe', 'కావాలి': 'chahiye', 'మ్యాచ్': 'match', 'ఇప్పుడు': 'abhi',
+};
+// "score" and "wicket" with two letters swapped or one missing, as a quick thumb types them.
+const TYPOS: [RegExp, string][] = [[/\b(?:scroe|socre|scoer|scor|skore|scoree)\b/g, 'score'], [/\b(?:wikcet|wiket|wicke|wickt|wicet)(s?)\b/g, 'wicket$1'], [/\b(what|who|how)s\b/g, '$1 is']];
+
 /** Lower case, with Hindi written the way Hinglish writes it, so one set of patterns reads both. */
 export function normalise(question: string): string {
-  return question.toLowerCase()
+  return TYPOS.reduce((text, [typo, word]) => text.replace(typo, word), question.toLowerCase())
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
     .replace(/[\p{Script=Devanagari}]+/gu, (word) => HINDI[word.replace(/[।॥]/g, '')] ?? word.replace(/[।॥]/g, ''))
+    .replace(/[\p{Script=Telugu}]+/gu, (word) => TELUGU[word] ?? word)
     .replace(/\b(iss|is) (over|innings|bowler)\b(?= (mein|me|ke|ki|ka|ne)\b)/g, 'this $2')
     .replace(/\biss (over|innings|bowler)\b/g, 'this $1');
 }

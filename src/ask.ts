@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { z } from 'zod';
-import { chaseChance } from './chance.js';
+import { chaseChance, percent } from './chance.js';
 import { detail } from './details.js';
 import type { Llm } from './llm.js';
 import { normalise, NUMBER_WORDS, ORDINALS, readScope, toNumber, type Overs, type Scope } from './scope.js';
@@ -28,7 +28,8 @@ const Meaning = z.object({
 });
 // What follows the list the AI may choose from is only ever set by code.
 export type Meaning = Omit<z.infer<typeof Meaning>, 'intent'> & {
-  intent: z.infer<typeof Meaning>['intent'] | 'last_boundary' | 'milestone' | 'matchup' | 'score_and_crease';
+  intent: z.infer<typeof Meaning>['intent'] | 'last_boundary' | 'milestone' | 'matchup' | 'score_and_crease'
+    | 'last_out' | 'catches' | 'openers' | 'opening_stand' | 'most_faced' | 'most_overs' | 'balls_bowled' | 'singles' | 'doubles' | 'free_hits';
   runs?: 4 | 6; // for last_boundary: a four or a six, and either when left out
   first?: boolean; // for last_boundary: the first one was asked for
   mark?: 50 | 100; // for milestone
@@ -113,8 +114,11 @@ export function findTeam(text: string): string | null {
 }
 
 // Things no ball records, and things the balls could tell but no answer below is for.
-const NOT_IN_DATA = /\bkm\b|kmph|kph|km\/h|speed|how fast|how far|distance|average|career|season|yesterday|(last|previous) (match|game)|weather|\btoss\b|ticket|stadium|umpire|captain|predict|\bwho will\b|\bwill\b.*\bwin\b|(man|player) of the match|\bvenue\b|\bjeete(?:ga|gi|nge)\b|where .*(match|play)/;
-const NOT_WORKED_OUT = /(second|third|2nd|3rd)[ -](highest|best|top|most)/;
+const NOT_IN_DATA = /\bkm\b|kmph|kph|km\/h|speed|how fast|how far|distance|average|career|season|yesterday|(last|previous) (match|game)|weather|\btoss\b|ticket|stadium|umpire|captain|predict|\bwho will\b|\bwill\b.*\bwin\b|(man|player) of the match|\b(?:biggest|longest|largest|farthest|furthest|huge\w*|lamb[aei]|bada) (?:six(?:er)?|four|hit|shot|chh?akk?a)\b|\bhow (?:long|big) (?:was|is) (?:that|the|this)(?: last)? (?:six|four|hit|shot)\b|\bvenue\b|\bjeete(?:ga|gi|nge)\b|where .*(match|play)/;
+const NOT_WORKED_OUT = new RegExp([
+  '(second|third|2nd|3rd)[ -](highest|best|top|most)', 'overs? .*\\bno (?:runs?|wickets?|fours?|sixes|boundar|extras?)', '\\bopen(?:ed|ers?)\\b',
+  '\\bruns?\\b.*\\b(?:free hits?|singles|twos)\\b', '\\b(?:free hits?|singles|twos)\\b.*\\bruns?\\b', '\\bmost (?:singles|twos|doubles|free hits)\\b',
+].join('|'));
 
 // Whole questions, with each player's name written as @. Nothing else may be in them, so that a
 // question which only looks like one of these is left to the rules below, or to the AI.
@@ -134,7 +138,7 @@ const TEMPLATES: Template[] = [
   [/^(?:which|what|kaunsa|konsa) over (?:was |is |had |has |went for |gave )(?:the )?(?:biggest|best|most expensive|costliest|highest(?: scoring)?|most runs)$|^(?:(?:what|which) (?:was|is) )?(?:the )?(?:biggest|most expensive|costliest|highest scoring) over$|^most runs in (?:an|one) over$|^(?:kis|kaunse) over (?:mein|me) sabse zyada runs? (?:bane|aaye|gaye)$/, one('biggest_over')],
   [/^(?:which|what) (?:team|side) (?:has |have )?(?:hit |got |scored |bowled |lost |conceded )?(?:the )?(?:most )?(sixes|fours|boundaries|wickets)$/,
     (found) => ({ intent: found[1] as Meaning['intent'], eachTeam: true })],
-  [/^(?:who (?:dismissed|removed) @|who (?:got|took) @ (?:out|(?:s )?wicket)|how (?:did|was) @ (?:get out|got out|out|dismissed)|how @ (?:got|was) out|@ (?:ko )?kisne out kiya|@ kaise out (?:hua|hue))$/,
+  [/^(?:who (?:dismissed|removed|caught|stumped) @|who (?:got|took) @ (?:out|(?:s )?wicket)|how (?:did|was) @ (?:get out|got out|out|dismissed)|how @ (?:got|was) out|@ (?:ko )?kisne out kiya|@ kaise out (?:hua|hue))$/,
     (_, [player]) => ({ intent: 'how_out', player })],
   [/^how many runs (?:has|did|have) @ (?:conceded|concede|given|give|gave) (?:to|against) @$/,
     (_, [bowler, player]) => ({ intent: 'matchup', player, bowler })],
@@ -186,6 +190,21 @@ const TEMPLATES: Template[] = [
     one('maidens')],
   [/^(?:did|has) (?:anyone|anybody) (?:got|gotten|get|been) out$/, one('wickets')],
   [/^who (?:(?:was|is|took|got) (?:the )?last (?:wicket|(?:batter |batsman |one )?out)|(?:got|was|is) out last)$|^last wicket (?:kis(?:ka|ne|ki) )(?:tha|thi|gira|gayi|gaya|liya|li)(?: hai)?$/, one('wickets')],
+  [/^who (?:caught|took) (?:the )?last (?:wicket|catch|one|batter|batsman)$|^last (?:wicket ka )?catch kisne (?:pakda|liya)$/, one('last_out')],
+  [/^how many catch(?:es)? (?:has|have|did) @ (?:taken|take|took|got|get|held|hold)$|^@(?: s| ke| ka| ne)?(?: kitn[ei])? catch(?:es)?(?: (?:pakde|pakdi|liye|liya))?(?: hain?)?$|^catches (?:by|of|for) @$/,
+    (_, [player]) => ({ intent: 'catches', player })],
+  [/^(?:who |which (?:two |batters |players )?)?(?:has |have |had )?open(?:ed|s)(?: (?:the )?(?:batting|innings))?$|^(?:who (?:is |are |were |was )?)?(?:the )?(?:opening (?:batters?|batsm[ae]n|pair)|openers?)$|^opening (?:batting )?kisne (?:ki|kiya|kari)(?: hai)?$/,
+    one('openers')],
+  [/^who (?:has )?opened (?:the )?bowling$|^(?:who (?:is |was )?)?(?:the )?opening bowlers?$/, one('openers', { fielding: true })],
+  [/^(?:(?:who|which (?:batter|batsman|player)) (?:has )?(?:faced |played )?(?:the )?)?most balls(?: faced| played)?$|^sabse zyada (?:balls?|gend) kisne (?:khele|kheli|khela)(?: hain?)?$/, one('most_faced')],
+  [/^(?:who (?:is |s )?)?(?:the )?(?:fastest|quickest) (?:scorer|batter|batsman|scoring batter)$|^who (?:is |s |has )?(?:been )?(?:scoring|scored|batting) (?:the )?(?:fastest|quickest)$|^sabse (?:tez|fast) kaun (?:khel|bana) (?:raha|rahe|rha)(?: hain?)?$/, one('strike_rate')],
+  [/^(?:(?:who|which bowler) (?:has )?(?:bowled )?(?:the )?)?most overs(?: bowled)?$|^sabse zyada overs? kisne (?:dale|daale|dali|kiye|phenke)(?: hain?)?$/, one('most_overs')],
+  [/^how many (?:legal )?(?:balls|deliveries)(?: (?:have|has|were|are))?(?: been)? bowled$|^kitn[ei] balls? (?:hui|hue|ho gayi|ho gaye|dali|dale)(?: hain?)?$/, one('balls_bowled')],
+  [/^(?:(?:what is |how much (?:is|was) )?the |how (?:big|much) was the |what was the )?opening (?:partnership|stand)(?: runs| score)?$/, one('opening_stand')],
+  [/^(?:(?:which|how many|was there an|is there an|has there been an|any) )?overs? (?:(?:had|has|have|with|went for) (?:no|zero|0)|without(?: any)?) runs?$/, one('maidens')],
+  // The answer for how a batter got out also has their runs.
+  [/^how many runs (?:has|did|have) @ (?:scored?|made|make|got|get) (?:and|aur) how (?:did|was|is) (?:he|she|they) (?:get |got )?(?:out|dismissed)$|^how (?:did|was) @ (?:get out|out|dismissed) (?:and|aur) (?:for )?how many runs(?: did (?:he|she|they) (?:score|make|get))?$/,
+    (_, [player]) => ({ intent: 'how_out', player })],
   // One player: the answer has their runs, balls, strike rate, wickets and economy.
   [/^(?:what (?:is |s |was )?)?(?:the )?(?:@(?: s| ka| ki)? (?:strike rate|economy(?: rate)?)|(?:strike rate|economy(?: rate)?) (?:of|for) @)(?: (?:kya|kitna|kitni) (?:hai|he))?$|^how (?:is|has) @ (?:doing|playing|bowling|batting|done)$/,
     (_, [player]) => ({ intent: 'player', player })],
@@ -216,6 +235,7 @@ const PLAIN_PARTNERSHIP = /^(?:(?:what(?: is| s)?|how (?:big|long|much) is|tell 
 const SUBJECTS: [Meaning['intent'], RegExp][] = [
   ['boundaries', /\bboundar(y|ies)\b/], ['fours', /\bfours?\b|\bchauk[ae]\b|\b4'?s\b/], ['sixes', /\bsix(es)?\b|\bchh?akk?[ae]\b|\b6'?s\b/],
   ['dot_balls', /\bdot balls?\b|\bdots\b/], ['wide', /\bwides?\b/], ['noball', /\bno[ -]?balls?\b/],
+  ['singles', /\bsingles\b|(?<=\b(?:many|kitne) )single\b/], ['doubles', /\b(?:doubles|twos)\b/], ['free_hits', /\bfree[ -]?hits?\b/], ['catches', /\bcatches\b/],
   ['legbye', /\bleg[ -]?byes?\b/], ['bye', /(?<!leg[ -]?)\bbyes?\b/], ['extras', /\bextras?\b/], ['wickets', /\bwickets?\b|\b(got|was|were) out\b/],
 ];
 
@@ -229,7 +249,7 @@ function subjectOf(text: string): Meaning['intent'] | 'mixed' | null {
 // "How many sixes have been hit so far?": one thing to count, and nothing else that could change the question.
 const PLAIN_COUNT = new RegExp(`^(?:${`
   how many much number of total kitne kitna kitni the a have has had been were was are is there did we get got
-  hit scored fallen fell gone lost bowled given so far yet till now ab tak abhi in this match mein me
+  hit scored taken fallen fell gone lost bowled given so far yet till now ab tak abhi in this match mein me
   lage laga lagi lagaye mare maare gire gira gir gaye gaya hue hua huye hai hain ho the
 `.trim().split(/\s+/).join('|')}|\\s)*$`);
 
@@ -313,7 +333,7 @@ export function readByCode(asked: string): Meaning | null {
     return meaning(WHO.test(rest) ? 'at_the_crease' : 'player');
   }
   const plain = subject && subject !== 'mixed' && !WHO.test(rest) && !SUPERLATIVE.test(rest) && !/\b(last|latest)\b/.test(rest) ? subject : null;
-  if (plain && (scope.innings || plain === 'boundaries')) return counted(plain);
+  if (plain && (scope.innings || ['boundaries', 'singles', 'doubles', 'free_hits', 'catches'].includes(plain))) return counted(plain);
   if (plain && player && conceded && (plain === 'fours' || plain === 'sixes')) return counted(plain);
   if (plain && team && taken && plain !== 'dot_balls') return counted(plain);
 
@@ -351,6 +371,7 @@ const KNOWN_WORDS = new Set(`
   wicket wickets fallen fall fell gone out lost taken take took batting bowling bowled bowl bowls batter batters
   batsman batsmen bowler bowlers crease strike striker partnership together added
   top highest most best biggest leading scorer scorers expensive economy economical figures stats doing
+  single singles doubles twos free legal delivery deliveries catches catch caught opened opener openers opening
   four fours six sixes boundary boundaries hit hits extra extras dot dots
   target need needs needed chase chasing require required left remain remaining
   win won winning winner result match innings team teams first second both compare two
@@ -498,14 +519,17 @@ const COUNTED: Partial<Record<Meaning['intent'], [word: string, counts: (b: Ball
   boundaries: ['boundary', (b) => b.batRuns === 4 || b.batRuns === 6], dot_balls: ['dot ball', (b) => b.legal && b.batRuns === 0],
   wide: ['wide', (b) => b.extraType === 'wide'], noball: ['no-ball', (b) => b.extraType === 'noball'],
   bye: ['bye', (b) => b.extraType === 'bye'], legbye: ['leg-bye', (b) => b.extraType === 'legbye'],
+  singles: ['single', (b) => b.batRuns === 1], doubles: ['two', (b) => b.batRuns === 2],
+  free_hits: ['free hit', (b) => b.freeHit && b.extraType !== 'wide'], // after a wide it is bowled again
+  catches: ['catch', (b) => b.wicket?.kind === 'caught'],
   extras: ['extra', (b) => b.extraType !== null], runs: ['run', (b) => b.totalRuns > 0],
 };
 
 /** Whether this asks for a count over part of the match, and not one of the answers about the whole of it. */
 function isPart(m: Meaning) {
-  if (!COUNTED[m.intent]) return false;
+  if (!COUNTED[m.intent] || (m.intent === 'catches' && m.player)) return false; // a fielder's catches are not counted by batter
   const s = m.scope ?? {};
-  return Boolean(s.overs || s.innings || s.currentBowler || m.bowler || m.fielding) || m.intent === 'boundaries' || m.intent === 'runs';
+  return Boolean(s.overs || s.innings || s.currentBowler || m.bowler || m.fielding) || ['boundaries', 'runs', 'singles', 'doubles', 'free_hits', 'catches'].includes(m.intent);
 }
 
 const inOvers = (overs: Overs, last: number) => (b: BallEvent) => {
@@ -588,6 +612,7 @@ const partnershipBalls = (innings: BallEvent[]) => innings.slice(innings.findLas
 
 const ballName = (b: BallEvent) => `${b.over}.${b.ball}`;
 const HOW_OUT = { bowled: 'bowled', lbw: 'lbw', caught: 'caught', stumped: 'stumped', runout: 'run out' } as const;
+const howOut = (out: BallEvent) => `${HOW_OUT[out.wicket!.kind]}${out.wicket!.fielder ? ` by ${out.wicket!.fielder}` : ''}`;
 
 /** The balls an answer is worked out from, so a fan can check it. Empty when there is nothing to show. */
 export function ballsBehind(asked: Meaning, balls: BallEvent[], current?: number): BallEvent[] {
@@ -608,7 +633,10 @@ export function ballsBehind(asked: Meaning, balls: BallEvent[], current?: number
     case 'run_rate': return meaning.team ? batted : balls; // both innings, to compare
     case 'overs_left': return now;
     case 'partnership': return partnershipBalls(now);
-    case 'wickets': return (meaning.team ? batted : now).filter((b) => b.wicket);
+    case 'wickets': {
+      const fell = (meaning.team ? batted : now).filter((b) => b.wicket);
+      return fell.length || meaning.team ? fell : balls.filter((b) => b.wicket).slice(-1);
+    }
     case 'top_scorer': {
       if (!batted.length) return [];
       const names = topScorers(buildScorecard(batted)).map((b) => b.name);
@@ -746,9 +774,10 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
     case 'wickets': {
       const lost = earlier ? theirs!.score.wickets : s.wickets;
       const line = `${earlier ?? batting} ${earlier ? 'lost' : 'have lost'} ${count(lost, 'wicket')}.`;
-      const out = (earlier ? batted : now).findLast((b) => b.wicket);
+      const out = (team ? batted : balls).findLast((b) => b.wicket); // with no team named, it may be in the innings before
       if (!out) return line;
-      return `${line} The last to fall was ${out.wicket!.batter}, ${HOW_OUT[out.wicket!.kind]} at ball ${ballName(out)} with ${out.bowler} bowling.`;
+      const where = out.battingTeam === (earlier ?? batting) ? '' : ` in the ${out.battingTeam} innings`;
+      return `${line} The last to fall was ${out.wicket!.batter}${where}, ${howOut(out)} at ball ${ballName(out)} with ${out.bowler} bowling.`;
     }
     case 'top_scorer': {
       const top = topScorers(team ? buildScorecard(batted) : card);
@@ -843,7 +872,7 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
       const made = `brought ${count(runsIn(in_), 'run')} and ${count(in_.filter((b) => b.wicket).length, 'wicket')}.`;
       const innings = `the ${in_[0]!.battingTeam} innings`;
       return n === 1
-        ? `Over ${wanted[0]! + 1}, the last complete one of ${innings}, ${made}`
+        ? `Over ${wanted[0]! + 1}, the last complete one of ${innings}, was bowled by ${in_[0]!.bowler} and ${made}`
         : `The last ${n} complete overs of ${innings}, ${wanted[0]! + 1} to ${wanted.at(-1)! + 1}, ${made}`;
     }
     case 'best_economy': case 'worst_economy': {
@@ -885,7 +914,7 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
       const out = falls[n - 1];
       const nth = ORDINALS[n - 1];
       if (!out) return `Only ${count(falls.length, 'wicket')} ${falls.length === 1 ? 'has' : 'have'} fallen in the ${team ?? batting} innings, so there is no ${nth} wicket.`;
-      return `${out.battingTeam} were ${out.score.runs}/${out.score.wickets} at ball ${ballName(out)} when the ${nth} wicket fell: ${out.wicket!.batter}, ${HOW_OUT[out.wicket!.kind]} with ${out.bowler} bowling.`;
+      return `${out.battingTeam} were ${out.score.runs}/${out.score.wickets} at ball ${ballName(out)} when the ${nth} wicket fell: ${out.wicket!.batter}, ${howOut(out)} with ${out.bowler} bowling.`;
     }
     case 'leaders': {
       const innings = team ? batted : now;
@@ -915,9 +944,10 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
       if (!s.target) return `The win chance is worked out during the chase, and ${batting} are batting first.`;
       // The same sum as the scoreboard's, so the two always agree.
       const { win, tie } = chaseChance(s.target - s.runs, legalLeft, 10 - s.wickets);
-      const [ours, theirs] = [Math.round(win * 100), Math.round((1 - win - tie) * 100)];
-      const level = 100 - ours - theirs;
-      return `${batting} have a ${ours}% chance of winning and ${s.teams[0].name} ${theirs}%${level > 0 ? `, with ${level}% for a tie` : ''}. It comes from the same odds the match is bowled with.`;
+      const lose = 1 - win - tie;
+      const level = 100 - Math.round(win * 100) - Math.round(lose * 100);
+      const said = (chance: number) => percent(chance).replace('<', 'less than ').replace('>', 'more than ');
+      return `${batting} have a ${said(win)} chance of winning and ${s.teams[0].name} ${said(lose)}${level > 0 ? `, with ${level}% for a tie` : ''}. It comes from the same odds the match is bowled with.`;
     }
     case 'balls_left':
       return `${batting} have ${count(legalLeft, 'ball')} left in this innings.`;
@@ -1034,8 +1064,9 @@ Question: ${JSON.stringify(question)}`, Meaning, 7000);
       const guess = guessMeaning(question);
       if (meaning.intent === 'unknown') return /\S\s+(?:and|aur|&)\s/i.test(question) ? meaning : guess; // two things at once stay refused
       if (player && isAboutOne && (isAboutAll || isAboutTeam)) {
-        if (guess.intent === 'player') return guess;
-        if (isAboutTeam || /rate|economy/.test(meaning.intent)) return { intent: 'player', player, over: null };
+        if (guess.intent !== 'unknown') return guess;
+        if (meaning.intent === 'most_catches') return { intent: 'catches', player, over: null };
+        return { intent: 'player', player, over: null };
       }
       // The question counts one thing and the AI named another: the same.
       const subject = subjectOf(readScope(question).rest);

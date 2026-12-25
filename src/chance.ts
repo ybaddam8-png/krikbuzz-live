@@ -11,6 +11,9 @@ const LEGAL_CHANCE = [p('dot'), p('single') + p('bye') + p('legbye'), p('two'), 
 const EXTRA_RUNS = [1, ...NOBALL_BAT_RUNS.map((n) => 1 + n.runs)];
 const EXTRA_CHANCE = [p('wide'), ...NOBALL_BAT_RUNS.map((n) => p('noball') * n.chance)];
 
+/** A chance as a fan reads it. While the match is alive nothing is certain, so it is never 0% or 100%. */
+export const percent = (chance: number) => (chance < 0.01 ? '<1%' : chance > 0.99 ? '>99%' : `${Math.round(chance * 100)}%`);
+
 /** `need` is the runs still needed to win. Falling exactly one short is a tie. */
 export function chaseChance(need: number, ballsLeft: number, wicketsLeft: number): { win: number; tie: number } {
   if (need <= 0) return { win: 1, tie: 0 };

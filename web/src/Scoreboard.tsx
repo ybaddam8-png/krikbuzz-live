@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { chaseChance } from '../../src/chance.js';
+import { chaseChance, percent } from '../../src/chance.js';
 import type { LiveBall } from '../../src/matches.js';
 import { buildScorecard, runRate } from '../../src/scoring.js';
 import { TEAMS } from '../../src/teams.js';
@@ -107,12 +107,12 @@ function WinChance({ chasing, win, tie }: { chasing: string; win: number; tie: n
   const side = (isChasing: boolean) => TEAMS.find((t) => (t.name === chasing) === isChasing)!;
   const ours = Math.round(win * 100);
   const theirs = Math.round((1 - win - tie) * 100);
-  const level = 100 - ours - theirs; // shown, so the three always add up
+  const level = 100 - ours - theirs; // shown, so a tie is never left out
   return (
     <p className="chance">
-      <span>Win chance</span> <b><Badge team={side(true).name} />{side(true).short} {ours}%</b>
+      <span>Win chance</span> <b><Badge team={side(true).name} />{side(true).short} {percent(win)}</b>
       <meter min={0} max={100} value={ours} aria-hidden />
-      <b><Badge team={side(false).name} />{side(false).short} {theirs}%</b>
+      <b><Badge team={side(false).name} />{side(false).short} {percent(1 - win - tie)}</b>
       {level > 0 && <span>Tie {level}%</span>}
     </p>
   );
