@@ -123,6 +123,8 @@ This makes about 8 calls and shows which AI lines pass the fact checks.
 GEMINI_API_KEY=your-key npx tsx scripts/check-ai.ts
 ```
 
+Before a deploy that changes the commentary, `scripts/try-commentary.sh` makes one call, prints the lines a fan would read, and fails if they are poor.
+
 ## Deploy to Azure
 
 ```bash
@@ -214,4 +216,5 @@ Only balls have a `seq`.
 | 25 Dec | Claude Code | Ask knows the common spellings of its players' names (Sheikh, Gowda, Verma), as voice typing writes them, and refuses real cricketers who share a name | 29 spellings in four questions each, without the AI. Eight real names with a stand-in AI that names our player |
 | 25 Dec | Claude Code | A deploy no longer pauses the match: the new server asks for the ticker's lock and the old one hands it over between two balls | The last deploy paused the live match for 14.7 s. Tests on the time between balls, then two real servers with the old one stopped, killed and frozen |
 | 25 Dec | Claude Code | Ask reads "Tambe wickets" as that player's figures, not the team's lost wickets | Seen live. Failing tests first, in English and Hinglish |
-| 25 Dec | Claude Code | Commentary changes its subject and its length from ball to ball, and refuses "oversteps" or "outside off" on a wide | Checked against 299 live AI lines: it refuses the three false ones and keeps the other 296. How the new lines sound can only be judged on the live site |
+| 25 Dec | Claude Code | Commentary changes its subject and its length from ball to ball, and refuses "oversteps" or "outside off" on a wide | Checked against 299 live AI lines: it refuses the three false ones and keeps the other 296. I could not try the prompt on the real AI, and it was a mistake: see the next row |
+| 25 Dec | Claude Code | Commentary: worked examples in the prompt, no more stubs, and a check with the real AI before a deploy | On the live site the prompt above gave "Brief ball." and "Pointwards.", because the AI took the note "short" for the length of the ball. The code now refuses 21 of those 30 lines, and the stubs are in the tests |
