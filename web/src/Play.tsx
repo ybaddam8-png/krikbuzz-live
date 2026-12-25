@@ -3,21 +3,24 @@ import type { LiveBall } from '../../src/matches.js';
 import type { LeaderboardRow } from '../../src/predictions.js';
 import { api, type Session } from './api.js';
 import { AuthForm } from './AuthForm.js';
+import { openOver, sameOver, type Guess } from './feed.js';
 import { GuessSplit } from './GuessSplit.js';
 import { Predict } from './Predict.js';
 import { fetchBoards, type Boards } from './useMatch.js';
 
 const VIEWS = ['This match', 'All time'] as const;
 
-export function Play({ matchId, session, balls, last, oversPerInnings, pushed, isLive, onLogin, onExpired }: {
+export function Play({ matchId, session, balls, last, oversPerInnings, pushed, picked, isLive, onLogin, onExpired }: {
   matchId: string; session: Session | null; balls: LiveBall[]; last: LiveBall; oversPerInnings: number;
   pushed: Boards | null; // sent by the server each time points are given out
+  picked: Guess | null; // a range tapped before the login
   isLive: boolean; onLogin: (session: Session) => void; onExpired: () => void;
 }) {
   const [boards, setBoards] = useState(pushed);
   const [view, setView] = useState<(typeof VIEWS)[number]>('This match');
   const [failed, setFailed] = useState(false);
   const [own, setOwn] = useState<{ view: string; row: LeaderboardRow | null } | null>(null);
+  const [refused, setRefused] = useState(''); // why the picked range did not go in
   const me = session?.user.id;
   const token = session?.token;
   // Points of the last match are not this match's, so a new match starts with an empty board.
@@ -42,12 +45,30 @@ export function Play({ matchId, session, balls, last, oversPerInnings, pushed, i
   const below = !inList && board?.length && own?.view === view && own.row?.userId === me ? own.row : null;
   const rows = board && below ? [...board, below] : board;
 
+  /** After a login the picked range goes in, if its over is still open. The server has the final say. */
+  async function enter(next: Session) {
+    let why = '';
+    if (picked && !sameOver(picked, openOver(last, oversPerInnings))) {
+      why = 'Too late for that over, so your guess did not go in. Guess this one instead.';
+    } else if (picked) {
+      const { innings, over, bucket } = picked;
+      await api(`/matches/${matchId}/predictions`, { token: next.token, body: { innings, over, bucket } })
+        .then(load, (err: Error) => { why = err.message; });
+    }
+    setRefused(why);
+    onLogin(next);
+  }
+
   return (
     <>
       {session ? (
         <Predict key={session.user.id} matchId={matchId} session={session} balls={balls} last={last} oversPerInnings={oversPerInnings}
-          scoredAt={pushed} onGuess={load} onExpired={onExpired} />
-      ) : <AuthForm title="Log in to predict" hint="Guess how many runs the next over brings, and climb the leaderboard." onLogin={onLogin} />}
+          scoredAt={pushed} refused={refused} onGuess={load} onExpired={onExpired} />
+      ) : (
+        <AuthForm title="Log in to predict" onLogin={enter} hint={picked
+          ? `You chose ${picked.bucket.replace('-', '–')} runs for over ${picked.over + 1}. Log in before that over starts and it goes in.`
+          : 'Guess how many runs the next over brings, and climb the leaderboard.'} />
+      )}
 
       <GuessSplit matchId={matchId} last={last} />
 

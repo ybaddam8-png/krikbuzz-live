@@ -14,7 +14,7 @@ import { Scoreboard } from './Scoreboard.js';
 import { Scorecard } from './Scorecard.js';
 import { SlimScore } from './SlimScore.js';
 import { ThemeButton } from './ThemeButton.js';
-import { asOf, type Away, awayNews, lastMatchLine, tabTitle } from './feed.js';
+import { asOf, type Away, awayNews, type Guess, lastMatchLine, tabTitle } from './feed.js';
 import { useMatch } from './useMatch.js';
 import { useReadAloud } from './useReadAloud.js';
 import { useView, VIEWS, type View } from './useView.js';
@@ -36,6 +36,7 @@ export function App() {
   const wide = useWide();
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
   const [expired, setExpired] = useState(false);
+  const [picked, setPicked] = useState<Guess | null>(null); // a range tapped before the login
   // On a laptop the chat sits beside the balls, so it has no tab of its own.
   const tabs = VIEWS.filter((v) => !(wide && v === 'Chat'));
   const [current, setView] = useView(tabs);
@@ -52,13 +53,17 @@ export function App() {
 
   useEffect(() => { document.title = tabTitle(last, isLive); }, [last, isLive]);
 
-  // A new tab starts at the top.
-  useLayoutEffect(() => { window.scrollTo(0, 0); }, [current]);
+  // A new tab starts at the top, and a fan who leaves Play without logging in has changed their mind.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    if (current !== 'Play') setPicked(null);
+  }, [current]);
 
   const isOffline = connection === 'failed';
 
   function changeSession(next: Session | null, hasExpired = false) {
     setExpired(hasExpired);
+    setPicked(null);
     if (next) localStorage.setItem('session', JSON.stringify(next));
     else localStorage.removeItem('session');
     setSession(next);
@@ -192,7 +197,7 @@ export function App() {
                   {session ? (
                     <Predict key={session.user.id} beside matchId={MATCH} session={session} balls={balls} last={last}
                       oversPerInnings={info.oversPerInnings} scoredAt={leaderboard} onGuess={() => {}} onExpired={expire} />
-                  ) : <GuessTeaser last={last} oversPerInnings={info.oversPerInnings} onPick={() => setView('Play')} />}
+                  ) : <GuessTeaser last={last} oversPerInnings={info.oversPerInnings} onPick={(guess) => { setPicked(guess); setView('Play'); }} />}
                   <div className="talk">{chat}</div>
                 </>
               )}
@@ -205,7 +210,7 @@ export function App() {
             {isOffline && (current === 'Play' || current === 'Chat' || current === 'Ask') && needServer}
             {!isOffline && current === 'Play' && (
               <Play matchId={MATCH} session={session} balls={balls} last={last} oversPerInnings={info.oversPerInnings}
-                pushed={leaderboard} isLive={isLive} onLogin={changeSession} onExpired={expire} />
+                pushed={leaderboard} picked={picked} isLive={isLive} onLogin={changeSession} onExpired={expire} />
             )}
             {!isOffline && current === 'Chat' && chat}
             {!isOffline && current === 'Ask' && <Ask matchId={MATCH} balls={balls} at={rewound ? shown : null} />}

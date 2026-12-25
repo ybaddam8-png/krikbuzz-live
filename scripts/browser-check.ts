@@ -79,15 +79,19 @@ try {
     await page.getByText(/missed balls arrived .*none missing or repeated/).waitFor();
     await checkScreen(page, `${name} Reconnected`);
 
-    await tab(page, 'Play');
+    // On a laptop the ranges are beside the balls, and one tapped before the login goes in with it.
+    const isLaptop = viewport.width >= 1000;
+    const range = page.locator('.buckets button').nth(1);
+    if (isLaptop) await range.click();
+    else await tab(page, 'Play');
     await page.getByRole('button', { name: 'Try as a demo fan' }).click();
-    await page.locator('.buckets button').nth(1).click();
+    if (!isLaptop) await range.click();
     // The list keeps a saved guess; the "Your guess is in" line goes as soon as that over starts.
-    await page.locator('.guesses li').or(page.getByText(/already started/)).first().waitFor();
+    await page.locator('.guesses li').or(page.getByText(/already started|Too late/)).first().waitFor();
     await checkScreen(page, `${name} Play`);
 
     // On a laptop the chat sits beside the balls on Live. A phone gives it a tab.
-    await tab(page, viewport.width >= 1000 ? 'Live' : 'Chat');
+    await tab(page, isLaptop ? 'Live' : 'Chat');
     const message = `Go team! (${name} check)`;
     await page.getByLabel('Your message').fill(message);
     await page.getByRole('button', { name: 'Send' }).click();

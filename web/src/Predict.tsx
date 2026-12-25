@@ -2,24 +2,25 @@ import { useEffect, useRef, useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
 import type { Bucket, Prediction } from '../../src/predictions.js';
 import { api, ApiError, type Session } from './api.js';
-import { openOver, overSoFar } from './feed.js';
+import { openOver, overSoFar, sameOver } from './feed.js';
 
 export const BUCKETS: Bucket[] = ['0-5', '6-10', '11+'];
 
-export function Predict({ matchId, session, balls, last, oversPerInnings, scoredAt, onGuess, onExpired, beside = false }: {
+export function Predict({ matchId, session, balls, last, oversPerInnings, scoredAt, refused = '', onGuess, onExpired, beside = false }: {
   matchId: string; session: Session; balls: LiveBall[]; last: LiveBall; oversPerInnings: number;
   scoredAt: unknown; // changes each time points were given out
+  refused?: string; // why a range tapped before the login did not go in
   onGuess: () => void; onExpired: () => void;
   beside?: boolean; // shown next to the ball feed, where it must not pull the keyboard to itself
 }) {
   const [mine, setMine] = useState<Prediction[]>([]); // newest first
-  const [error, setError] = useState('');
+  const [error, setError] = useState(refused);
   const [sending, setSending] = useState<Bucket | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const path = `/matches/${matchId}/predictions`;
 
   const open = openOver(last, oversPerInnings);
-  const guess = mine.find((p) => p.round === open.round && p.innings === open.innings && p.over === open.over);
+  const guess = mine.find((p) => sameOver(p, open));
   const chosen = guess?.bucket ?? sending;
 
   // The login form has just gone, so take the keyboard to what replaced it.
@@ -45,7 +46,7 @@ export function Predict({ matchId, session, balls, last, oversPerInnings, scored
       const { prediction } = await api<{ prediction: Prediction }>(path, {
         token: session.token, body: { innings: open.innings, over: open.over, bucket },
       });
-      setMine((list) => [prediction, ...list.filter((p) => p.round !== prediction.round || p.innings !== prediction.innings || p.over !== prediction.over)]);
+      setMine((list) => [prediction, ...list.filter((p) => !sameOver(p, prediction))]);
       onGuess();
     } catch (err) {
       failed(err);

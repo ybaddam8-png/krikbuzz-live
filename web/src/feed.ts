@@ -109,11 +109,16 @@ export function openOver(last: LiveBall, oversPerInnings: number): { round: numb
   return { round: round + 1, innings: 1, over: 0 };
 }
 
+type Over = Pick<Prediction, 'round' | 'innings' | 'over'>;
+/** A range and the over it is for. */
+export type Guess = Over & Pick<Prediction, 'bucket'>;
+export const sameOver = (a: Over, b: Over) => a.round === b.round && a.innings === b.innings && a.over === b.over;
+
 const RANGES = { '0-5': [0, 5], '6-10': [6, 10], '11+': [11, Infinity] } as const;
 
 /** How the runs of a guessed over stand while it is being bowled, or null before its first ball. */
-export function overSoFar(balls: LiveBall[], guess: Pick<Prediction, 'round' | 'innings' | 'over' | 'bucket'>): string | null {
-  const bowled = balls.filter((b) => b.round === guess.round && b.innings === guess.innings && b.over === guess.over);
+export function overSoFar(balls: LiveBall[], guess: Guess): string | null {
+  const bowled = balls.filter((b) => sameOver(b, guess));
   if (!bowled.length) return null;
   const runs = bowled.reduce((n, b) => n + b.totalRuns, 0);
   const [low, high] = RANGES[guess.bucket];
