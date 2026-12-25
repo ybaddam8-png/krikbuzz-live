@@ -51,7 +51,7 @@ if (reply) {
   const words = heard.reduce((sum, line) => sum + line.split(' ').length, 0) / (heard.length || 1);
   const repeats = heard.length - new Set(heard).size;
   console.log(`  ${heard.length} of ${balls.length} balls have a line, ${words.toFixed(1)} words on average, ${Math.round((100 * named) / (heard.length || 1))}% open with a name, ${repeats} exact repeats`);
-  isPoor = heard.length < balls.length * 0.85 || named > heard.length / 2 || repeats > heard.length * 0.1;
+  isPoor = heard.length < balls.length * 0.85 || words < 8 || named > heard.length / 2 || repeats > heard.length * 0.1;
   for (const l of checked.filter((x) => !x.ok).slice(0, 8)) console.log(`  REJECTED  ${l.text}   <- ${templateLine(l.ball)}`);
   for (const s of reply.summaries) console.log(`  summary ${isGroundedSummary(s.text, facts) ? 'ok' : 'REJECTED'}: ${s.text}\n  facts: ${facts}`);
 }

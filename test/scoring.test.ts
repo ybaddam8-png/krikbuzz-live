@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyBall, buildScorecard, currentBowler, milestones, newMatch, oversOf, runRate, stateAfter, type BallEvent, type Delivery, type MatchState } from '../src/scoring.js';
+import { applyBall, buildScorecard, currentBowler, newMatch, oversOf, runRate, stateAfter, type BallEvent, type Delivery, type MatchState } from '../src/scoring.js';
 import { TEAMS } from '../src/teams.js';
 
 const d = (over: Partial<Delivery> = {}): Delivery => ({ batRuns: 0, extraType: null, extraRuns: 0, wicket: null, ...over });
@@ -18,27 +18,6 @@ function play(deliveries: Delivery[], start: MatchState = newMatch(TEAMS, 20)) {
   return { state, events, last: events.at(-1)! };
 }
 const times = (n: number, x: Delivery) => Array.from({ length: n }, () => x);
-
-describe('milestones', () => {
-  it("calls out a fifty, a pair's fifty and every fifty for the team, each once", () => {
-    const { events } = play([wide, ...times(8, d({ batRuns: 6 })), d({ batRuns: 4 }), d({ batRuns: 2 })]); // 1, then 48, and the end of an over between
-    const { striker, nonStriker, battingTeam } = events[0]!;
-    // The team's line is left out when the opening pair has made every run. Six sixes for one batter, then the other bats over 2: only the pair passes 50, and with it the team.
-    expect([...milestones(events).values()]).toEqual([`50 partnership between ${nonStriker} and ${striker}.`]);
-    const one = play([...times(17, d({ batRuns: 6 })), out, ...times(9, d({ batRuns: 6 }))]).events; // 102, a wicket, and 156
-    const said = [...milestones(one).values()].join(' ');
-    expect(said).toContain(`50 up for ${striker}, off 9 balls.`);
-    expect(said).toContain(`150 up for ${battingTeam}.`);
-    expect(said.match(new RegExp(`50 up for ${striker}`, 'g'))).toHaveLength(1);
-  });
-  it('counts five wickets for a bowler, never a run-out, and starts again in the next match', () => {
-    const over = [out, out, out, out, d({ wicket: { kind: 'runout', fielder: TEAMS[1].players[3]! } }), out];
-    const { events } = play(over);
-    expect([...milestones(events).values()]).toEqual([`5 wickets for ${events[0]!.bowler}.`]);
-    expect(milestones(events.slice(0, 5)).size).toBe(0);
-    expect(milestones([]).size).toBe(0);
-  });
-});
 
 describe('overs and run rate', () => {
   it('counts legal balls only', () => {

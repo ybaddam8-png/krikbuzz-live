@@ -267,33 +267,6 @@ export function maidenOvers<B extends BallEvent>(balls: B[]): B[][] {
   return [...overs.values()].filter((over) => over.filter((b) => b.legal).length === 6 && over.every((b) => !b.batRuns && (b.legal || !b.extraRuns)));
 }
 
-/** What a commentator would call out: a batter's or a pair's fifty and hundred, a bowler's five, and every fifty for the team. By the seq of the ball. */
-export function milestones(balls: BallEvent[]): Map<number, string> {
-  const said = new Map<number, string>();
-  const sums = new Map<string, number>();
-  /** Adds to a running count and gives the mark it has just reached, or 0. */
-  const passed = (key: string, more: number, step: number) => {
-    const before = sums.get(key) ?? 0;
-    sums.set(key, before + more);
-    return Math.floor((before + more) / step) > Math.floor(before / step) ? Math.floor((before + more) / step) * step : 0;
-  };
-  for (const b of balls) {
-    const faced = passed(`${b.innings} faced ${b.striker}`, b.extraType === 'wide' ? 0 : 1, 1);
-    const batter = passed(`${b.innings} bat ${b.striker}`, b.batRuns, 50);
-    const stand = passed(`${b.innings} pair ${b.score.wickets - (b.wicket ? 1 : 0)}`, b.totalRuns, 50);
-    const team = passed(`${b.innings} team`, b.totalRuns, 50);
-    const five = b.wicket && b.wicket.kind !== 'runout' ? passed(`${b.innings} bowl ${b.bowler}`, 1, 5) : 0;
-    const lines = [
-      batter && `${batter} up for ${b.striker}, off ${faced} ball${faced === 1 ? '' : 's'}.`,
-      five && `${five} wickets for ${b.bowler}.`,
-      stand && `${stand} partnership between ${b.striker} and ${b.nonStriker}.`,
-      team && team !== stand && `${team} up for ${b.battingTeam}.`,
-    ].filter(Boolean);
-    if (lines.length) said.set(b.seq, lines.join(' '));
-  }
-  return said;
-}
-
 /** One innings cut into overs, oldest first. */
 export function oversOf<B extends BallEvent>(balls: B[]): Over<B>[] {
   const overs: Over<B>[] = [];
