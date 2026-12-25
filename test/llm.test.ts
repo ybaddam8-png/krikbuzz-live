@@ -35,6 +35,13 @@ it('tries the backup model when the first one is overloaded or out of quota', as
   const overQuota = replies(429, 200);
   expect(await createGemini('k', overQuota).json('ask', 'x', shape, 2000)).toEqual({ ok: true });
 });
+// In a trial of 200 balls this turned 7-word stubs into whole sentences. It took 79 seconds, too slow for a waiting fan.
+it('asks Gemini to think hard about commentary, and about nothing a fan waits for', async () => {
+  const fetchFn = reply(text('{"ok":true}'));
+  for (const job of ['commentary', 'moderation', 'ask'] as const) await createGemini('k', fetchFn).json(job, 'x', shape, 1000);
+  const levels = (fetchFn.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => JSON.parse(String(init.body)).generationConfig.thinkingConfig?.thinkingLevel);
+  expect(levels).toEqual(['HIGH', undefined, undefined]);
+});
 it('stops before the free limits of each model', async () => {
   const fetchFn = reply(text('{"ok":true}'));
   const gemini = createGemini('k', fetchFn);

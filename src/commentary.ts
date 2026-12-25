@@ -324,9 +324,8 @@ export function freshest(lines: string[], recent: string[]): string | null {
 }
 
 // Two lines for each ball, so there is one to fall back on when the other is untrue or already heard.
-// The labels are rules. The AI writes them again for every line, where a rule given once was forgotten after a few dozen balls.
 export const Reply = z.object({
-  lines: z.array(z.object({ n: z.int(), withoutName: z.string(), nameLater: z.string() })),
+  lines: z.array(z.object({ n: z.int(), line: z.string(), spare: z.string() })),
   summaries: z.array(z.object({ n: z.int(), text: z.string() })),
 });
 
@@ -356,45 +355,91 @@ export function angles(balls: BallEvent[]): string[] {
   });
 }
 
-/** One ball as the AI reads it. Numbers are spelled out, because a line that copies a digit is rejected. */
-function rowOf(b: BallEvent, about: string): string {
-  const inWords = describeBall(b).replace(/[123]/, (d) => ['one', 'two', 'three'][Number(d) - 1]!);
-  return `${b.bowler} to ${b.striker}: ${inWords}${b.freeHit ? ' (free hit)' : ''}${b.play?.length ? `; ${describePlay(b)}` : ''} [about ${about}]`;
+/** How a line can open, for each kind of ball. All are true of that kind, and each leads into a whole sentence. */
+const OPENINGS = {
+  wicket: ['That is', 'BATTER', 'What a', 'BOWLER', 'The', 'It is', 'And', 'He has'],
+  wide: ['That is', 'BOWLER', 'Too', 'Not', 'The umpire', 'Well', 'A little'],
+  bye: ['No bat', 'They', 'That one', 'BATTER', 'It', 'A cheeky'],
+  six: ['What a', 'BATTER', 'That is', 'Nobody', 'HIT', 'There is no', 'Oh', 'You will not', 'Up', 'BOWLER'],
+  four: ['What a', 'BATTER', 'That is', 'Nobody', 'HIT', 'There is no', 'Oh', 'You will not', 'BOWLER'],
+  single: ['That is', 'BATTER', 'They', 'HIT', 'There is', 'Just', 'Nicely', 'A little', 'BOWLER', 'Good', 'This one', 'Easy enough'],
+  runs: ['That is', 'BATTER', 'They', 'HIT', 'There is', 'Nicely', 'A little', 'BOWLER', 'Good', 'This one', 'Easy enough'],
+  leave: ['No shot', 'BATTER', 'That is', 'Nothing', 'BOWLER', 'This one', 'Happy'],
+  dot: ['No run', 'BATTER', 'That is', 'There is', 'HIT', 'Straight', 'Nothing', 'BOWLER', 'This one', 'Well', 'Not'],
+};
+
+function kindOf(b: BallEvent): keyof typeof OPENINGS {
+  if (b.wicket) return 'wicket';
+  if (b.extraType === 'wide') return 'wide';
+  if (b.extraType === 'bye' || b.extraType === 'legbye') return 'bye';
+  if (b.batRuns === 0) return b.play?.shot === 'leave' ? 'leave' : 'dot';
+  return b.batRuns === 6 ? 'six' : b.batRuns === 4 ? 'four' : b.batRuns === 1 ? 'single' : 'runs';
 }
 
-const example = (bowler: string, striker: string, about: string, ball: Partial<BallEvent>, withoutName: string, nameLater: string) =>
-  ({ b: { bowler, striker, batRuns: 0, totalRuns: ball.batRuns ?? 0, extraType: null, wicket: null, ...ball } as BallEvent, about, withoutName, nameLater });
+/**
+ * The words each line opens with. Code picks, because in two trials the AI left alone opened 73% of its lines
+ * with a name, and when told not to, wrote stubs. Each kind of ball goes through its own list in turn.
+ */
+export function opensWith(balls: BallEvent[]): string[] {
+  const used = new Map<string, number>();
+  return balls.map((b) => {
+    const kind = kindOf(b);
+    const turn = used.get(kind) ?? b.seq;
+    used.set(kind, turn + 1);
+    const words = OPENINGS[kind][turn % OPENINGS[kind].length]!;
+    if (words === 'BATTER') return surname(b.wicket?.batter ?? b.striker);
+    if (words === 'BOWLER') return surname(b.bowler);
+    return words === 'HIT' ? cap(b.play?.shot ? SHOT[b.play.shot] : 'that one') : words;
+  });
+}
+/** How many words each line should have, in turn. */
+const LENGTHS = [11, 14, 10, 13, 12];
+
+/** One ball as the AI reads it. Numbers are spelled out, because a line that copies a digit is rejected. */
+function rowOf(b: BallEvent, about: string, opens: string, words: number): string {
+  const inWords = describeBall(b).replace(/[123]/, (d) => ['one', 'two', 'three'][Number(d) - 1]!);
+  return `${b.bowler} to ${b.striker}: ${inWords}${b.freeHit ? ' (free hit)' : ''}${b.play?.length ? `; ${describePlay(b)}` : ''} [about ${about}; opens "${opens}"; ${words} words]`;
+}
+
+const example = (bowler: string, striker: string, about: string, ball: Partial<BallEvent>, opens: string, line: string, spare: string) =>
+  ({ b: { bowler, striker, batRuns: 0, totalRuns: ball.batRuns ?? 0, extraType: null, wicket: null, ...ball } as BallEvent, about, opens, line, spare });
 /** Worked examples for the prompt. The AI follows these more closely than any rule. They use real players, so a copied name is caught. */
 export const EXAMPLES = [
   example('Tarun Naidu', 'Dev Sawant', 'how it was bowled', { play: { length: 'full', shot: 'defend', place: 'cover', fielder: 'Rahim Pasha' } },
-    'Right up there and full, so a solid block to cover is the sensible answer.', 'That is full from Naidu, and a solid block to cover is all it gets.'),
+    'Naidu', 'Naidu keeps it full, and Sawant is happy just to block it to cover.', 'Right up there and full, so a solid block to cover is the sensible answer.'),
   example('Uday Shankar', 'Ishaan Rane', 'the fielder', { batRuns: 1, play: { length: 'short', shot: 'cut', place: 'deep point', fielder: 'Imran Baig' } },
-    'Cut away nicely, but there is a man at deep point and it is just the one.', 'Only a single for that cut, because Baig is quickly across at deep point.'),
+    'Just', 'Just the single there, because Baig is quickly across at deep point.', 'Cut away nicely, but there is a man at deep point and he cleans it up.'),
   example('Sai Kiran', 'Kabir Merchant', 'where it went', { batRuns: 2, play: { length: 'good length', shot: 'drive', place: 'long on', fielder: 'Charan Teja' } },
-    'Down towards long on it goes, and they are back in good time for two.', 'Driven down to long on, and Merchant hurries back in good time for two.'),
+    'They', 'They are back in good time for two after that push down to long on.', 'Down towards long on it goes, and Merchant always wanted the second run.'),
   example('Rahim Pasha', 'Kabir Merchant', 'the shot', { batRuns: 4, play: { length: 'short', shot: 'pull', place: 'deep square leg', fielder: null } },
-    'FOUR! That was short, it was asking to be pulled, and nobody is stopping it.', 'FOUR! What a pull that is from Merchant, hard and past deep square leg.'),
+    'That is', 'FOUR! That is short, it is asking to be pulled, and nobody is stopping it.', 'FOUR! What a pull from Merchant, hard all the way past deep square leg.'),
   example('Vikram Yadav', 'Dev Sawant', 'the result', { batRuns: 6, play: { length: 'full', shot: 'drive', place: 'long off', fielder: null } },
-    'SIX! High over long off it goes, and what a way to treat a full ball.', 'SIX! Up and over long off, and that is a mighty hit from Sawant.'),
+    'Up', 'SIX! Up it goes over long off, and that is a mighty hit.', 'SIX! High and handsome over long off, and what a way to treat a full ball.'),
   example('Uday Shankar', 'Ishaan Rane', 'the bowler', { wicket: { kind: 'bowled', batter: 'Ishaan Rane', fielder: null }, play: { length: 'yorker', shot: null, place: null, fielder: null } },
-    'OUT! A superb yorker beats the bat, and the stumps are a complete mess.', 'OUT! The stumps are knocked right back, and what a yorker that is from Shankar.'),
+    'What a', 'OUT! What a yorker that is from Shankar, and the stumps are knocked right back.', 'OUT! Beaten by a superb yorker, and the stumps are a complete mess.'),
   example('Tarun Naidu', 'Dev Sawant', 'the result', { extraType: 'wide', extraRuns: 1, totalRuns: 1 },
-    'That is too wide to reach, so there is an extra for nothing.', 'Much too far across from Naidu, and the umpire has to call that wide.'),
+    'The umpire', 'The umpire has to call that one wide, and it costs them an extra run.', 'That is too far away to reach, so there is an extra for nothing.'),
 ];
 
 export function buildPrompt(balls: BallEvent[], summaries: Map<number, string>): string {
   const about = angles(balls);
-  const rows = balls.map((b, i) => `${rowId(i)}. ${rowOf(b, about[i]!)}`);
+  const opens = opensWith(balls);
+  const rows = balls.map((b, i) => `${rowId(i)}. ${rowOf(b, about[i]!, opens[i]!, LENGTHS[i % LENGTHS.length]!)}`);
   const facts = [...summaries].map(([i, text]) => `${rowId(i)}. ${text}`);
-  return `You are a lively cricket commentator on television. Write two different lines for each numbered ball below, and one summary for each finished innings.
+  return `You are a warm, sharp cricket commentator on television, talking to a friend on the sofa beside you. Write two lines for each numbered ball below, and one summary for each finished innings.
 
-Rules for ball lines:
-- Every line is one whole spoken sentence of 9 to 16 words, as you would say it to a friend watching beside you. Say what happened, where it went and what came of it. A fragment such as "Cut away." or "Good ball." is thrown away.
-- Never write like a form: no "the result is", "one run scored", "a run is taken", "added to the total", "a good result", "display", "effort", "for no score", "yields", "fielding duties" or "signals extras".
-- "withoutName" has no player's name in it at all. "nameLater" has one surname from that row, in the middle or at the end. Neither line ever opens with a name. The two are worded differently and start with a different word. A fan hears one of them.
-- Each row ends with what both lines are mainly about, such as [about the shot]. Add at most one other fact from the row. Never read out the whole row, and never quote the note.
+Each row ends with a note, such as [about the shot; opens "That is"; 12 words].
+- "line" opens with exactly the words in the note, right after "FOUR!", "SIX!" or "OUT!" if there is one, and turns them into one whole natural sentence of about that many words.
+- "spare" says it in a different way, in 9 to 16 words, and opens with other words that are not a name. A fan hears only one of them.
+- Both are mainly about what the note says, with at most one other fact from the row. Never read out the whole row, and never quote the note.
+
+How to sound:
+- Talk, do not report. "Merchant drives this one to cover, but there is no way through for him" is talk. "Driven to cover by the batter" and "for no score" are a report, and are thrown away.
+- Use at most one surname in a line. Say "they" for the two batters running.
+- No wording may come back within the next thirty balls. Do not keep writing that a fielder stops, fields, gathers or collects it.
+
+What must be true:
 - A four starts with "FOUR!", a six with "SIX!" and a wicket with "OUT!". Say "out", "four", "six", "wide" or "no-ball" only if that row says so.
-- No wording may come back within the next thirty balls. Vary the opening, the verb and the order. Do not keep writing that a fielder stops, fields, gathers or collects it.
 - Copy place names exactly. If the row gives no shot or no place, name none.
 - Add no other fact: no swing, spin, edge, gap, footwork, run-up, dropped catch, crowd, spell, record, new batter, or first or last ball. A wide has no side: never say off or leg.
 - The first name in a row is the bowler, and the second is the batter. Only the batter bats and runs. Do not say who keeps the strike.
@@ -402,7 +447,7 @@ Rules for ball lines:
 - The score and the match situation are added after your line, so never mention them. Do not write any digit, score or over number. Never end a line with "now", "today", "here" or "area".
 
 Examples of rows and good lines. Learn the style and never reuse the words:
-${EXAMPLES.map((e) => `${rowOf(e.b, e.about)}\n  withoutName: ${e.withoutName}\n  nameLater: ${e.nameLater}`).join('\n')}
+${EXAMPLES.map((e) => `${rowOf(e.b, e.about, e.opens, e.line.replace(/^\w+! /, '').split(' ').length)}\n  line: ${e.line}\n  spare: ${e.spare}`).join('\n')}
 
 Rules for summaries:
 - Two sentences. Use only the numbers and names given. Do not add up or work out new numbers.
@@ -451,7 +496,7 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     });
 
     const reply = await llm.json('commentary', buildPrompt(missing, summaries), Reply, 150_000);
-    const lines = new Map(reply.lines.map((l) => [l.n, [l.withoutName.trim(), l.nameLater.trim()]]));
+    const lines = new Map(reply.lines.map((l) => [l.n, [l.line.trim(), l.spare.trim()]]));
     const texts = new Map(reply.summaries.map((l) => [l.n, l.text.trim()]));
 
     // Of the good lines, keep the one least like the last 30. With none, an empty line is saved: the ball

@@ -37,7 +37,7 @@ if (reply) {
   const byId = new Map(balls.map((b, i) => [rowId(i), b]));
   const checked = reply.lines.flatMap((l) => {
     const ball = byId.get(l.n);
-    return ball ? [l.withoutName, l.nameLater].map((text) => ({ n: l.n, text, ball, ok: isGrounded(text.trim(), ball) && isWorthSaying(text.trim(), ball) })) : [];
+    return ball ? [l.line, l.spare].map((text) => ({ n: l.n, text, ball, ok: isGrounded(text.trim(), ball) && isWorthSaying(text.trim(), ball) })) : [];
   });
   console.log(`  ${checked.filter((l) => l.ok).length} of ${checked.length} lines accepted, and ${new Set(checked.filter((l) => l.ok).map((l) => l.n)).size} of ${balls.length} balls have one, in ${((Date.now() - began) / 1000).toFixed(1)} s`);
   const heard: string[] = [];

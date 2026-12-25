@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  angles, buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isWorthSaying, lookAhead, Reply, rowId, summarise, templateLine,
+  angles, buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isWorthSaying, lookAhead, opensWith, rowId, summarise, templateLine,
 } from '../src/commentary.js';
 import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
@@ -214,21 +214,27 @@ describe('grounding', () => {
       expect(isGrounded(line, drive), line).toBe(true);
     }
   });
-  // In that run 73% of the lines opened with a name. The AI forgot a rule given once, so each line now carries it as its label.
-  it('asks for a line without a name and a line with one, neither opening with it', () => {
-    expect(Object.keys(Reply.shape.lines.element.shape)).toEqual(['n', 'withoutName', 'nameLater']);
-    const names = new Set(TEAMS.flatMap((t) => t.players).flatMap((p) => p.split(' ')));
-    for (const { withoutName, nameLater } of EXAMPLES) {
-      for (const line of [withoutName, nameLater]) expect(names.has(line.replace(/^\w+! /, '').split(/[^\p{L}]/u)[0]!), line).toBe(false);
-      expect(nameLater.split(/[^\p{L}]/u).some((word) => names.has(word)), nameLater).toBe(true);
-    }
+  // In that run 73% of the lines opened with a name. Told not to, the AI wrote stubs in the next, so code now picks the opening.
+  it('gives each line its opening words, seldom a name, and true of the ball', () => {
+    const balls = lookAhead(newMatch(TEAMS, 20), 'openings', 'demo', 3000);
+    const names = new Set(TEAMS.flatMap((t) => t.players).map((p) => p.split(' ').at(-1)!));
+    const opens = opensWith(balls);
+    expect(opens.filter((words) => names.has(words)).length / opens.length).toBeLessThan(0.3);
+    balls.forEach((b, i) => {
+      const words = opens[i]!;
+      expect(words).toMatch(/^[A-Z]/);
+      if (names.has(words)) expect([b.striker, b.bowler, b.wicket?.batter].some((name) => name?.endsWith(words)), words).toBe(true);
+      const rest = b.play?.shot === 'leave' ? 'and nothing comes of it' : 'and that is how it goes';
+      expect(isGrounded(`${words} ${rest}.`, b), `${words}: ${templateLine(b)}`).toBe(true);
+    });
+    expect(buildPrompt(balls.slice(0, 3), new Map())).toContain(`opens "${opensWith(balls.slice(0, 3))[2]}"`);
   });
   // The AI copies the examples closely, so each must itself be a line we would accept.
   it('gives the AI only examples that pass every check', () => {
     const prompt = buildPrompt([ball('dot')], new Map());
-    for (const { b, withoutName, nameLater } of EXAMPLES) {
-      expect(withoutName.toLowerCase().split(/[^a-z]+/).filter((w) => TEAMS.some((t) => t.players.join(' ').toLowerCase().split(' ').includes(w))), withoutName).toEqual([]);
-      for (const line of [withoutName, nameLater]) {
+    for (const { b, opens, line: main, spare } of EXAMPLES) {
+      expect(main.replace(/^\w+! /, '').startsWith(`${opens} `), main).toBe(true);
+      for (const line of [main, spare]) {
         expect(prompt).toContain(line);
         expect(isGrounded(line, b) && isWorthSaying(line, b), line).toBe(true);
       }
@@ -274,7 +280,7 @@ describe('planner', () => {
     const ns = (part: string) => [...part.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
     const big = (n: number) => ballPart.match(new RegExp(`^${n}\\. .*?: (?:no-ball, and )?(FOUR|SIX|OUT)`, 'm'))?.[1];
     return {
-      lines: ns(ballPart).map((n) => ({ n, withoutName: `${big(n) ? `${big(n)}! ` : ''}Here is another moment in this match.`, nameLater: 'And on we go.' })),
+      lines: ns(ballPart).map((n) => ({ n, line: `${big(n) ? `${big(n)}! ` : ''}Here is another moment in this match.`, spare: 'And on we go.' })),
       summaries: ns(inningsPart).map((n) => ({ n, text: 'A lively innings comes to an end here.' })),
     };
   });
@@ -318,7 +324,7 @@ describe('planner', () => {
     await down();
     await down(); // backs off quietly
     expect(await bowl(pool, 'demo', 99)).toMatchObject({ commentarySource: 'template', commentary: expect.stringContaining(' to ') });
-    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), withoutName: 'He reaches 100!', nameLater: 'That is 7 in a row!' })), summaries: [] }));
+    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), line: 'He reaches 100!', spare: 'That is 7 in a row!' })), summaries: [] }));
     await createPlanner(pool, liar.llm, 'demo')();
     expect((await bowl(pool, 'demo', 99))!.commentarySource).toBe('template');
   });
@@ -335,7 +341,7 @@ describe('planner', () => {
     let good = 100;
     const slipping = fakeLlm((_job, prompt) => ({
       lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m, i) => ({
-        n: Number(m[1]), withoutName: i < good ? 'Here is another moment in this match.' : 'He reaches 100!', nameLater: 'That is 7 in a row!',
+        n: Number(m[1]), line: i < good ? 'Here is another moment in this match.' : 'He reaches 100!', spare: 'That is 7 in a row!',
       })),
       summaries: [],
     }));
@@ -360,7 +366,7 @@ describe('planner', () => {
   it('takes the whole sentence and not the stub, and the template when both are stubs', async () => {
     const answering = (words: string) => fakeLlm((_job, prompt) => ({
       lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m) => ({
-        n: Number(m[1]), withoutName: 'On we go.', nameLater: words,
+        n: Number(m[1]), line: 'On we go.', spare: words,
       })),
       summaries: [],
     })).llm;
