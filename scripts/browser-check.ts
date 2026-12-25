@@ -1,10 +1,10 @@
 // Opens a running server in a real browser, as a phone and as a laptop, and goes through every screen.
-// Usage: npm run check:browser -- <url>
+// Usage: npm run check:browser -- <url> [chromium | firefox | webkit]   (webkit is Safari's engine)
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { chromium, type Page } from 'playwright';
+import { chromium, firefox, webkit, type Page } from 'playwright';
 
-const url = process.argv[2] ?? 'http://localhost:8080';
+const [url = 'http://localhost:8080', engine = 'chromium'] = process.argv.slice(2);
 const AXE = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const SCREENS = [
   { name: 'phone', viewport: { width: 375, height: 740 }, colorScheme: 'light' },
@@ -50,7 +50,7 @@ async function checkBack(page: Page, what: string) {
 }
 
 const problems: string[] = [];
-const browser = await chromium.launch();
+const browser = await [chromium, firefox, webkit].find((type) => type.name() === engine)!.launch();
 try {
   for (const { name, viewport, colorScheme } of SCREENS) {
     // No motion, so the scan never measures the colours of a ball that is still fading in
@@ -92,7 +92,7 @@ try {
 
     // On a laptop the chat sits beside the balls on Live. A phone gives it a tab.
     await tab(page, isLaptop ? 'Live' : 'Chat');
-    const message = `Go team! (${name} check)`;
+    const message = `Go team! (${name} check ${Date.now() % 10_000})`;
     await page.getByLabel('Your message').fill(message);
     await page.getByRole('button', { name: 'Send' }).click();
     await page.getByRole('log').getByText(message).waitFor();
@@ -121,9 +121,8 @@ try {
   page.on('pageerror', (err) => problems.push(`blocked: ${err.message}`));
   await page.goto(url);
   await page.locator('.ball').first().waitFor({ timeout: 8000 });
-  const overs = () => page.locator('.total .overs').first().textContent();
-  const before = await overs();
-  await page.waitForFunction((was) => document.querySelector('.total .overs')?.textContent !== was, before, { timeout: 12_000 });
+  const overs = page.locator('.total .overs').first();
+  await overs.filter({ hasNotText: (await overs.textContent())! }).waitFor({ timeout: 12_000 });
   await page.getByText(/blocks the live connection/).waitFor();
   await checkScreen(page, 'phone with the live connection blocked');
 } catch (err) {
@@ -133,5 +132,5 @@ try {
 }
 
 for (const p of problems) console.error(`PROBLEM: ${p}`);
-console.log(problems.length ? 'FAILED' : 'PASSED: every screen works on a phone and a laptop');
+console.log(problems.length ? 'FAILED' : `PASSED in ${engine}: every screen works on a phone and a laptop`);
 process.exit(problems.length ? 1 : 0);
