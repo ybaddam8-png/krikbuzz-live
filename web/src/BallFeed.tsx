@@ -47,7 +47,7 @@ export function BallFeed({ balls, page, freshSeq, aloud, alerts }: {
                 <span className={`mark ${mark.tone}`}><span aria-hidden>{mark.short}</span><span className="sr">{mark.words}</span></span>
                 <p>
                   <span className="who">{b.bowler} to {b.striker}</span>
-                  {b.commentarySource === 'ai' && <small className="by-ai" title="The AI found the words, and code checked them against the ball">AI</small>}
+                  {b.commentarySource === 'ai' && <small className="by-ai" title="The AI chose part of the wording, and code checked the line against the ball">AI</small>}
                   {/* Balls stored before 25 December may start with "bowler to batter: ", which is already shown above. */}
                   <span className="said">{b.commentarySource === 'ai' ? b.commentary : b.commentary.split(': ').at(-1)} {(b.wicket || !reached.has(b.seq)) && b.situation}</span>
                   {reached.has(b.seq) && <strong className="reached">{reached.get(b.seq)}</strong>}
@@ -60,7 +60,7 @@ export function BallFeed({ balls, page, freshSeq, aloud, alerts }: {
       {shown < picked.length && (
         <button type="button" className="more" onClick={() => setShown(shown + page)}>Show earlier balls</button>
       )}
-      {picked.length > 0 && <p className="hint about-ai">In lines marked AI, the AI found the words and code checked them against the ball.</p>}
+      {picked.length > 0 && <p className="hint about-ai">In lines marked AI, the AI chose part of the wording, and code checked the line against the ball.</p>}
     </section>
   );
 }

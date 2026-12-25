@@ -199,7 +199,7 @@ describe('asked of the live site', () => {
   const legal = balls.filter((b) => b.legal);
   it.each([`How many catches has ${fielder} taken?`, `${fielder} catches`, `catches by ${fielder}`, `${fielder} ne kitne catch pakde`, `did ${fielder} take a catch`, `has ${fielder} taken any catches`, `${fielder} catch`])(
     'one fielder: %s', (question) => {
-      expect(reply(question)).toBe(`${fielder} has taken 1 catch in the match so far.`);
+      expect(reply(question)).toBe(`${fielder} has taken 1 catch in the match so far: ${out[0]!.wicket!.batter}.`);
       expect(ballsBehind(guessMeaning(question), balls)).toEqual([out[0]]);
     });
   it.each(['Who opened the batting?', 'who are the openers', 'opening batters', 'Who opened for Mumbai?', 'opening kisne ki', 'who faced the first ball'])('%s', (question) =>

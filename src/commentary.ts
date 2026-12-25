@@ -150,9 +150,18 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(rotat\w+|swap\w*|chang\w+)( the)? (strike|ends)\b/i, (b) => runsRun(b) % 2 === 1],
   [/\boff strike\b/i, (b) => runsRun(b) % 2 === 1 && !b.overComplete],
   [/\boverstep\w*/i, (b) => b.extraType === 'noball'],
+  // The AI is told what happened, and may still say more than that, or the opposite.
+  [/\b(over|clear(s|ed)?|beyond)( the)? (ropes?|fence|boundary)\b|\bcarries all the way\b/i, (b) => b.batRuns === 6],
+  [/\b(along the (ground|grass|carpet)|bounces?)\b/i, (b) => b.batRuns !== 6 && !b.wicket],
+  [/\bin the air\b/i, (b) => b.batRuns === 6 || b.wicket?.kind === 'caught'],
+  [/\b([Ff]or|runs?|wants?) (a )?(second|third|more)\b|\b[Tt]urns? down\b/, (b) => b.batRuns === 2 || b.batRuns === 3], // no /i: More is a player
+  [/\b(misfields?|fumbl\w*|spills?|spilled|puts? (it|him) down|through his (legs|fingers)|lets? it (through|past|go through))\b/i, shotIs('leave')],
+  [/\b(stunner|screamer|blinder)\b/i, (b) => b.wicket?.kind !== 'caught'],
+  [/\b(surviv\w*|not out|reprieve|(second|another) (chance|life)|safe and sound|gets? away with it|close call)\b/i, () => false],
   // The data never says any of these.
   [/\b(div(e|es|ed|ing)|slid(e|es|ing)|sprawl\w*|leap(s|t|ing)?|juggl\w*|one-handed|width|late|again|another (wide|four|six|boundary|wicket|single|one|run|dot|yorker|short|full|good|drive|pull|cut|flick|sweep|bye|leg-bye|no-ball)|corner|points|appeals?|review(s|ed)?|final|slow(er)?)\b/i, () => false],
-  [/\bon the pads\b|\brocks? back\b|\b(fir|hurl)(es?|ing) (it |that |one )?in\b|\blos(es?|ing) (his|her|the) line\b/i, () => false],
+  [/\b(pads?|knee roll|glove|helmet|got a bat on|missing leg|across the line|for pace|plays on|loses his grip|loft\w*|second attempt|running catch|sent back|(first|second|third|fourth|best) of the (day|match|night|innings))\b/i, () => false],
+  [/\brocks? back\b|\b(fir|hurl)(es?|ing) (it |that |one )?in\b|\blos(es?|ing) (his|her|the) line\b/i, () => false],
   [/\b(steam|charge|thunder)(s|ing)? in\b|\b(brief|maximus|pierced)\b|\b(?!(to|on|after|re|awk)wards?\b)\w+wards?\b/i, () => false],
   [/\b(outside|wide of|down)( the)? (off|leg)\b|\bnew (batter|batsman|man)\b/i, () => false],
   [/\b((?<!good[- ])length|bouncer|full toss|slower ball|googly|swing|seam|spin|(off|leg|middle) stump|stump|edged?|edges|turf|flat)\b/i, () => false],
@@ -410,8 +419,9 @@ function ownWords(words: string, before: string, was: string, after: string): st
   return said.join(' ');
 }
 
-const VERB = /^(is|are|was|were|has|had|did|does|will|can|could|would|cannot|\w+n't)\b/i;
-const NOT_VERB = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look)\b/i;
+// "Is", "has" and the like, and "sends it", "comes off": words that need someone who does it.
+const VERB = /^(is|are|was|were|has|had|did|does|will|can|could|would|cannot|\w+n't|[a-z]*[^\Ws]s (it|him|his|her|them|the|an?|on|off|for|to|in|up|out|down|away|back|across|through|one|all|over|past|with|by))\b/i;
+const NOT_VERB = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look|\w+ing)\b/i;
 /**
  * Whether the new words can stand where the old ones stood. "Is on his way" is good English, and so is "You could hear
  * Rane hit that from the car park", but "You could hear Rane hit that is on his way" is not.
@@ -419,9 +429,10 @@ const NOT_VERB = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by
 function fits(before: string, was: string, said: string, names: string[]): boolean {
   if (!before || /[.!?] $/.test(before)) return !/^(is|are|was|were|has|had|did|does|will)\b/i.test(said) || said.endsWith('?');
   const last = before.trim().split(' ').at(-1)!;
+  if ((last === 'they' || last === 'can') && /^\w*[^\Ws]s\b/i.test(said)) return false; // "they walks back"
   if (last === 'is' || last === 'was') return !VERB.test(said) && !/^(he|she|it|they|we|you|that|this|there) /i.test(said);
   if (NOT_VERB.test(was)) return !VERB.test(said);
-  const needsVerb = ['he', 'it', 'they', 'who', ...names].includes(last);
+  const needsVerb = ['he', 'it', 'they', 'who', 'nobody', 'can', ...names].includes(last);
   return !needsVerb || !NOT_VERB.test(said);
 }
 

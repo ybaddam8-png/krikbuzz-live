@@ -90,7 +90,7 @@ const OVERS: [RegExp, (n: number[]) => Overs][] = [
 ];
 
 // Ways of saying "over" that do not pick out a part of the match.
-const NOT_A_PART = /\b(?:overs?\s+(?:are\s+|is\s+)?(?:left|remaining|bache)|remaining overs?|how many (?:more )?overs?|kitne overs?|(?:which|what|konsa|kaunsa) over|(?:biggest|most expensive|best|highest)(?: scoring)? over|(?:per|an|each|every) over|over was (?:the )?(?:biggest|most expensive))\b/g;
+const NOT_A_PART = /\b(?:overs?\s+(?:are\s+|is\s+)?(?:left|remaining|bache)|remaining overs?|how many (?:more )?overs?|kitne overs?|(?:which|what|konsa|kaunsa) over|(?:biggest|most expensive|best|highest|cheapest|tightest|most economical|lowest)(?: scoring)? over|(?:per|an|each|every) over|over was (?:the )?(?:biggest|most expensive))\b/g;
 
 /** The scope, and the question with those words taken out, so that "after six overs" is not about sixes. */
 export function readScope(question: string): { scope: Scope; rest: string } {
@@ -102,8 +102,8 @@ export function readScope(question: string): { scope: Scope; rest: string } {
     return found;
   };
 
-  if (take(/\b(?:first|1st|pehli|pahli) innings\b/)) scope.innings = 1;
-  if (take(/\b(?:second|2nd|dusri|doosri) innings\b/)) scope.innings = scope.innings ? 'all' : 2;
+  if (take(/\b(?:in (?:the )?)?(?:first|1st|pehli|pahli) innings\b/)) scope.innings = 1;
+  if (take(/\b(?:in (?:the )?)?(?:second|2nd|dusri|doosri) innings\b/)) scope.innings = scope.innings ? 'all' : 2;
   if (take(/\b(?:this|current|ongoing|present) innings\b/)) scope.innings = 'current';
   if (take(/\b(?:both|the two|two|dono) innings\b|\b(?:in the|in this|whole|entire|poore|pure) match\b|\bmatch mein\b/)) scope.innings = 'all';
   if (take(/\b(?:current|this|present) bowler(?:'s)?\b/)) scope.currentBowler = true;
@@ -117,7 +117,7 @@ export function readScope(question: string): { scope: Scope; rest: string } {
   const leftover = rest.replace(NOT_A_PART, ' ');
   // An over, a run of balls, or another innings that nothing above could place.
   if (/\bovers?\b/.test(leftover) && (scope.overs || /\b(in|during|mein|of|from|middle|death|final|between)\b|\d/.test(leftover))) scope.unreadable = true;
-  if (new RegExp(`\\b(?:last|previous|past|first|pichle|pehli)\\s+(?:${N}\\s+)balls?\\b|(?<!who faced (?:the )?)\\bfirst ball\\b|\\b\\d+\\.\\d\\b`).test(rest)) scope.unreadable = true;
+  if (new RegExp(`\\b(?:last|previous|past|first|pichle|pehli)\\s+(?:${N}\\s+)balls?\\b|(?<!(?:who faced|what was|what happened o(?:n|ff)) (?:the )?)\\bfirst ball\\b|\\b\\d+\\.\\d\\b`).test(rest)) scope.unreadable = true;
   if (/\b(?:last|previous|next|pichli) innings\b/.test(rest)) scope.unreadable = true;
   return { scope, rest: rest.replace(/\s+/g, ' ').trim() };
 }

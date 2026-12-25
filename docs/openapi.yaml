@@ -8,6 +8,7 @@ info:
     Live balls arrive on a WebSocket, which OpenAPI cannot describe: see API.md.
 servers:
   - url: http://localhost:8080
+security: [] # open to everyone, unless a route below asks for a token
 tags:
   - name: Auth
   - name: Match
@@ -222,7 +223,7 @@ paths:
               schema:
                 type: object
                 properties:
-                  row: { nullable: true, allOf: [{ $ref: '#/components/schemas/LeaderboardRow' }] }
+                  row: { type: object, nullable: true, allOf: [{ $ref: '#/components/schemas/LeaderboardRow' }] }
         '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
 
@@ -479,7 +480,7 @@ components:
               description: The next over open for guesses. `round` is there when it belongs to the next match
               properties: { innings: { type: integer }, over: { type: integer }, round: { type: integer } }
             scorecard: { type: array, items: { $ref: '#/components/schemas/InningsCard' } }
-            latestSummary: { nullable: true, allOf: [{ $ref: '#/components/schemas/InningsSummary' }] }
+            latestSummary: { type: object, nullable: true, allOf: [{ $ref: '#/components/schemas/InningsSummary' }] }
             lastResult: { type: string, nullable: true, description: How the match before this one ended }
 
     InningsCard:

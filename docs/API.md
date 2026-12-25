@@ -16,7 +16,7 @@ Every route and message shape is in [`openapi.yaml`](openapi.yaml). Paste it int
 - **An over cut short is scored on the runs it produced.** Guesses for overs that are never bowled earn 0.
 - **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts. The page opens on the match being played, which is `GET /leaderboard?match=current`.
 - **The chat limit counts blocked messages too**, so abuse cannot be used to flood the moderator.
-- **If the AI is down or no key is set, chat takes only simple cheers**, so nothing unchecked is posted. Commentary uses lines written by code, and Ask uses keywords.
+- **If the AI is down or no key is set, chat takes only simple cheers**, so nothing unchecked is posted. Commentary uses lines written by hand, and Ask uses keywords.
 - **The AI's commentary line is only about the ball.** The sentence after it, such as "The Hawks need 85 from 38 balls.", is worked out from the balls by `src/situation.ts` and sent as `situation`, so no figure in the feed comes from the AI.
 - **Ask covers the current match**, plus who won the one before. It needs no login, and counts overs from 1 as fans do. "His" means the one player in the last question or its answer, and Ask says so when it cannot tell. "Sixes in the match" counts both innings, while an over with no innings named means the current one. When it cannot keep to the over, innings or bowler asked about, it refuses.
 - **`POST /ask` also returns `balls`**, the `seq` of every ball behind the answer, so a fan can check it. `answer` is as the brief asks.

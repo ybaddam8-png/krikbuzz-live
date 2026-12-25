@@ -78,7 +78,7 @@ const QUESTIONS: [string[], (m: Seen) => Expected][] = [
     return [n ? amount(n, 'maiden over') : 'No maiden over'];
   }],
   ...([['runout', 'run out', ['Any run outs?', 'how many run outs', 'was anyone run out']], ['bowled', 'bowled', ['How many were bowled?', 'who has been bowled']],
-    ['lbw', 'lbw', ['Did anyone get lbw?', 'any lbws']], ['caught', 'caught', ['Who took a catch?', 'who took the catches', 'how many were caught']],
+    ['lbw', 'lbw', ['Did anyone get lbw?', 'any lbws']], ['caught', 'caught', ['Who took a catch?', 'who took the catches', 'how many were caught', 'how many caught']],
     ['stumped', 'stumped', ['any stumpings?', 'was anybody stumped']]] as const).map(([kind, word, forms]): (typeof QUESTIONS)[number] => [[...forms], (m) => {
     const out = m.all.filter((b) => b.wicket?.kind === kind);
     return out.length ? [amount(out.length, 'batter'), word, ...out.flatMap((b) => [b.wicket!.batter, b.wicket!.fielder ?? b.bowler])] : [new RegExp(`Nobody has been (?:out )?${word}`)];
@@ -115,6 +115,44 @@ const QUESTIONS: [string[], (m: Seen) => Expected][] = [
     const out = m.all.filter((b) => b.bowler === m.bowler && b.wicket !== null && b.wicket.kind !== 'runout');
     return [m.bowler, ...(out.length ? [amount(out.length, 'wicket'), ...out.map((b) => b.wicket!.batter)] : ['not taken a wicket'])];
   }],
+  // "Who was caught by Rao" was answered with what Rao had scored.
+  [['who was caught by BOWLER', 'who did BOWLER catch', 'BOWLER ne kisko catch kiya', 'how many catches has BOWLER taken'], (m) => {
+    const out = m.all.filter((b) => b.wicket?.kind === 'caught' && b.wicket.fielder === m.bowler);
+    return [`${m.bowler} has taken`, amount(out.length, 'catch', 'catches'), ...out.map((b) => b.wicket!.batter)];
+  }],
+  [['who was stumped by Reddy', 'who did Reddy stump'], (m) => {
+    const out = m.all.filter((b) => b.wicket?.kind === 'stumped' && b.wicket.fielder === 'Arjun Reddy');
+    return ['Arjun Reddy has made', amount(out.length, 'stumping'), ...out.map((b) => b.wicket!.batter)];
+  }],
+  [['who was run out by BOWLER'], (m) => {
+    const out = m.all.filter((b) => b.wicket?.kind === 'runout' && b.wicket.fielder === m.bowler);
+    return [`${m.bowler} has made`, amount(out.length, 'run-out'), ...out.map((b) => b.wicket!.batter)];
+  }],
+  [['longest partnership', 'which was the longest partnership'], (m) => {
+    const lengths = [1, 2].flatMap((innings) => {
+      const own = m.all.filter((b) => b.innings === innings);
+      const stands = [0];
+      for (const b of own) { if (b.extraType !== 'wide') stands[stands.length - 1]!++; if (b.wicket) stands.push(0); }
+      return stands;
+    });
+    return ['longest partnership', amount(Math.max(...lengths), 'ball')];
+  }],
+  [['how many balls since the last wicket', 'balls since the last wicket'], (m) => {
+    const at = m.all.findLastIndex((b) => b.wicket !== null);
+    return at < 0 ? ['No wicket has fallen'] : [m.all[at]!.wicket!.batter, new RegExp(`\\b(${count(m.all.slice(at + 1), (b) => b.legal) || 'No'}) legal balls? ha(s|ve) been bowled since`)];
+  }],
+  [['RR?', 'current RR', 'CRR'], (m) => {
+    const legal = count(m.now, (b) => b.legal);
+    return [`${m.batting} are scoring at ${(legal ? (total(m.now, (b) => b.totalRuns) * 6) / legal : 0).toFixed(2)}`];
+  }],
+  [["what's the equation", 'RRR?'], (m) => (m.state.target ? [amount(m.state.target - total(m.now, (b) => b.totalRuns), 'run'), 'required rate'] : ['no target yet'])],
+  [['cheapest over in the first innings', 'which over in the first innings had the fewest runs'], (m) => {
+    const first = m.all.filter((b) => b.innings === 1);
+    const whole = first.filter((b) => b.overComplete).map((end) => first.filter((b) => b.over === end.over));
+    return whole.length ? [amount(Math.min(...whole.map((over) => total(over, (b) => b.totalRuns))), 'run'), `of the ${m.state.teams[0].name} innings`] : ['No whole over'];
+  }],
+  [['how many not outs', 'how many are not out'], (m) => [m.state.striker, m.state.nonStriker].map((i) => m.state.teams[m.state.innings - 1]!.players[i]!)],
+  [['what was the first ball', 'what happened on the first ball of the match'], (m) => [`The first ball of the match was`, `${m.all[0]!.bowler} to ${m.all[0]!.striker}`, m.all[0]!.wicket ? 'was out' : amount(m.all[0]!.totalRuns, 'run')]],
   [['how many overs were bowled'], (m) => [`after ${oversOf(count(m.now, (b) => b.legal))} overs`]],
   [['was that a six', 'is it a wicket'], (m) => [`The last ball was ${m.all.at(-1)!.over}.${m.all.at(-1)!.ball}`]],
   [['who bowled the cheapest over'], (m) => (m.all.some((b) => b.overComplete) ? ['The cheapest over'] : ['No whole over'])],

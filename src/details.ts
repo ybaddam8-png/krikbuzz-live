@@ -46,15 +46,19 @@ function mostBoundaries(balls: BallEvent[]): Detail {
   return { answer: `${names[0]} has hit the most boundaries: ${top} (${count(fours, 'four')}, ${count(top - fours, 'six')}).`, balls: theirs };
 }
 
+/** How long ago a ball was. */
+function since(b: BallEvent, balls: BallEvent[]): string {
+  const after = balls.slice(balls.indexOf(b) + 1).filter((x) => x.legal).length;
+  return after ? `${count(after, 'legal ball')} ${after === 1 ? 'has' : 'have'} been bowled since.` : 'No legal ball has been bowled since.';
+}
+
 function lastBoundary(balls: BallEvent[], runs: 4 | 6 | undefined, first = false): Detail {
   const word = runs === 4 ? 'four' : runs === 6 ? 'six' : 'boundary';
   const hits = balls.filter((x) => (runs ? x.batRuns === runs : isBoundary(x)));
   const b = hits.at(first ? 0 : -1);
   if (!b) return { answer: `No ${word} has been hit yet.`, balls: [] };
-  const after = balls.slice(balls.indexOf(b) + 1).filter((x) => x.legal).length;
-  const since = after ? `${count(after, 'legal ball')} ${after === 1 ? 'has' : 'have'} been bowled since.` : 'No legal ball has been bowled since.';
   const what = word === 'boundary' ? `a ${b.batRuns === 4 ? 'four' : 'six'}, ` : '';
-  return { answer: `The ${first ? 'first' : 'last'} ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings${b.play ? `: ${describePlay(b)}` : ''}.${first ? '' : ` ${since}`}`, balls: [b] };
+  return { answer: `The ${first ? 'first' : 'last'} ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings${b.play ? `: ${describePlay(b)}` : ''}.${first ? '' : ` ${since(b, balls)}`}`, balls: [b] };
 }
 
 function overWithMostWickets(balls: BallEvent[]): Detail {
@@ -68,7 +72,8 @@ function overWithMostWickets(balls: BallEvent[]): Detail {
   return { answer: `Over ${over + 1} of the ${battingTeam} innings had the most wickets: ${top}, with ${bowler} bowling.${others}`, balls: first! };
 }
 
-function highestPartnership(balls: BallEvent[]): Detail {
+/** The pair that made the most runs together, or the one that faced the most balls. */
+function highestPartnership(balls: BallEvent[], by: 'runs' | 'balls'): Detail {
   const stands = [1, 2].flatMap((innings) => {
     const own = balls.filter((b) => b.innings === innings);
     let from = 0;
@@ -81,10 +86,10 @@ function highestPartnership(balls: BallEvent[]): Detail {
     });
   });
   if (!stands.length) return { answer: 'No ball has been bowled yet.', balls: [] };
-  const best = stands.reduce((a, b) => (b.runs > a.runs ? b : a));
-  const others = stands.filter((s) => s.runs === best.runs).length - 1;
+  const best = stands.reduce((a, b) => (b[by] > a[by] ? b : a));
+  const others = stands.filter((s) => s[by] === best[by]).length - 1;
   return {
-    answer: `The highest partnership is ${count(best.runs, 'run')} from ${count(best.balls, 'ball')}, by ${best.batters.join(' and ')} for ${best.part[0]!.battingTeam}.${others ? ` ${count(others, 'other pair')} matched it.` : ''}`,
+    answer: `The ${by === 'balls' ? 'longest' : 'highest'} partnership is ${count(best.runs, 'run')} from ${count(best.balls, 'ball')}, by ${best.batters.join(' and ')} for ${best.part[0]!.battingTeam}.${others ? ` ${count(others, 'other pair')} matched it.` : ''}`,
     balls: best.part,
   };
 }
@@ -185,14 +190,31 @@ function lastOut(balls: BallEvent[]): Detail {
   return out.wicket!.kind === 'caught' ? found : { ...found, answer: `The last wicket was not a catch. ${found.answer}` };
 }
 
+function sinceWicket(balls: BallEvent[]): Detail {
+  const out = balls.findLast((b) => b.wicket);
+  if (!out) return { answer: 'No wicket has fallen yet.', balls: [] };
+  return { answer: `${since(out, balls)} ${howOut(out.wicket!.batter, balls).answer}`, balls: [out] };
+}
+
+function firstBall(balls: BallEvent[], of: string): Detail {
+  const [b] = balls;
+  if (!b) return { answer: `No ball of the ${of} has been bowled yet.`, balls: [] };
+  const what = b.wicket ? `${b.wicket.batter} was out` : `${count(b.totalRuns, 'run')} came from it`;
+  return { answer: `The first ball of the ${of} was ${ballName(b)}, ${b.bowler} to ${b.striker}: ${what}.`, balls: [b] };
+}
+
 function lastCatch(balls: BallEvent[]): Detail {
   const out = balls.findLast((b) => b.wicket?.kind === 'caught');
   return out ? howOut(out.wicket!.batter, balls) : { answer: 'Nobody has taken a catch yet.', balls: [] };
 }
 
-function catches(name: string, balls: BallEvent[]): Detail {
-  const taken = balls.filter((b) => b.wicket?.kind === 'caught' && b.wicket.fielder === name);
-  return { answer: `${name} has taken ${taken.length ? count(taken.length, 'catch') : 'no catches'} in the match so far.`, balls: taken };
+const FIELDED = { caught: 'taken catch', stumped: 'made stumping', runout: 'made run-out' } as const;
+/** What a fielder has done in one way, and to whom. */
+function fielded(name: string, how: keyof typeof FIELDED, balls: BallEvent[]): Detail {
+  const out = balls.filter((b) => b.wicket?.kind === how && b.wicket.fielder === name);
+  const [did, what] = FIELDED[how].split(' ') as [string, string];
+  const who = out.length ? `: ${listed(out.map((b) => b.wicket!.batter))}` : '';
+  return { answer: `${name} has ${did} ${count(out.length, what).replace(/^0/, 'no')} in the match so far${who}.`, balls: out };
 }
 
 /** The two who began each innings with the bat, or the bowlers of its first over. */
@@ -319,7 +341,9 @@ export function detail(meaning: Meaning, balls: BallEvent[], player: string | nu
     case 'last_out': return lastOut(own);
     case 'last_catch': return lastCatch(own);
     case 'most_singles': return most(own.filter((b) => b.batRuns === 1), (b) => b.striker, 'singles', 'No single has been hit yet.');
-    case 'catches': return player ? catches(player, balls) : null;
+    case 'catches': return player ? fielded(player, meaning.how === 'stumped' || meaning.how === 'runout' ? meaning.how : 'caught', balls) : null;
+    case 'since_wicket': return sinceWicket(own);
+    case 'first_ball': return firstBall(own, meaning.team ? `${meaning.team} innings` : 'match');
     case 'openers': return openers(meaning.fielding ? bowled : own, meaning.fielding ?? false);
     case 'opening_stand': return openingStand(own);
     case 'most_faced': return mostBalls(own.filter((b) => b.extraType !== 'wide'), 'striker', 'faced the most balls', (n) => String(n));
@@ -339,7 +363,7 @@ export function detail(meaning: Meaning, balls: BallEvent[], player: string | nu
     case 'most_boundaries': return mostBoundaries(own);
     case 'last_boundary': return lastBoundary(own, meaning.runs, meaning.first);
     case 'over_wickets': return overWithMostWickets(own);
-    case 'highest_partnership': return highestPartnership(own);
+    case 'highest_partnership': return highestPartnership(own, meaning.measure === 'balls' ? 'balls' : 'runs');
     case 'milestone': return milestone(own, meaning.mark ?? 50);
     case 'fall_of_wickets': return fallOfWickets(latest);
     case 'ducks': return ducks(own);

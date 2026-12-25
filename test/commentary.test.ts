@@ -257,6 +257,28 @@ describe('grounding', () => {
     expect(fill('No-ball, and 1 run off the bat.', 'what a run', b), 'a line with nothing marked').toBeNull();
   });
 
+  it('refuses words that say more than the ball data, or the opposite', () => {
+    const four = { ...ball('single'), batRuns: 4, totalRuns: 4 };
+    const six = { ...ball('single'), batRuns: 6, totalRuns: 6 };
+    const caught = { ...ball('single'), batRuns: 0, totalRuns: 0, wicket: { kind: 'caught', batter: four.striker, fielder: 'Karthik Rao' } } as BallEvent;
+    for (const [b, line] of [
+      [six, `SIX! ${surname} hits it, and that is along the ground!`],
+      [four, `FOUR! ${surname} hits it, and that is miles over the rope!`],
+      [ball('single'), `One to ${surname}, and he gets away with it.`],
+      [ball('single'), `One to ${surname}, and the fielder fumbles it.`],
+      [ball('single'), `One to ${surname}, and he turns down the second.`],
+      [ball('single'), `One to ${surname}, up in the air and safe.`],
+      [caught, `OUT! ${surname} is caught by Rao, and he is given not out.`],
+      [caught, `OUT! ${surname} is caught by Rao, and what a stunner that is.`],
+      [caught, `OUT! ${surname} is caught by Rao, off the glove.`],
+    ] as const) expect(isGrounded(line, b), line).toBe(false);
+    for (const [b, line] of [
+      [six, `SIX! ${surname} hits it, and that is miles over the rope!`],
+      [four, `FOUR! ${surname} hits it along the ground, and what a stunner that is.`],
+      [caught, `OUT! It hangs in the air for an age, and ${surname} is caught.`],
+    ] as const) expect(isGrounded(line, b), line).toBe(true);
+  });
+
   it('takes out what the AI repeats of the line around its words, up to the whole line', () => {
     const b = { ...ball('single'), striker: 'Ishaan Rane' };
     for (const [line, words, whole] of [
@@ -281,13 +303,19 @@ describe('grounding', () => {
     expect(fill('FOUR! You could hear Rane hit that [from the car park].', 'is on his way', b)).toBeNull();
     expect(fill('FOUR! Rane [knows it].', 'he saw that early', b)).toBeNull();
     expect(fill('FOUR! Rane [knows it].', 'the best shot of all', b)).toBeNull();
+    expect(fill('FOUR! Rane [knows it].', 'loving every bit of it', b)).toBeNull();
     expect(fill('FOUR! From Rane, and that is [a beauty].', 'he hit a peach', b)).toBeNull();
     expect(fill('FOUR! From Rane, and that is [a beauty].', 'was a peach', b)).toBeNull();
+    expect(fill('FOUR! From Rane, and that is [a beauty].', 'comes off the middle', b)).toBeNull();
+    expect(fill('FOUR! You could hear Rane hit that [from the car park].', 'sends it past them', b)).toBeNull();
+    expect(fill('Rane hits it, and they [run anyway].', 'walks back', b)).toBeNull();
+    expect(fill('Rane hits it, and nobody [is chasing].', 'no chance', b)).toBeNull();
 
     expect(fill('FOUR! [Do not blink!] That is class from Rane.', 'did you see that?', b)).toBe('FOUR! Did you see that? That is class from Rane.');
     expect(fill('FOUR! You could hear Rane hit that [from the car park].', 'in the next town', b)).toBe('FOUR! You could hear Rane hit that in the next town.');
     expect(fill('FOUR! Rane [knows it].', 'is already smiling', b)).toBe('FOUR! Rane is already smiling.');
     expect(fill('FOUR! From Rane, and that is [a beauty].', 'that', b)).toBe('FOUR! From Rane, and that is that.');
+    expect(fill('Rane hits it, and they [run anyway].', 'cross in no time', b)).toBe('Rane hits it, and they cross in no time.');
   });
   it('takes the freshest line that is new and true, and none when the AI has only the old words or slips', () => {
     const single = ball('single');

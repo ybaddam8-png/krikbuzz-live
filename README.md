@@ -21,7 +21,7 @@ A live cricket match centre for the phone. A simulated match bowls a ball every 
 | Fan | `fan@krikbuzz.test` | `fan-demo-2026` |
 | Admin | `demo-admin@krikbuzz.test` | `admin-demo-2026` |
 
-These are public on purpose. The admin can bring the next ball early, and nobody can choose what it is:
+These are public on purpose. The admin can bring the next ball early, and nobody can choose what it is (this needs `jq`):
 
 ```bash
 SITE=http://localhost:8080
@@ -41,7 +41,7 @@ Everything here works on the live site, which needs only one server (G1 is prove
 | M3 Realtime | A returning fan joins first, then gets the missed balls, then the live ones. 30 minutes with 50 fans and 290 reconnects: none lost, none twice |
 | M4 Predictions | The guess and the ball lock the same row, so nobody gets in after the over starts |
 | M5 Fan chat | Rules first, then AI, then reports by fans. Abuse gets a 422 |
-| M6 Commentary | Code says what happened, the AI adds the colour in its own words, and code checks the whole line against the ball. A ball never waits for the AI: with no true line in time, a written one is shown. **AI** marks the lines the AI worded |
+| M6 Commentary | Every line starts from the ball data. The AI words part of it afresh, and code checks the whole line against the ball. A ball never waits for the AI: with no true line in time, a written one is shown. **AI** marks the lines the AI had a part in |
 | M6 Ask the match | The AI only sorts the question. Code counts the answer, and refuses what the balls do not hold |
 | M7 Mobile UI | Loading, empty, offline and error states, keyboard and screen reader, light and dark |
 | G1 Several servers | Redis pub/sub when `REDIS_URL` is set, tested with two servers |
@@ -74,10 +74,10 @@ Every push also runs a 50-fan load test and a browser check with an accessibilit
 
 | Used for | AI | How it was checked |
 |---|---|---|
-| Writing the code, 22 to 26 December | Claude Code | A failing test first for each fault, then every test, a load test and a browser check. [Each step, by date](docs/AI-USAGE.md) |
+| Writing the code, since 22 December | Claude Code | Tests for the faults found, then every test, a load test and a browser check on each push. [Each step, by date](docs/AI-USAGE.md) |
 | Commentary and innings summaries | Gemini 3.5 Flash-Lite | Code compares every line with the stored ball before a fan can see it |
 | Chat moderation | Gemini, then gpt-oss-120b on Groq | After about 120 attacks in five languages, which are now tests |
-| Sorting Ask questions | Gemini, then gpt-oss-120b on Groq | The AI writes no part of the answer. Over 20,000 questions about 20 matches, each counted twice |
+| Sorting Ask questions | Gemini, then gpt-oss-120b on Groq | The AI writes no part of the answer. The code that counts is tested on over 20,000 questions about 20 matches, each counted twice |
 
 ## Known limits
 
