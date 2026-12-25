@@ -1,7 +1,8 @@
 // Which part of the match a question is about. Code reads this, never the AI, so an answer
 // cannot quietly ignore "in over 5" or "this innings". What cannot be read is refused.
 
-export type Overs = { over: number | 'current' } | { first: number } | { last: number } | { from: number; to: number };
+// `soFar`: "in the powerplay" can be answered before it is over, but "after 6 overs" cannot.
+export type Overs = { over: number | 'current' } | { first: number; soFar?: true } | { last: number } | { from: number; to: number };
 
 export interface Scope {
   overs?: Overs;
@@ -62,10 +63,10 @@ const OVERS: [RegExp, (n: number[]) => Overs][] = [
   // "and" joins two ends only after "between": "over 1 and over 3" is not overs 1 to 3
   [new RegExp(`\\bbetween\\s+overs?\\s+${N}\\s+and\\s+(?:over\\s+)?${N}\\b`), ([a, b]) => ({ from: a!, to: b! })],
   [new RegExp(`\\b(?:last|previous|past|aakhri|pichle)\\s+(?:${N}\\s+)?(?:(?:complete|completed|full)\\s+)?overs?\\b`), ([n]) => ({ last: n ?? 1 })],
-  [new RegExp(`\\b(?:first|opening|pehle|shuru ke)\\s+${N}\\s+overs?\\b`), ([n]) => ({ first: n! })],
+  [new RegExp(`\\b(?:first|opening|pehle|shuru ke)\\s+${N}\\s+overs?\\b`), ([n]) => ({ first: n!, soFar: true })],
   [new RegExp(`\\b(?:after|at the end of|by the end of)\\s+(?:the\\s+)?(?:${N}\\s+overs?|overs?\\s+${N})\\b`), ([n]) => ({ first: n! })],
   [new RegExp(`\\b${N}\\s+overs?\\s+(?:ke\\s+)?baad\\b`), ([n]) => ({ first: n! })],
-  [/\bpower ?play\b/, () => ({ first: 6 })],
+  [/\bpower ?play\b/, () => ({ first: 6, soFar: true })],
   [/\b(?:this|current|ongoing|present) over\b/, () => ({ over: 'current' })],
   [new RegExp(`\\bover\\s+(?:number\\s+|no\\.?\\s+)?(\\d+|${NUMBERS.join('|')})\\b`), ([n]) => ({ over: n! })],
   [new RegExp(`\\b${NTH}\\s+over\\b`), ([n]) => ({ over: n! })],

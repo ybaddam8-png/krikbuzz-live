@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { answerFrom, ballsBehind, findPlayer, followUp, guessMeaning, NOT_HELD, readByCode, REFUSAL } from '../src/ask.js';
-import { applyBall, newMatch, type BallEvent, type WicketKind } from '../src/scoring.js';
+import { applyBall, newMatch, stateAfter, type BallEvent, type WicketKind } from '../src/scoring.js';
 import { nextDelivery, type Outcome } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
 
@@ -341,6 +341,29 @@ describe('small talk around a question changes nothing', () => {
 });
 
 // A phone writes a spoken name the common way, so none of these may need the AI.
+// Refused, or answered about something else, when 105,000 such questions were asked of simulated matches.
+describe("one player's runs, or the runs so far, in part of the match", () => {
+  const [first] = balls as [BallEvent];
+  const { striker: batter, bowler } = first;
+  const runs = (list: BallEvent[]) => list.reduce((n, b) => n + b.batRuns, 0);
+  const inOne = balls.filter((b) => b.over === 0);
+  it.each([
+    [`How many runs by ${batter} in over 1?`, `${batter} has scored ${runs(inOne.filter((b) => b.striker === batter))} runs in over 1 of the ${mum.name} innings.`],
+    [`how many runs did ${batter} score in the first 2 overs`, `${batter} has scored ${runs(balls.filter((b) => b.striker === batter && b.over < 2))} runs in overs 1 to 2 of the ${mum.name} innings.`],
+    [`runs off ${bowler} in over 1`, `${bowler} has conceded ${runs(inOne)} runs in over 1 of the ${mum.name} innings.`],
+    [`how many runs has ${bowler} conceded in the first innings`, `${bowler} has conceded ${runs(balls.filter((b) => b.bowler === bowler))} runs in the ${mum.name} innings.`],
+    ['runs scored in the first innings', reply('score in the first innings')],
+  ])('%s', (question, answer) => expect(reply(question)).toBe(answer));
+
+  it('counts a powerplay that is still going, but gives no score after overs that are not over', () => {
+    const early = balls.slice(0, 15);
+    const then = (question: string) => answerFrom(guessMeaning(question), stateAfter(state, early), early);
+    const total = early.reduce((n, b) => n + b.totalRuns, 0);
+    expect(then('How many runs in the powerplay?')).toBe(`There have been ${total} runs in overs 1 to 3 of the ${mum.name} innings so far.`);
+    expect(then('What was the score after 6 overs?')).toContain('no score after 6 yet');
+  });
+});
+
 describe('names spelled the common way', () => {
   it.each([
     ['verma', 'Manoj Varma'], ['sheikh', 'Farhan Shaikh'], ['shaik', 'Farhan Shaikh'], ['sheik', 'Farhan Shaikh'], ['gowda', 'Pranav Goud'], ['gaud', 'Pranav Goud'],

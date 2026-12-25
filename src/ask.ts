@@ -358,12 +358,15 @@ function readWords(asked: string): Meaning | null {
     return meaning(intent, { fielding: Boolean(team && taken) });
   };
 
+  // One player's runs in a part of the match, with the bat or as the bowler.
+  const runsOfOne = player && !subject && /\bruns?\b/.test(rest) && !WHO.test(rest) ? meaning('runs', conceded ? { bowler: player, team: null } : { player }) : null;
+
   if (scope.overs) {
     if (/\b(need|needs|needed|require|required|chahiye|will|rate|economy|partnership|last|latest|first)\b/.test(rest) || SUPERLATIVE.test(rest)) return refuse;
     if (subject === 'mixed') return refuse;
     if (WHO.test(rest) && subject !== 'wickets' && !(subject === null && /\bbowl/.test(rest))) return refuse;
     if (subject && !(subject === 'wickets' && /\bruns?\b/.test(rest))) return counted(subject);
-    return player ? refuse : meaning('runs');
+    return player && !runsOfOne ? refuse : runsOfOne ?? meaning('runs');
   }
   if (scope.currentBowler) {
     if (SUPERLATIVE.test(rest) || subject === 'mixed') return refuse;
@@ -372,6 +375,10 @@ function readWords(asked: string): Meaning | null {
   }
   const plain = subject && subject !== 'mixed' && !WHO.test(rest) && !SUPERLATIVE.test(rest) && !/\b(last|latest)\b/.test(rest) ? subject : null;
   if (plain && (scope.innings || ['boundaries', 'singles', 'doubles', 'free_hits', 'catches'].includes(plain))) return counted(plain);
+  if (scope.innings && !SUPERLATIVE.test(q) && !/\b(?:rate|need(?:s|ed)?|required?|chahiye|target|ball|last|balls|not|and|aur|to)\b/.test(rest)) {
+    if (runsOfOne) return runsOfOne;
+    if (!player && !subject && /\bruns?\b/.test(rest) && !WHO.test(rest) && !conceded) return meaning('score');
+  }
   if (plain && player && conceded && (plain === 'fours' || plain === 'sixes')) return counted(plain);
   if (plain && team && taken && plain !== 'dot_balls') return counted(plain);
 
@@ -553,10 +560,14 @@ export function withInnings(meaning: Meaning, s: MatchState): Meaning {
 }
 
 /** When only some overs are asked about, the runs in them are worked out by the answer made for that. */
-function shaped(meaning: Meaning): Meaning {
+function shaped(meaning: Meaning, balls: BallEvent[]): Meaning {
   const overs = meaning.scope?.overs;
   if (!overs || !['score', 'over', 'score_after', 'last_overs', 'runs'].includes(meaning.intent)) return meaning;
-  if (meaning.player || meaning.bowler) return { ...meaning, intent: 'unknown' };
+  if (meaning.player || meaning.bowler) return meaning.intent === 'runs' ? meaning : { ...meaning, intent: 'unknown' };
+  const last = balls.at(-1);
+  const isUnfinished = 'first' in overs && overs.soFar && last && !last.inningsComplete && last.over + (last.overComplete ? 1 : 0) < overs.first
+    && (!meaning.team || meaning.team === last.battingTeam);
+  if (isUnfinished) return { ...meaning, intent: 'runs' }; // "in the powerplay", asked during it
   if ('first' in overs) return { ...meaning, intent: 'score_after', over: overs.first };
   if ('last' in overs) return { ...meaning, intent: 'last_overs', over: overs.last };
   if ('over' in overs && overs.over !== 'current') return { ...meaning, intent: 'over', over: overs.over };
@@ -637,7 +648,7 @@ function countAnswer(meaning: Meaning, balls: BallEvent[], current: number): str
   const { hits, where, bowler, batter } = part;
   const { intent } = meaning;
   const word = COUNTED[intent]![0];
-  const n = intent === 'runs' ? runsIn(hits) : intent === 'extras' ? hits.reduce((t, b) => t + b.extraRuns, 0) : hits.length;
+  const n = intent === 'runs' ? hits.reduce((t, b) => t + (batter ? b.batRuns : bowler ? b.batRuns + (b.legal ? 0 : b.extraRuns) : b.totalRuns), 0) : intent === 'extras' ? hits.reduce((t, b) => t + b.extraRuns, 0) : hits.length;
   const some = n ? count(n, word) : `no ${count(0, word).slice(2)}`;
   let tail = '';
   if (intent === 'boundaries' && n) {
@@ -651,9 +662,9 @@ function countAnswer(meaning: Meaning, balls: BallEvent[], current: number): str
   }
   if (bowler) {
     if (['fours', 'sixes', 'boundaries'].includes(intent)) return `${bowler} has been hit for ${some} ${where}${tail}.`;
-    return `${bowler} has bowled ${some} ${where}.`;
+    return `${bowler} has ${intent === 'runs' ? 'conceded' : 'bowled'} ${some} ${where}.`;
   }
-  if (batter) return `${batter} has ${intent === 'dot_balls' ? 'faced' : 'hit'} ${some} ${where}${tail}.`;
+  if (batter) return `${batter} has ${intent === 'dot_balls' ? 'faced' : intent === 'runs' ? 'scored' : 'hit'} ${some} ${where}${tail}.`;
   return `${thereBe(n)} ${some} ${where}${tail}.`;
 }
 
@@ -668,7 +679,7 @@ const howOut = (out: BallEvent) => `${HOW_OUT[out.wicket!.kind]}${out.wicket!.fi
 export function ballsBehind(asked: Meaning, balls: BallEvent[], current?: number): BallEvent[] {
   const last = balls.at(-1);
   if (!last || asked.scope?.unreadable) return [];
-  const meaning = shaped(asked);
+  const meaning = shaped(asked, balls);
   const found = detail(meaning, balls, meaning.player && findPlayer(meaning.player), sides(meaning, balls).bowled);
   if (found) return found.balls;
   if (isPart(meaning)) {
@@ -769,7 +780,7 @@ export function answerFrom(asked: Meaning, s: MatchState, balls: BallEvent[], la
   const scope = asked.scope ?? {};
   if (scope.unreadable) return REFUSAL;
   if (asked.intent === 'unknown') return asked.notHeld ? NOT_HELD : REFUSAL;
-  let meaning = shaped(withInnings(asked, s));
+  let meaning = shaped(withInnings(asked, s), balls);
   if (scope.currentBowler && meaning.intent === 'player') {
     meaning = { ...meaning, player: balls.findLast((b) => b.innings === s.innings)?.bowler ?? null };
   }

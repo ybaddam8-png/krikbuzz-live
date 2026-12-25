@@ -20,7 +20,7 @@ A real-time cricket match centre. A simulator bowls a ball every 2.7 seconds, fo
 | Match rewind | Drag the slider on the Live tab, or step a ball at a time. The score, win chance, scorecard and graphs show the match as it stood then, and Ask answers from only the balls up to that point. "Back to live" returns |
 | Bonus: wicket push notifications | Tap "Wicket alerts" (the bell on a phone) on the Live tab. Uses Web Push, so alerts arrive with the app closed. On iPhone, add the app to the Home Screen first. An alert was received on a real phone on 23 Dec |
 | Blocked WebSockets | The score still loads and moves, marked "Delayed", by fetching new balls over plain web requests |
-| Match centre extras | Full scorecard (dismissals, strike rates, partnerships, fall of wickets), over-by-over view, run graphs, maiden overs, partnership and last wicket beside the score, batters and bowler at the end of each over, win chance, projected score, spoken commentary |
+| Match centre extras | Full scorecard (dismissals, strike rates, partnerships, fall of wickets), over-by-over view, run graphs, maiden overs, partnership and last wicket beside the score, batters and bowler at the end of each over, win chance, projected score, spoken commentary, the match situation after a ball, and fifties, hundreds, partnerships and five wickets called out |
 
 ## Proof for each item
 
@@ -154,7 +154,8 @@ az webapp config appsettings set -g krikbuzz -n "$APP" --settings GROQ_API_KEY="
 - **An over cut short is scored on the runs it produced.** Guesses for overs that are never bowled earn 0.
 - **The leaderboard adds up every match played under the same id**, so points survive when the demo restarts The page opens on the match being played, which is `GET /leaderboard?match=current`.
 - **The chat limit counts blocked messages too**, so abuse cannot be used to flood the moderator.
-- **If the AI is down or no key is set, chat takes only simple cheers**, so nothing unchecked is posted. Commentary uses templates, and Ask uses keywords.
+- **If the AI is down or no key is set, chat takes only simple cheers**, so nothing unchecked is posted. Commentary uses lines written by code, and Ask uses keywords.
+- **The AI's commentary line is only about the ball.** The sentence after it, such as "The Hawks need 85 from 38 balls.", is worked out from the balls by `src/situation.ts`, so no figure in the feed comes from the AI.
 - **Ask covers the current match**, plus who won the one before. It needs no login, and counts overs from 1 as fans do. "His" means the one player in the last question or its answer, and Ask says so when it cannot tell. "Sixes in the match" counts both innings, while an over with no innings named means the current one. When it cannot keep to the over, innings or bowler asked about, it refuses.
 - **`POST /ask` also returns `balls`**, the `seq` of every ball behind the answer, so a fan can check it. `answer` is as the brief asks.
 - **How other fans guessed is shown only for an over that has started**, so nobody can copy the crowd. `GET /api/matches/:id/predictions/split` takes no over number for that reason.
@@ -221,3 +222,5 @@ Only balls have a `seq`.
 | 25 Dec | Claude Code | Ask: a fielder's catches, the openers, who caught a wicket, most balls faced, singles, free hits, typing slips and everyday Telugu | 66 questions asked of the live site gave the list. Failing tests first, then about 60 look-alike questions, which found seven more wrong answers |
 | 25 Dec | Claude Code | Win chance never says 0% or 100% while the match is alive, and older chat messages show their day | A test with a nearly lost and a nearly won chase, and a look at both screens |
 | 25 Dec | Claude Code | A half-hourly check on GitHub that the live match is still moving | Ran the same script against the live site, and against an address that does not answer |
+| 25 Dec | Claude Code | Commentary tells the match situation: after the ball, code adds the runs needed, the batter's score, the partnership or the wicket's figures, and marks fifties and five wickets. New plain lines for when there is no AI line, and longer sentences asked of the AI | [`test/situation.test.ts`](test/situation.test.ts) compares every figure over 30 whole matches with the scorecard, and checks that a rewound match says nothing about later. The new prompt has to pass `scripts/try-commentary.sh` before it is deployed |
+| 25 Dec | Claude Code | Ask reads past small talk and typing slips, counts one player's runs in some overs, and an unfinished powerplay | [`test/ask-scale.test.ts`](test/ask-scale.test.ts) puts over 20,000 questions about 20 random matches and compares each answer with a separate count. Larger runs of 122,000 and 105,000 questions found the faults first |
