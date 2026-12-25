@@ -388,6 +388,40 @@ describe('how the match stands, and who is bowling', () => {
     expect(reply(`${mum.players.at(-1)} ke kitne over bache hain`)).toContain('will bowl in the next innings');
     expect(reply(`how many overs does ${hyd.players[0]} have left`)).toContain('is not one of the 5 bowlers');
   });
+  it('counts them in other words too, and says when there are none', () => {
+    const name = balls.find((ball) => ball.over === 1)!.bowler;
+    for (const question of [`how many overs are left for ${name}`, `does ${name} have any overs left`, `can ${name} bowl another over`, `has ${name} finished his overs`]) {
+      expect(reply(question), question).toBe(reply(`how many overs does ${name} have left`));
+    }
+  });
+  it('knows who "he" is when the question asks who is batting', () => {
+    const rate = (name: string) => ((runsOf(name) * 100) / faced(name)).toFixed(2);
+    const runsOf = (name: string) => balls.filter((b) => b.striker === name).reduce((n, b) => n + b.batRuns, 0);
+    const faced = (name: string) => balls.filter((b) => b.striker === name && b.extraType !== 'wide').length;
+    for (const question of ["who's batting and what's his strike rate", 'who is batting and how many has he scored', 'who is on strike and what is his strike rate']) {
+      expect(followUp(question, []), question).toBe(question);
+      const said = reply(question);
+      const pair = mum.players.filter((name) => said.includes(name));
+      expect(pair, said).toHaveLength(2);
+      for (const name of pair) expect(said).toContain(faced(name) ? `${name} has ${runsOf(name)} run${runsOf(name) === 1 ? '' : 's'} off ${faced(name)} ball${faced(name) === 1 ? '' : 's'} (strike rate ${rate(name)})` : `${name} has not faced a ball yet`);
+    }
+    const bowling = 'which bowler is bowling and what are his figures';
+    expect(followUp(bowling, [])).toBe(bowling);
+    expect(reply(bowling)).toBe(reply('how is the current bowler doing'));
+  });
+  it('counts the balls since the last boundary', () => {
+    const at = balls.findLastIndex((b) => b.batRuns >= 4);
+    const since = balls.slice(at + 1).filter((b) => b.legal).length;
+    for (const question of ['how many balls since the last boundary', 'how long since the last boundary', 'when was the last boundary']) {
+      expect(reply(question), question).toContain(since ? `${since} legal ball${since === 1 ? ' has' : 's have'} been bowled since.` : 'No legal ball has been bowled since.');
+    }
+    expect(reply('balls since last four')).toBe(reply('when was the last four'));
+  });
+  it('sets a batter against a bowler with what happened between them', () => {
+    const { striker, bowler } = balls[0]!;
+    const between = reply(`how many runs has ${striker} scored off ${bowler}`);
+    for (const question of [`${striker} aur ${bowler} ka muqabla`, `${bowler} vs ${striker}`]) expect(reply(question), question).toContain(between);
+  });
   it('knows who "he" is when the question names the bowler', () => {
     for (const question of ["who's bowling right now and how many has he gone for", 'who is bowling and what are his figures']) {
       expect(followUp(question, [])).toBe(question);

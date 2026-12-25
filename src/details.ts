@@ -51,8 +51,10 @@ function lastBoundary(balls: BallEvent[], runs: 4 | 6 | undefined, first = false
   const hits = balls.filter((x) => (runs ? x.batRuns === runs : isBoundary(x)));
   const b = hits.at(first ? 0 : -1);
   if (!b) return { answer: `No ${word} has been hit yet.`, balls: [] };
+  const after = balls.slice(balls.indexOf(b) + 1).filter((x) => x.legal).length;
+  const since = after ? `${count(after, 'legal ball')} ${after === 1 ? 'has' : 'have'} been bowled since.` : 'No legal ball has been bowled since.';
   const what = word === 'boundary' ? `a ${b.batRuns === 4 ? 'four' : 'six'}, ` : '';
-  return { answer: `The ${first ? 'first' : 'last'} ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings${b.play ? `: ${describePlay(b)}` : ''}.`, balls: [b] };
+  return { answer: `The ${first ? 'first' : 'last'} ${word} was ${what}hit by ${b.striker} off ${b.bowler} at ball ${ballName(b)} of the ${b.battingTeam} innings${b.play ? `: ${describePlay(b)}` : ''}.${first ? '' : ` ${since}`}`, balls: [b] };
 }
 
 function overWithMostWickets(balls: BallEvent[]): Detail {
@@ -114,7 +116,9 @@ function versus(one: string, other: string, measure: Measure | undefined, balls:
       const has = [bat && `${count(bat.runs, 'run')} off ${count(bat.balls, 'ball')}`, bowl && `${count(bowl.wickets, 'wicket')} for ${count(bowl.runs, 'run')} in ${bowl.overs} overs`].filter(Boolean);
       return has.length ? `${name} has ${has.join(', and ')}.` : `${name} has not batted or bowled yet.`;
     };
-    return { answer: `${all(one)} ${all(other)}`, balls: both };
+    // A batter and a bowler who have met: also what happened between them.
+    const met = ([[one, other], [other, one]] as const).filter(([batter, bowler]) => balls.some((b) => b.striker === batter && b.bowler === bowler));
+    return { answer: [all(one), all(other), ...met.map(([batter, bowler]) => matchup(batter, bowler, balls).answer)].join(' '), balls: both };
   }
   const isBowling = measure === 'wickets' || measure === 'economy';
   /** The words for a figure, and the figure as a number where a bigger one is better. */

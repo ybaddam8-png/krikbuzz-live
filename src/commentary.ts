@@ -194,6 +194,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(steam|charge|thunder)(s|ing)? in\b|\b(brief|maximus|pierced)\b|\b(?!(to|on|after|re|awk)wards?\b)\w+wards?\b/i, () => false],
   [/\b(outside|wide of|down)( the)? (off|leg)\b|\bnew (batter|batsman|man)\b/i, () => false],
   [/\b((?<!good[- ])length|bouncer|full toss|slower ball|googly|swing|seam|spin|(off|leg|middle) stump|stump|edged?|edges|turf|flat)\b/i, () => false],
+  [/\b(bad|poor|loose) (shot|ball|stroke)\b|\bstrike back\b/i, () => false],
   [/\b(swinging|spinning|seaming|nicks?|nicked|ski(er|ed)|err|tally|tramlines|mistim\w*|helpless|off the (toes|pads|hips?))\b/i, () => false],
   // The bowler is never the one who stops it, and does not bowl to a fielding place.
   [/\bbowler\b[^.,]*\b(mops?|fields?|collects?|gathers?|stops?|retrieves?|picks?|intercepts?|cleans?)\b/i, () => false],
@@ -213,7 +214,7 @@ export function isGrounded(line: string, b: BallEvent): boolean {
 }
 
 // Wording of a report and not of a voice. Read in the trials: "flicked for one", "driven to long on once", "resulting in a dot".
-const REPORT = /^(\w+! )?(Driv|Pull|Cutt|Flick|Sweep|Defend|Block|Turn|Watch|Push|Leav|Miss)ing\b|\b(result(s|ed|ing)?|region|outcome|dot ball)\b|\b(once|twice|dot|played|well)\.$|\b(ball|delivery|length|yorker) (is |gets )?(driven|flicked|swept|pulled|cut|defended|blocked|pushed|fielded|drive|once)\b/;
+const REPORT = /^(\w+! )?(Driv|Pull|Cutt|Flick|Sweep|Defend|Block|Turn|Watch|Push|Leav|Miss)ing\b|\b(result(s|ed|ing)?|region|outcome|dot ball)\b|\b(once|twice|dot|played|well)\.$|\b(ball|delivery|length|yorker) (is |gets )?(driven|flicked|swept|pulled|cut|defended|blocked|pushed|fielded|drive|once)\b|\bone (\w+ )?single\b|\bzero runs?\b|\bin the middle\b|\bfor the side\b|\b[Tt]he square fielder\b|\b[Tt]he (long (on|off)|mid-(on|off|wicket)|(fine|square) leg|third man|gully)(?=[.,]| (and|for|to|but|with|as|where|by|in)\b)/;
 
 /**
  * False for a line that is true but not worth reading: a stub ("Cut away."), one that sounds like a report,
@@ -318,13 +319,18 @@ function likeness(a: string, b: string): number {
   return both / (x.size + y.size - both || 1);
 }
 
-const opensWithName = (line: string) => NAME_PARTS.has(line.toLowerCase().match(/\p{L}+/u)?.[0] ?? '');
+/** The first word after "FOUR!" and the like. All names count as the same opening. */
+const opening = (line: string) => {
+  const word = line.replace(/^(FOUR|SIX|OUT)! /, '').toLowerCase().match(/\p{L}+/u)?.[0] ?? '';
+  return NAME_PARTS.has(word) ? 'a name' : word;
+};
 
 /** The line least like any of the recent ones, or null when there is none to choose from. */
-export function freshest(lines: string[], recent: string[]): string | null {
-  const named = recent.slice(-5).filter(opensWithName).length;
-  // One more opening name after several counts as much as a line that sounds the same.
-  const repeat = (line: string) => Math.max(0, ...recent.map((r) => likeness(line, r))) + (opensWithName(line) ? named / 5 : 0);
+export function freshest(lines: string[], heard: string[]): string | null {
+  const recent = heard.slice(-30);
+  const openings = recent.slice(-5).map(opening);
+  // The same opening after several like it counts as much as a line that sounds the same.
+  const repeat = (line: string) => (heard.includes(line) ? 1 : 0) + Math.max(0, ...recent.map((r) => likeness(line, r))) + openings.filter((word) => word === opening(line)).length / 5;
   return lines.toSorted((a, b) => repeat(a) - repeat(b))[0] ?? null;
 }
 
@@ -405,7 +411,7 @@ ${facts.join('\n') || 'none (return an empty list)'}`;
 
 /** The line a fan will read, out of the two the AI wrote. Null when neither is true and whole. */
 export const pickLine = (lines: string[], b: BallEvent, heard: string[]) =>
-  freshest(lines.filter((l) => isGrounded(l, b) && isWorthSaying(l, b)), heard.slice(-30));
+  freshest(lines.filter((l) => isGrounded(l, b) && isWorthSaying(l, b)), heard);
 
 export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
   let busy = false;

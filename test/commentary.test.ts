@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isWorthSaying, lookAhead, rowId, summarise, templateLine,
+  buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isWorthSaying, lookAhead, pickLine, rowId, summarise, templateLine,
 } from '../src/commentary.js';
 import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
@@ -233,6 +233,24 @@ describe('grounding', () => {
       expect(isGrounded(line, sweep), line).toBe(false);
     }
     for (const line of ['They rotate the strike with a neat sweep down to deep square leg.', 'The fielder at deep square leg keeps them to one.']) expect(isGrounded(line, sweep), line).toBe(true);
+  });
+  // From the verify thread's reading of 235 live lines on 25 Dec.
+  it('refuses stiff wording, an opinion of the shot and a claim about who has the strike', () => {
+    const drive = { ...ball('single'), play: { length: 'full', shot: 'drive', place: 'long off', fielder: TEAMS[1].players[3]! } } as BallEvent;
+    const good = (line: string) => isGrounded(line, drive) && isWorthSaying(line, drive);
+    for (const line of [`${surname} drives it to the long off for a single.`, 'They take one easy single after that drive.', 'Driven to long off for one single run.', 'They get the strike back by running a single.',
+      'That bad shot still brings them a single.', 'A quick single there for the side.', 'The square fielder keeps them to a single.', 'They meet in the middle after a quick single.']) {
+      expect(good(line), line).toBe(false);
+    }
+    for (const line of [`${surname} drives it to long off for a single.`, 'The long off fielder keeps them to just a single.', 'They stroll through for a comfortable single.']) expect(good(line), line).toBe(true);
+    expect(isWorthSaying('Rao stops it to keep them to zero runs.', ball('dot'))).toBe(false);
+  });
+  it('takes the other line when one was said long ago, and does not keep opening with the same word', () => {
+    const line = 'Good running between the wickets brings them the single.';
+    const other = 'Nothing much there, but they pick up the single.';
+    expect(pickLine([line, other], ball('single'), [line, ...Array<string>(80).fill('Tidy work, no run.')])).toBe(other);
+    const heard = ['They stroll through for the single.', 'They push hard and get it.', 'Tidy, and no run comes of it.'];
+    expect(freshest(['They come back quickly for one.', 'Off he goes for a quick one.'], heard)).toBe('Off he goes for a quick one.');
   });
   it('does not take the word "more" for the player More', () => {
     expect(isGrounded('Solid enough, and on we go once more.', ball('dot'))).toBe(true);
