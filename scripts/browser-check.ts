@@ -25,6 +25,30 @@ async function checkScreen(page: Page, what: string) {
 
 const tab = (page: Page, name: string) => page.locator('nav').getByRole('button', { name, exact: true }).click();
 
+/** Back from any tab returns to Live, and Back from Live leaves. A tab survives a refresh and can be shared as a link. */
+async function checkBack(page: Page, what: string) {
+  const isOn = (name: string) => page.locator('nav').getByRole('button', { name, exact: true }).and(page.locator('[aria-current="page"]')).waitFor({ timeout: 5000 });
+  await page.goto('about:blank');
+  await page.goto(url);
+  await tab(page, 'Ask');
+  await tab(page, 'Scorecard');
+  await page.reload();
+  await isOn('Scorecard');
+  await page.goBack();
+  await isOn('Live');
+  await page.goForward();
+  await isOn('Scorecard');
+  await tab(page, 'Live');
+  await isOn('Live');
+  await page.goBack();
+  if (page.url() !== 'about:blank') problems.push(`${what}: Back from Live does not leave, it goes to ${page.url()}`);
+  await page.goto(`${url}/#scorecard`);
+  await isOn('Scorecard');
+  await page.goto(`${url}/?a=1#nothing`);
+  await isOn('Live');
+  console.log(`checked ${what}`);
+}
+
 const problems: string[] = [];
 const browser = await chromium.launch();
 try {
@@ -82,6 +106,7 @@ try {
       await page.getByRole('group', { name: 'Scorecard view' }).getByRole('button', { name: view }).click();
       await checkScreen(page, `${name} ${view}`);
     }
+    await checkBack(page, `${name} Back button`);
   }
 
   // Some office and college networks block WebSockets. The score must still load and move.

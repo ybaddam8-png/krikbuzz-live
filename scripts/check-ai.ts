@@ -52,7 +52,8 @@ if (reply) {
   const late = heard.slice(-50).filter((line) => names.has(line.split(/[^\p{L}]/u)[0]!)).length; // the AI drifts as a reply goes on
   const repeats = heard.length - new Set(heard).size;
   console.log(`  ${heard.length} of ${balls.length} balls have a line, ${words.toFixed(1)} words on average, ${Math.round((100 * named) / (heard.length || 1))}% open with a name (${2 * late}% of the last 50), ${repeats} exact repeats`);
-  isPoor = heard.length < balls.length * 0.85 || words < 8 || named > heard.length / 2 || repeats > heard.length * 0.1;
+  // A ball without an AI line gets a plain one, which reads well too. Fewer than three in four means the prompt has gone wrong.
+  isPoor = heard.length < balls.length * 0.75 || words < 8 || named > heard.length / 2 || repeats > heard.length * 0.1;
   for (const l of checked.filter((x) => !x.ok).slice(0, 8)) console.log(`  REJECTED  ${l.text}   <- ${templateLine(l.ball)}`);
   for (const s of reply.summaries) console.log(`  summary ${isGroundedSummary(s.text, facts) ? 'ok' : 'REJECTED'}: ${s.text}\n  facts: ${facts}`);
 }

@@ -17,12 +17,11 @@ import { ThemeButton } from './ThemeButton.js';
 import { asOf, type Away, awayNews, lastMatchLine, tabTitle } from './feed.js';
 import { useMatch } from './useMatch.js';
 import { useReadAloud } from './useReadAloud.js';
+import { useView, VIEWS, type View } from './useView.js';
 import { useWicketAlerts } from './useWicketAlerts.js';
 import { useWide } from './useWide.js';
 
 const MATCH = 'demo';
-const VIEWS = ['Live', 'Play', 'Chat', 'Ask', 'Scorecard'] as const;
-type View = (typeof VIEWS)[number];
 
 const ICONS: Record<View, string> = {
   Live: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM6.3 4.9 4.9 3.5a12 12 0 0 0 0 17l1.4-1.4a10 10 0 0 1 0-14.2Zm11.4 0a10 10 0 0 1 0 14.2l1.4 1.4a12 12 0 0 0 0-17l-1.4 1.4Z',
@@ -35,12 +34,11 @@ const ICONS: Record<View, string> = {
 export function App() {
   const { balls, info, summary, lastResult, away, dismissAway, drill, testReconnect, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
   const wide = useWide();
-  const [view, setView] = useState<View>('Live');
   const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
   const [expired, setExpired] = useState(false);
   // On a laptop the chat sits beside the balls, so it has no tab of its own.
   const tabs = VIEWS.filter((v) => !(wide && v === 'Chat'));
-  const current = tabs.includes(view) ? view : 'Live';
+  const [current, setView] = useView(tabs);
   const last = balls.at(-1);
   const [at, setAt] = useState<number | null>(null); // the ball the fan has rewound to
   // Guessing and chat are about now, so only the other views go back in time.
@@ -55,7 +53,7 @@ export function App() {
   useEffect(() => { document.title = tabTitle(last, isLive); }, [last, isLive]);
 
   // A new tab starts at the top.
-  useLayoutEffect(() => { window.scrollTo(0, 0); }, [view]);
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, [current]);
 
   const isOffline = connection === 'failed';
 
