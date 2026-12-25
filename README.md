@@ -51,20 +51,25 @@ Everything here works on the live site, which needs only one server (G1 is prove
 
 ## Run it locally
 
-You need Node 22 and Postgres.
+You need Node 22 and Docker. Docker is only for the database.
 
 ```bash
-createdb krikbuzz
-cp .env.example .env   # then fill in the blank values
+docker run -d --name krikbuzz-db -p 5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=krikbuzz postgres:16
+# copy the settings, with a new random secret and admin password
+sed "s/^JWT_SECRET=$/&$(openssl rand -hex 32)/; s/^ADMIN_PASSWORD=$/&$(openssl rand -hex 12)/" .env.example > .env
 npm install
-npm run dev            # the server, on port 8080
-npm run dev:web        # in a second terminal: the web client, on the address Vite prints
+npm run build
+node --env-file=.env dist/index.js
 ```
 
-No AI key is needed: without one, commentary uses the written lines, chat takes only simple cheers, and Ask reads keywords.
+The whole site is now on http://localhost:8080, with the test logins above. With a Postgres of your own, leave out the first line, make an empty database and put its address in `.env`.
+
+No AI key is needed: without one, commentary uses the written lines, chat takes only simple cheers, and Ask reads keywords. A free Gemini key goes in `.env` as `GEMINI_API_KEY`.
+
+To change the code, run `npm run dev` for the server and `npm run dev:web` in a second terminal for the web client. Both reload when you save.
 
 ```bash
-createdb krikbuzz_test
+docker exec krikbuzz-db createdb -U postgres krikbuzz_test
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test npm test
 ```
 

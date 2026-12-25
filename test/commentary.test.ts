@@ -363,7 +363,7 @@ describe('grounding', () => {
     const heard = ['They stroll through for the single.', 'They push hard and get it.', 'Tidy, and no run comes of it.'];
     expect(freshest(['They come back quickly for one.', 'Off he goes for a quick one.'], heard)).toBe('Off he goes for a quick one.');
   });
-  // From a reading beside the best rival, 25 Dec: 428 of 445 of our live lines had 12 or 13 words, and 19 of 84 fours and sixes named nobody.
+  // A strict reading of the live feed on 25 Dec: 428 of 445 lines had 12 or 13 words, and 19 of 84 fours and sixes named nobody.
   it('names the batter on a four, a six and a wicket', () => {
     for (const [outcome, line] of [['four', 'FOUR! That was hit with precision and it races away.'], ['six', 'SIX! That is a big hit, right into the stands.'], ['wicket', 'OUT! He has to go, and that is a big moment.']] as const) {
       expect(isWorthSaying(line, ball(outcome)), line).toBe(false);

@@ -89,7 +89,7 @@ export function Play({ matchId, session, balls, last, oversPerInnings, pushed, p
               ))}
             </tbody>
           </table>
-        ) : board ? <p className="hint">Nobody has guessed in this match yet. Be the first.</p>
+        ) : board ? <p className="hint">No points yet. Guess the next over to go first.</p>
           : !failed && <p className="hint" role="status">Loading the leaderboard…</p>}
         {failed && (
           <p className="error" role="alert">The leaderboard didn't load. <button type="button" className="link" onClick={load}>Try again</button></p>

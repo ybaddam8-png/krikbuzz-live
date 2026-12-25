@@ -21,10 +21,10 @@ GitHub runs every test below on each push, then the 50-fan load test against the
 
 ## Run the tests
 
-The tests wipe their database, so its name must contain `test`.
+The tests wipe their database, so its name must contain `test`. This makes one in the database container [from the README](../README.md#run-it-locally).
 
 ```bash
-createdb krikbuzz_test
+docker exec krikbuzz-db createdb -U postgres krikbuzz_test
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/krikbuzz_test npm test
 ```
 
