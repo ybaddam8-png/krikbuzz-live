@@ -257,6 +257,23 @@ describe('grounding', () => {
     expect(fill('No-ball, and 1 run off the bat.', 'what a run', b), 'a line with nothing marked').toBeNull();
   });
 
+  it('takes out what the AI repeats of the line around its words, up to the whole line', () => {
+    const b = { ...ball('single'), striker: 'Ishaan Rane' };
+    for (const [line, words, whole] of [
+      ['Wide! Rane [is trying too hard there].', 'Wide! Rane needs to calm down.', 'Wide! Rane needs to calm down.'],
+      ['Wide! Rane [is trying too hard there].', 'Wide! Rane [needs to calm down].', 'Wide! Rane needs to calm down.'],
+      ['That was the one, and he [puts it away in style].', 'he cracks it', 'That was the one, and he cracks it.'],
+      ['FOUR! From Rane, and that is [a beauty].', 'that is a peach', 'FOUR! From Rane, and that is a peach.'],
+      ['Dead bat, and it [rolls away gently] to Rane at mid-off.', 'trickles off to', 'Dead bat, and it trickles off to Rane at mid-off.'],
+      ['[The door is shut], says Rane. Blocked neatly.', 'Nobody gets in, says Rane.', 'Nobody gets in, says Rane. Blocked neatly.'],
+      ['[A coach would love that.] Rane blocks it.', 'Straight out of the book. Rane blocks it.', 'Straight out of the book. Rane blocks it.'],
+      // The same word on both sides of a full stop is no repeat
+      ['[A coach would love that.] Rane blocks it.', 'Good stuff from Rane.', 'Good stuff from Rane. Rane blocks it.'],
+      ['Bat, ball, run. [No fuss at all.]', 'Run after run!', 'Bat, ball, run. Run after run!'],
+    ] as const) expect(fill(line, words, b)).toBe(whole);
+    expect(fill('Wide! Rane [is trying too hard there].', 'Wide! Rane is trying too hard there.', b)).toBeNull();
+  });
+
   it('puts words only where the same kind of words stood', () => {
     const b = { ...ball('single'), striker: 'Ishaan Rane' };
     // Read in the lines of a free model run here. Each is good English until it is put in the line.
@@ -264,8 +281,8 @@ describe('grounding', () => {
     expect(fill('FOUR! You could hear Rane hit that [from the car park].', 'is on his way', b)).toBeNull();
     expect(fill('FOUR! Rane [knows it].', 'he saw that early', b)).toBeNull();
     expect(fill('FOUR! Rane [knows it].', 'the best shot of all', b)).toBeNull();
-    expect(fill('FOUR! From Rane, and that is [a beauty].', 'that is a peach', b)).toBeNull();
-    expect(fill('FOUR! From Rane, and that is [a beauty].', 'is a peach', b)).toBeNull();
+    expect(fill('FOUR! From Rane, and that is [a beauty].', 'he hit a peach', b)).toBeNull();
+    expect(fill('FOUR! From Rane, and that is [a beauty].', 'was a peach', b)).toBeNull();
 
     expect(fill('FOUR! [Do not blink!] That is class from Rane.', 'did you see that?', b)).toBe('FOUR! Did you see that? That is class from Rane.');
     expect(fill('FOUR! You could hear Rane hit that [from the car park].', 'in the next town', b)).toBe('FOUR! You could hear Rane hit that in the next town.');

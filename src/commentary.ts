@@ -373,8 +373,8 @@ export function buildPrompt(balls: BallEvent[], given: Given[], summaries: Map<n
 
 - Each of the three must drop into the line exactly where the brackets are, so that the whole line sounds natural when it is said aloud. Say the whole line to yourself with your words in it.
 - Talk the way friends talk about cricket: short, lively, sometimes funny. Never a word from a report, such as "commendable", "secures" or "swiftly".
-- All three must be true of that ball. They must differ from the words in the brackets and from each other: fans have heard the words in the brackets many times.
-- Add no new fact: no number, no name that is not in the row, nothing about other balls or the match, and nothing about swing, spin, an edge, footwork, pads, speed or the crowd.
+- All three must be new. Never give back the words in the brackets, because fans have heard them many times. The three must differ from each other too.
+- All three must be true of that ball. Add no new fact: no number, no name that is not in the row, nothing about other balls or the match, and nothing about swing, spin, an edge, footwork, pads, speed or the crowd.
 
 Examples:
 ${EXAMPLES.map((e) => `${rowOf(e.b, e.given)}\nbecomes\n  line: ${JSON.stringify(e.ways[0])}\n  other: ${JSON.stringify(e.ways[1])}`).join('\n\n')}
@@ -392,6 +392,24 @@ ${facts.join('\n') || 'none (return an empty list)'}`;
 }
 
 const spoken = (line: string) => line.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).join(' ');
+/**
+ * The AI's words without the parts of the line around them. It is asked for a few words, and now and then gives one
+ * too many ("and he [he cracks it]") or the whole line. Across a full stop only the whole part counts as a repeat.
+ */
+function ownWords(words: string, before: string, was: string, after: string): string {
+  let said = words.split(' ');
+  const same = (a: string[], b: string[]) => spoken(a.join(' ')) === spoken(b.join(' '));
+  const left = before.split(' ').filter(spoken);
+  for (let n = left.length; n > 0; n = /[.!?] $/.test(before) ? 0 : n - 1) {
+    if (same(left.slice(-n), said.slice(0, n))) { said = said.slice(n); break; }
+  }
+  const right = after.split(' ').filter(spoken);
+  for (let n = right.length; n > 0; n = /[.!?]$/.test(was) || /^[.!?]/.test(after) ? 0 : n - 1) {
+    if (same(right.slice(0, n), said.slice(-n))) { said = said.slice(0, -n); break; }
+  }
+  return said.join(' ');
+}
+
 const VERB = /^(is|are|was|were|has|had|did|does|will|can|could|would|cannot|\w+n't)\b/i;
 const NOT_VERB = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look)\b/i;
 /**
@@ -413,7 +431,7 @@ function fits(before: string, was: string, said: string, names: string[]): boole
  */
 export function fill(line: string, words: string, b: BallEvent): string | null {
   const [, before = '', was = '', after = ''] = /^(.*)\[(.+)\](.*)$/.exec(line) ?? [];
-  let said = words.trim().replace(/^["'[]+|["'\]]+$/g, '');
+  let said = ownWords(words.replace(/[[\]"]/g, '').trim().replace(/^'+|'+$/g, ''), before, was, after);
   if (!was || !spoken(said) || spoken(said) === spoken(was)) return null;
   const end = /[.!?]$/.exec(was)?.[0];
   if (!end) said = said.replace(/[.!?,;]+$/, '');

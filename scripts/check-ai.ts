@@ -1,6 +1,7 @@
 // Tries the real Gemini key on all three AI jobs. It uses 8 calls of the daily free quota.
 // Usage: GEMINI_API_KEY=... npx tsx scripts/check-ai.ts
-// With "commentary" at the end it makes one call, prints the lines a fan would read, and fails if they are poor.
+// With "commentary" at the end it asks for one batch, prints the lines a fan would read, and fails if they are poor.
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createModerator } from '../src/chat.js';
 import { buildPrompt, isGroundedSummary, linesFrom, linesToReword, lookAhead, pickLine, Reply, rowId, summarise, templateLine } from '../src/commentary.js';
 import { createAsker } from '../src/ask.js';
@@ -8,13 +9,14 @@ import { createGemini, type Llm } from '../src/llm.js';
 import { newMatch } from '../src/scoring.js';
 import { TEAMS } from '../src/teams.js';
 import type pg from 'pg';
+import type { z } from 'zod';
 
 const key = process.env.GEMINI_API_KEY;
 if (!key) throw new Error('Set GEMINI_API_KEY first');
 const gemini = createGemini(key);
 // Print real errors here, because the app itself hides them behind its fallbacks.
 let failures = 0;
-let isPoor = true;
+let isPoor = false;
 const llm: Llm = {
   async json(...args) {
     try { return await gemini.json(...args); } catch (err) {
@@ -33,7 +35,12 @@ const facts = (() => { const s = summarise(balls.slice(0, end + 1)); return [s.t
 console.log('COMMENTARY');
 const began = Date.now();
 const given = await linesToReword(balls, []);
-const reply = await llm.json('commentary', buildPrompt(balls, given, new Map([[end, facts]])), Reply, 150_000).catch(() => null);
+let reply: z.infer<typeof Reply> | null = null;
+for (const wait of [0, 30_000, 60_000]) { // Google is often busy for a minute
+  await sleep(wait);
+  reply = await llm.json('commentary', buildPrompt(balls, given, new Map([[end, facts]])), Reply, 150_000).catch(() => null);
+  if (reply) break;
+}
 if (reply) {
   const ways = new Map(reply.lines.map((l) => [l.n, [l.line, l.other]]));
   const made = balls.flatMap((b, i) => linesFrom(ways.get(rowId(i)) ?? [], given[i]!, b));
@@ -54,7 +61,8 @@ if (reply) {
 }
 
 if (process.argv[2] === 'commentary') {
-  console.log(failures ? 'The AI did not answer. Try again in a few minutes.' : isPoor ? 'POOR: do not deploy this commentary' : 'GOOD: the commentary is ready to deploy');
+  // No answer does not stop a deploy: the app keeps asking all day, and fans get the written lines until then.
+  console.log(!reply ? 'NO ANSWER: the AI is busy now, and the written lines take its place until it answers' : isPoor ? 'POOR: do not deploy this commentary' : 'GOOD: the commentary is ready to deploy');
   process.exit(isPoor ? 1 : 0);
 }
 

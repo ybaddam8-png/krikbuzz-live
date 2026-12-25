@@ -5,6 +5,8 @@ scripts/azure-setup.sh centralindia   # once; use a region your subscription all
 scripts/azure-deploy.sh               # every time you want to ship
 ```
 
+The second script first asks the real AI for 200 balls of commentary and stops if they are poor. Then it builds, deploys and watches the live site, because Azure sometimes says 502 about a deploy that does go live. It ends with `DEPLOYED` or `NOT DEPLOYED`.
+
 Optional, once: the backup AI. Make a free key at https://console.groq.com/keys (no card), then check it and hand it to the app. The key is asked for without being shown.
 
 ```bash
