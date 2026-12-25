@@ -38,13 +38,15 @@ export async function bowl(
     if (!rows[0]) return null;
     const { state, seed } = rows[0];
     const { event, next } = nextBall(state, matchId, seed, forced);
-    const { rows: innings } = await tx.query<{ event: LiveBall }>(
-      'SELECT event FROM balls WHERE match_id = $1 AND round = $2 AND innings = $3 ORDER BY seq', [matchId, event.round, event.innings]);
-    const before = innings.map((r) => r.event);
+    // This innings for the match situation, and at least the last 60 balls so that a line does not come back too soon.
+    const { rows: before } = await tx.query<{ event: LiveBall }>(
+      'SELECT event FROM balls WHERE match_id = $1 AND (seq >= $2 - 60 OR (round = $3 AND innings = $4)) ORDER BY seq',
+      [matchId, event.seq, event.round, event.innings]);
+    const innings = before.map((r) => r.event).filter((b) => b.round === event.round && b.innings === event.innings);
     const ball: LiveBall = {
       ...event,
-      ...(await commentaryFor(tx, event, before.map((b) => b.commentary))),
-      situation: situations([...before, event], state.oversPerInnings).get(event.seq) ?? null,
+      ...(await commentaryFor(tx, event, before.map((r) => r.event.commentary))),
+      situation: situations([...innings, event], state.oversPerInnings).get(event.seq) ?? null,
       at: Math.max(Date.now(), dueAt),
     };
     await tx.query('INSERT INTO balls (match_id, seq, round, innings, event) VALUES ($1, $2, $3, $4, $5)',

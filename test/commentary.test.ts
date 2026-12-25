@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isReworded, isWorthSaying, linesToReword, lookAhead, pickLine, rowId, summarise, templateLine,
 } from '../src/commentary.js';
-import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
+import { ballsSince, bowl, getMatch, seedDemoMatch, type LiveBall } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
 import { nextDelivery } from '../src/simulator.js';
 import { situations } from '../src/situation.js';
@@ -439,6 +439,15 @@ describe('planner', () => {
       await createPlanner(pool, answering(say), 'demo')();
       expect(await sources()).toEqual(Array(10).fill(source));
     }
+  });
+  // Found on a private copy: 24 of 25 early repeats came just after an innings or a match had begun.
+  it('remembers what was said before the innings break', async () => {
+    const shape = (b: LiveBall) => [b.striker, b.bowler, b.play!.fielder, b.wicket?.batter].reduce<string>((text, name) => (name ? text.replaceAll(name.split(' ').at(-1)!, '*') : text), b.commentary);
+    await pool.query("UPDATE matches SET seed = 'breaks'");
+    for (let i = 0; i < 150; i++) await bowl(pool, 'demo', 99);
+    const said = (await ballsSince(pool, 'demo', 0)).filter((b) => b.extraType === null && !b.wicket);
+    const repeats = said.filter((b, i) => said.slice(Math.max(0, i - 10), i).some((x) => shape(x) === shape(b)));
+    expect(repeats.map((b) => b.commentary)).toEqual([]);
   });
   it('sends the match situation with every ball that has one, worked out from the balls', async () => {
     for (let i = 0; i < 60; i++) await bowl(pool, 'demo', 99);

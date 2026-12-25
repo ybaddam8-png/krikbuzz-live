@@ -159,6 +159,12 @@ describe('the match situation after a ball', () => {
     }
   });
 
+  it('leaves out the rate they need when the chase is easy', () => {
+    const rates = matches.flatMap((m) => [...situations(m, 20).values()]).flatMap((text) => /^(?:They need|The rate they need is) (\d+\.\d)/.exec(text)?.[1] ?? []).map(Number);
+    expect(rates.length).toBeGreaterThan(20);
+    expect(Math.min(...rates)).toBeGreaterThanOrEqual(5);
+  });
+
   it('reads the same worked out from one innings alone, as the server does', () => {
     const [balls] = matches as [BallEvent[]];
     const chase = balls.filter((b) => b.innings === 2);

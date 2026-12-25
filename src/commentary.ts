@@ -236,7 +236,7 @@ async function prepared(tx: pg.PoolClient, matchId: string, seq: number, kind: '
   return row?.line ?? null;
 }
 
-/** `heard` is what was said earlier in the innings, so that a written line is not one of those. */
+/** `heard` is what was said on the balls before, so that a written line is not one of those. */
 export async function commentaryFor(tx: pg.PoolClient, b: BallEvent, heard: string[]) {
   const line = await prepared(tx, b.matchId, b.seq, 'ball', ballFacts(b));
   return { commentary: line ?? templateLine(b, heard), commentarySource: line ? ('ai' as const) : ('template' as const) };

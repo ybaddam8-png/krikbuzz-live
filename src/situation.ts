@@ -90,7 +90,8 @@ export function situations(balls: BallEvent[], oversPerInnings: number): Map<num
       ['bowling', bowler.balls >= 6 && bowler.runs >= bowler.balls * 2, `${by} has gone for ${bowler.runs} in ${bowler.balls} balls.`],
       ['wait', s.sinceBoundary >= 15, `No boundary for ${s.sinceBoundary} balls now.`],
       ['rate', !b.score.target && s.legal >= 12, `${capital(team)} are going at ${perOver(b.score.runs, s.legal)} an over.`, `The run rate is ${perOver(b.score.runs, s.legal)}.`],
-      ['asked', chasing && left >= 12, `They need ${perOver(need, left)} an over from here.`, `The rate they need is ${perOver(need, left)}.`],
+      ['asked', chasing && left >= 12 && need * 6 >= left * 5, // a rate under 5 is an easy chase, and sounds silly
+        `They need ${perOver(need, left)} an over from here.`, `The rate they need is ${perOver(need, left)}.`],
       ['score', b.totalRuns, `${capital(team)} are ${score}.`, `That makes it ${score}.`],
     ];
     const when = (kind: string) => s.last.get(kind) ?? -Infinity;
