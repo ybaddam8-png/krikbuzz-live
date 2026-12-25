@@ -47,8 +47,8 @@ export function BallFeed({ balls, page, freshSeq, aloud, alerts }: {
                 <span className={`mark ${mark.tone}`}><span aria-hidden>{mark.short}</span><span className="sr">{mark.words}</span></span>
                 <p>
                   <span className="who">{b.bowler} to {b.striker}</span>
-                  {/* A template line starts with "bowler to batter: ", which is already shown above. */}
-                  <span className="said">{b.commentarySource === 'ai' ? b.commentary : b.commentary?.split(': ')[1] ?? mark.words} {(b.wicket || !reached.has(b.seq)) && b.situation}</span>
+                  {/* Balls stored before 25 December may start with "bowler to batter: ", which is already shown above. */}
+                  <span className="said">{b.commentarySource === 'ai' ? b.commentary : b.commentary.split(': ').at(-1)} {(b.wicket || !reached.has(b.seq)) && b.situation}</span>
                   {reached.has(b.seq) && <strong className="reached">{reached.get(b.seq)}</strong>}
                 </p>
               </li>

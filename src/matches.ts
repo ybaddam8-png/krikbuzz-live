@@ -38,7 +38,15 @@ export async function bowl(
     if (!rows[0]) return null;
     const { state, seed } = rows[0];
     const { event, next } = nextBall(state, matchId, seed, forced);
-    const ball: LiveBall = { ...event, ...(await commentaryFor(tx, event)), situation: await situationAt(tx, event, state.oversPerInnings), at: Math.max(Date.now(), dueAt) };
+    const { rows: innings } = await tx.query<{ event: LiveBall }>(
+      'SELECT event FROM balls WHERE match_id = $1 AND round = $2 AND innings = $3 ORDER BY seq', [matchId, event.round, event.innings]);
+    const before = innings.map((r) => r.event);
+    const ball: LiveBall = {
+      ...event,
+      ...(await commentaryFor(tx, event, before.map((b) => b.commentary))),
+      situation: situations([...before, event], state.oversPerInnings).get(event.seq) ?? null,
+      at: Math.max(Date.now(), dueAt),
+    };
     await tx.query('INSERT INTO balls (match_id, seq, round, innings, event) VALUES ($1, $2, $3, $4, $5)',
       [matchId, event.seq, event.round, event.innings, ball]);
     await tx.query('UPDATE matches SET state = $2 WHERE id = $1', [matchId, next]);
@@ -54,13 +62,6 @@ export async function bowl(
     while (Date.now() < ball.at) await sleep(ball.at - Date.now());
     return ball;
   });
-}
-
-/** Counted from the balls of this innings. The new ball is not saved yet, so it is added here. */
-async function situationAt(tx: pg.PoolClient, b: BallEvent, oversPerInnings: number): Promise<string | null> {
-  const { rows } = await tx.query<{ event: BallEvent }>(
-    'SELECT event FROM balls WHERE match_id = $1 AND round = $2 AND innings = $3 ORDER BY seq', [b.matchId, b.round, b.innings]);
-  return situations([...rows.map((r) => r.event), b], oversPerInnings).get(b.seq) ?? null;
 }
 
 export async function ballsSince(pool: pg.Pool, matchId: string, since: number): Promise<LiveBall[]> {

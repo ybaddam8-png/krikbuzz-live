@@ -49,7 +49,7 @@ describe('the match situation after a ball', () => {
   const ofBatter = (balls: BallEvent[], name: string) => buildScorecard(balls).batting.find((b) => b.name.endsWith(` ${name}`))!;
 
   it('says only figures that a separate scorecard gives', () => {
-    const checked = { need: 0, gone: 0, batter: 0, wickets: 0, stand: 0 };
+    const checked = { need: 0, gone: 0, batter: 0, wickets: 0, stand: 0, score: 0, rate: 0, asked: 0, hits: 0, extras: 0, bowler: 0, bowling: 0, start: 0 };
     for (const balls of matches) {
       const said = situations(balls, 20);
       for (const [i, b] of balls.entries()) {
@@ -61,6 +61,8 @@ describe('the match situation after a ball', () => {
           expect([Number(need[1]), Number(need[2])], text).toEqual([b.score.target! - b.score.runs, 120 - innings.filter((x) => x.legal).length]);
         }
         const gone = /^(\S+) goes for (\d+) off (\d+) balls?, and the \S+ are (\d+) for (\d+)\.$/.exec(text);
+        const oneOrNone = /^(\S+) goes (without scoring|for just 1), and/.exec(text);
+        if (oneOrNone) expect(ofBatter(innings, oneOrNone[1]!).runs, text).toBe(oneOrNone[2] === 'for just 1' ? 1 : 0);
         if (gone) {
           checked.gone++;
           const card = ofBatter(innings, gone[1]!);
@@ -77,6 +79,49 @@ describe('the match situation after a ball', () => {
           checked.wickets++;
           expect(buildScorecard(innings).bowling.find((x) => x.name.endsWith(` ${wickets[2]}`))!.wickets, text).toBe(Number(wickets[1]));
         }
+        const score = /(?:are|makes it) (\d+) (?:for (\d+)|without loss)\.$/.exec(text);
+        if (score) {
+          checked.score++;
+          expect([Number(score[1]), Number(score[2] ?? 0)], text).toEqual([b.score.runs, b.score.wickets]);
+        }
+        const legal = innings.filter((x) => x.legal).length;
+        const rate = /(?:going at|run rate is) ([\d.]+?)(?: an over)?\.$/.exec(text);
+        if (rate) {
+          checked.rate++;
+          expect(Math.abs(Number(rate[1]) - b.score.runRate), text).toBeLessThan(0.06);
+        }
+        const asked = /^(?:They need|The rate they need is) ([\d]+\.\d)/.exec(text);
+        if (asked) {
+          checked.asked++;
+          expect(Math.abs(Number(asked[1]) - (b.score.target! - b.score.runs) / ((120 - legal) / 6)), text).toBeLessThan(0.06);
+        }
+        const hits = /^That is the (\w+) (six|four) for (\S+)\.$/.exec(text);
+        if (hits) {
+          checked.hits++;
+          const card = ofBatter(innings, hits[3]!);
+          expect(['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][hits[2] === 'six' ? card.sixes : card.fours], text).toBe(hits[1]);
+        }
+        const extras = /^That is (\d+) extras/.exec(text);
+        if (extras) {
+          checked.extras++;
+          expect(buildScorecard(innings).extras, text).toBe(Number(extras[1]));
+        }
+        const start = /^(\S+) is (?:up and running|off the mark)\.$/.exec(text);
+        if (start) {
+          checked.start++;
+          expect(ofBatter(innings, start[1]!).runs, text).toBe(b.batRuns);
+        }
+        const figures = /^(\S+) has (\d+) wickets? for (\d+) runs?\.$/.exec(text);
+        if (figures) {
+          checked.bowler++;
+          expect(buildScorecard(innings).bowling.find((x) => x.name.endsWith(` ${figures[1]}`)), text).toMatchObject({ wickets: Number(figures[2]), runs: Number(figures[3]) });
+        }
+        const bowling = /(\d+) (?:from|in) (\d+) balls(?: by \S+)?\.$/.exec(/^Only|tight|gone for/.test(text) ? text : '');
+        if (bowling) {
+          checked.bowling++;
+          const card = buildScorecard(innings).bowling.find((x) => x.name === b.bowler)!;
+          expect(bowling.slice(1).map(Number), text).toEqual([card.runs, innings.filter((x) => x.bowler === b.bowler && x.legal).length]);
+        }
         const stand = /^These two have put on (\d+) from (\d+) balls\.$/.exec(text);
         if (stand) {
           checked.stand++;
@@ -88,7 +133,7 @@ describe('the match situation after a ball', () => {
     for (const [kind, n] of Object.entries(checked)) expect(n, kind).toBeGreaterThan(20);
   });
 
-  it('speaks on every wicket, on most boundaries, and leaves many quiet balls alone', () => {
+  it('speaks on every wicket, on nearly every boundary, and on about three balls in four', () => {
     const balls = matches.flat();
     const said = new Map(matches.flatMap((m, i) => [...situations(m, 20)].map(([seq, text]) => [`${i}.${seq}`, text] as const)));
     const share = (when: (b: BallEvent) => boolean) => {
@@ -96,10 +141,22 @@ describe('the match situation after a ball', () => {
       return of.filter(Boolean).length / of.length;
     };
     expect(share((b) => b.wicket !== null)).toBe(1);
-    expect(share((b) => b.batRuns >= 4)).toBeGreaterThan(0.6);
-    expect(said.size / balls.length).toBeGreaterThan(0.3);
-    expect(said.size / balls.length).toBeLessThan(0.55);
-    expect([...said.values()].filter((text) => /undefined|NaN|null| -\d|\b0 balls|\b1 balls/.test(text))).toEqual([]);
+    expect(share((b) => b.batRuns >= 4)).toBeGreaterThan(0.95);
+    expect(said.size / balls.length).toBeGreaterThan(0.7);
+    expect(said.size / balls.length).toBeLessThan(0.85);
+    expect([...said.values()].filter((text) => /undefined|NaN|null| -\d|\b0 balls|\b1 balls|\b1 runs|\b1 wickets/.test(text))).toEqual([]);
+  });
+
+  it('never uses one kind of sentence twice within three balls', () => {
+    const shape = (text: string) => text.replace(/\d[\d.]*/g, '#').replace(/^\S+ (?=has|is|goes|moves)/, '');
+    for (const balls of matches) {
+      const said = situations(balls, 20);
+      balls.forEach((b, i) => {
+        if (b.wicket || !said.has(b.seq)) return; // a wicket always has its own
+        const near = balls.slice(Math.max(0, i - 3), i).filter((x) => x.innings === b.innings && said.has(x.seq)).map((x) => shape(said.get(x.seq)!));
+        expect(near, said.get(b.seq)).not.toContain(shape(said.get(b.seq)!));
+      });
+    }
   });
 
   it('reads the same worked out from one innings alone, as the server does', () => {

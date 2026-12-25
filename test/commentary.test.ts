@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isWorthSaying, lookAhead, pickLine, rowId, summarise, templateLine,
+  buildPrompt, createPlanner, EXAMPLES, freshest, isGrounded, isGroundedSummary, isReworded, isWorthSaying, linesToReword, lookAhead, pickLine, rowId, summarise, templateLine,
 } from '../src/commentary.js';
 import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
 import { nextDelivery } from '../src/simulator.js';
 import { situations } from '../src/situation.js';
 import { TEAMS } from '../src/teams.js';
+import { SPECIAL, VOICE, voiceLines } from '../src/voice.js';
 import { fakeLlm, pool, resetDatabase } from './helpers.js';
 
 const state = newMatch(TEAMS, 20);
@@ -113,18 +114,26 @@ describe('grounding', () => {
     expect(freshest([fielded, 'Tidy enough, no way through for them.'], heard)).toBe('Tidy enough, no way through for them.');
     expect(freshest([fielded, 'Tidy enough, no way through for them.'], heard.slice(2))).toBe(fielded);
   });
-  // An untrue template would be worse than an untrue AI line, because nothing checks it later.
-  it('writes template lines that are true, for every kind of ball', () => {
+  // An untrue written line would be worse than an untrue AI line, because nothing checks it later.
+  it('has a written line for every ball that passes the same checks as the AI, and seldom repeats one', () => {
     const balls = lookAhead(newMatch(TEAMS, 20), 'templates', 'demo', 3000);
+    const said: string[] = [];
     for (const b of balls) {
-      const words = templateLine(b).split(': ')[1]!.replace(/\d+/g, '');
-      expect(isGrounded(`${words} That is all.`, b), `${words} ${JSON.stringify(b.play)}`).toBe(true);
+      const line = templateLine(b, said.slice(-60));
+      expect(isGrounded(line, b) && isWorthSaying(line, b), `${line} ${JSON.stringify(b)}`).toBe(true);
+      said.push(line);
     }
-    const last30 = (i: number) => balls.slice(Math.max(0, i - 30), i).map((b) => templateLine(b).split(': ')[1]);
-    const repeats = balls.filter((b, i) => b.extraType !== 'wide' && last30(i).includes(templateLine(b).split(': ')[1]!));
-    expect(repeats.length / balls.length).toBeLessThan(0.05);
+    const repeats = said.filter((line, n) => said.slice(Math.max(0, n - 30), n).includes(line));
+    expect(repeats.length / said.length).toBeLessThan(0.01);
   });
-  // All four seen live, on balls where nobody was out.
+  it('refuses a written line only on a no-ball', () => {
+    for (const b of lookAhead(newMatch(TEAMS, 20), 'voice', 'demo', 3000).filter((x) => x.extraType !== 'noball')) {
+      for (const line of voiceLines(b)) {
+        // One line speaks of getting off strike, which is not so when the over ends too.
+        if (!(b.overComplete && line.includes('off strike'))) expect(isGrounded(line, b) && isWorthSaying(line, b), line).toBe(true);
+      }
+    }
+  });
   it('does not let a fielded ball sound like a catch', () => {
     const fielder = TEAMS[1].players[2]!;
     const dot = { ...ball('dot'), play: { length: 'short', shot: 'pull', place: 'mid-wicket', fielder } } as BallEvent;
@@ -217,14 +226,33 @@ describe('grounding', () => {
   });
   // The AI copies the examples closely, so each must itself be a line we would accept.
   it('gives the AI only examples that pass every check', () => {
-    const prompt = buildPrompt([ball('dot')], new Map());
-    for (const { b, short, line: main, long } of EXAMPLES) {
-      expect([short, main, long].map((l) => l.split(' ').length).map((n) => (n <= 8 ? 'short' : n <= 12 ? 'line' : 'long'))).toEqual(['short', 'line', 'long']);
-      for (const line of [short, main, long]) {
+    const prompt = buildPrompt([], [], new Map());
+    for (const { b, given, reworded } of EXAMPLES) {
+      reworded.forEach((line, i) => {
         expect(prompt).toContain(line);
-        expect(isGrounded(line, b) && isWorthSaying(line, b), line).toBe(true);
-      }
+        expect(voiceLines(b)).toContain(given[i]);
+        expect(isReworded(line, given[i]!) && isGrounded(line, b) && isWorthSaying(line, b), line).toBe(true);
+      });
     }
+  });
+  it('takes a line said in other words, but not the same one back or one padded out', () => {
+    const given = 'Solid as you like, and nobody is going anywhere.';
+    expect(isReworded('Solid stuff, and nobody is going anywhere.', given)).toBe(true);
+    expect(isReworded('Solid as you like - and nobody is going anywhere!', given)).toBe(false);
+    expect(isReworded('Solid as you like from the man at the crease there, and nobody is going anywhere at all.', given)).toBe(false);
+    const single = ball('single');
+    const [line, other] = ['They stroll through for a comfortable single.', 'Easy enough, and there is one in it.'];
+    expect(pickLine([line, other], [line, 'Simple enough, and there is one in it.'], single, [])).toBe(other);
+    expect(pickLine([line, other], [line, other], single, [])).toBeNull();
+  });
+  // Accepted from the real AI in the trial of 25 Dec, 4:44 PM.
+  it('refuses made-up detail about the bat and the ball', () => {
+    const flick = { ...ball('single'), play: { length: 'full', shot: 'flick', place: 'fine leg', fielder: TEAMS[1].players[3]! } } as BallEvent;
+    for (const line of [`Full on the pads, and ${surname} takes a single.`, `${surname} rocks back and takes a single.`, 'He fires in a full one, and they take a single.', 'He loses his line, and they take a single.']) {
+      expect(isGrounded(line, flick), line).toBe(false);
+    }
+    expect(isGrounded(`${surname} gets off strike with a single.`, flick)).toBe(true);
+    expect(isGrounded(`${surname} gets off strike with a single.`, { ...flick, overComplete: true })).toBe(false);
   });
   // Read on the live site on 25 Dec, 3:17 PM, among 90 lines that were otherwise true and natural.
   it('refuses padding and a place cut short at the end of a line', () => {
@@ -250,7 +278,7 @@ describe('grounding', () => {
   it('takes the other line when one was said long ago, and does not keep opening with the same word', () => {
     const line = 'Good running between the wickets brings them the single.';
     const other = 'Nothing much there, but they pick up the single.';
-    expect(pickLine([line, other], ball('single'), [line, ...Array<string>(80).fill('Tidy work, no run.')])).toBe(other);
+    expect(freshest([line, other], [line, ...Array<string>(80).fill('Tidy work, no run.')])).toBe(other);
     const heard = ['They stroll through for the single.', 'They push hard and get it.', 'Tidy, and no run comes of it.'];
     expect(freshest(['They come back quickly for one.', 'Off he goes for a quick one.'], heard)).toBe('Off he goes for a quick one.');
   });
@@ -268,17 +296,6 @@ describe('grounding', () => {
     const lbw = { ...ball('wicket'), wicket: { kind: 'lbw', batter: ball('wicket').striker, fielder: null }, play: { length: 'yorker', shot: null, place: null, fielder: null } } as BallEvent;
     for (const line of [`OUT! ${surname} is trapped right in front leg.`, `OUT! ${surname} is trapped, and goes back to pavilion.`]) expect(isGrounded(line, lbw), line).toBe(false);
     expect(isGrounded(`OUT! ${surname} is trapped right in front, and goes back to the pavilion.`, lbw)).toBe(true);
-  });
-  it('mixes short, middling and long lines when the AI offers all three', () => {
-    const heard: string[] = [];
-    // Words that never repeat, so that only the length can decide.
-    let next = 0;
-    const words = (n: number) => Array.from({ length: n }, () => (next++).toString(26).replace(/\d/g, (d) => 'qrstuvwxyz'[Number(d)]!)).join(' ');
-    for (let i = 0; i < 300; i++) heard.push(freshest([words(6 + (i % 3)), words(9 + (i % 4)), words(13 + (i % 6))], heard)!);
-    const lengths = heard.map((line) => line.split(' ').length);
-    const share = (from: number, to: number) => lengths.filter((n) => n >= from && n <= to).length / lengths.length;
-    for (const [from, to] of [[6, 8], [9, 12], [13, 18]] as const) expect(share(from, to), `${from} to ${to}`).toBeGreaterThan(0.2);
-    for (let n = 6; n <= 18; n++) expect(share(n, n), `${n} words`).toBeLessThan(0.2);
   });
   it('does not take the word "more" for the player More', () => {
     expect(isGrounded('Solid enough, and on we go once more.', ball('dot'))).toBe(true);
@@ -318,17 +335,15 @@ it('summarises an innings from its balls', () => {
 });
 
 describe('planner', () => {
-  // Answers every row it is given with a line that is always true, and a summary with no numbers.
-  const helpful = () => fakeLlm((_job, prompt) => {
-    const [ballPart, inningsPart] = prompt.split('BALLS\n')[1]!.split('FINISHED INNINGS') as [string, string];
-    const ns = (part: string) => [...part.matchAll(/^(\d+)\. /gm)].map((m) => Number(m[1]));
-    const big = (n: number) => ballPart.match(new RegExp(`^${n}\\. .*?\\b(FOUR|SIX|OUT)!`, 'm'))?.[1];
-    const batter = (n: number) => ballPart.match(new RegExp(`^${n}\\. \\S+ to (\\S+)\\.`, 'm'))![1];
-    return {
-      lines: ns(ballPart).map((n) => ({ n, short: 'And on we go.', line: `${big(n) ? `${big(n)}! ${batter(n)}, and here` : 'Here'} is another moment in this match.`, long: 'And on we go.' })),
-      summaries: ns(inningsPart).map((n) => ({ n, text: 'A lively innings comes to an end here.' })),
-    };
-  });
+  /** The rows of a prompt, each with its number and the two lines to reword. */
+  const rowsIn = (prompt: string) => [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .*\n  line: (.*)\n  other: (.*)$/gm)].map((m) => ({ n: Number(m[1]), given: [m[2]!, m[3]!] as const }));
+  /** One word more after "FOUR!" and the like, so it is a new line that is still true. */
+  const reword = (line: string) => line.replace(/^((?:FOUR|SIX|OUT)! )?/, '$1Well, ');
+  // Rewords every row it is given, and writes a summary with no numbers.
+  const helpful = () => fakeLlm((_job, prompt) => ({
+    lines: rowsIn(prompt).map(({ n, given }) => ({ n, line: reword(given[0]), other: reword(given[1]) })),
+    summaries: [...prompt.split('FINISHED INNINGS')[1]!.matchAll(/^(\d+)\. /gm)].map((m) => ({ n: Number(m[1]), text: 'A lively innings comes to an end here.' })),
+  }));
   beforeEach(async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -344,6 +359,7 @@ describe('planner', () => {
     expect(await ballsSince(pool, 'demo', 0)).toMatchObject(planned);
   });
   it('gives every ball an AI line and every innings an AI summary, from one call', async () => {
+    await pool.query("UPDATE matches SET seed = 'one-call'"); // a fixed match, as one word more can make a line too long
     const { llm, calls } = helpful();
     await createPlanner(pool, llm, 'demo')();
     expect(calls).toHaveLength(1);
@@ -359,7 +375,7 @@ describe('planner', () => {
     await createPlanner(pool, helpful().llm, 'demo')();
     const forced = await bowl(pool, 'demo', 99, 'six');
     // Unless the plan happened to have a six there too, the old line no longer fits.
-    if (forced!.commentarySource === 'template') expect(forced!.commentary).toBe(templateLine(forced!));
+    if (forced!.commentarySource === 'template') expect(voiceLines(forced!)).toContain(forced!.commentary);
     await bowl(pool, 'demo', 99, 'wicket');
     await createPlanner(pool, helpful().llm, 'demo')();
     expect((await bowl(pool, 'demo', 99))!.commentarySource).toBe('ai');
@@ -368,8 +384,15 @@ describe('planner', () => {
     const down = createPlanner(pool, fakeLlm(() => { throw new Error('429'); }).llm, 'demo');
     await down();
     await down(); // backs off quietly
-    expect(await bowl(pool, 'demo', 99)).toMatchObject({ commentarySource: 'template', commentary: expect.stringContaining(' to ') });
-    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), short: 'He reaches 100!', line: 'That is 7 in a row!', long: 'That is 7 in a row!' })), summaries: [] }));
+    const heard: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      const b = (await bowl(pool, 'demo', 99))!;
+      expect(b.commentarySource).toBe('template');
+      expect(b.commentary).toBe(templateLine(b, b.over + b.ball > 1 ? heard : []));
+      heard.push(b.commentary);
+      if (b.inningsComplete) break;
+    }
+    const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), line: 'He reaches 100!', other: 'That is 7 in a row!' })), summaries: [] }));
     await createPlanner(pool, liar.llm, 'demo')();
     expect((await bowl(pool, 'demo', 99))!.commentarySource).toBe('template');
   });
@@ -382,12 +405,10 @@ describe('planner', () => {
   it('asks once more for a long run of refused lines, and only once', async () => {
     const lines = async () => (await pool.query("SELECT seq, line FROM commentary WHERE kind = 'ball' ORDER BY seq")).rows;
     // The first reply goes wrong after 100 balls, and in the second no line is true.
-    await pool.query("UPDATE matches SET seed = 'asks-again'"); // a fixed match, whose 100th ball suits the plain line below
+    await pool.query("UPDATE matches SET seed = 'asks-again'"); // a fixed match
     let good = 100;
     const slipping = fakeLlm((_job, prompt) => ({
-      lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m, i) => ({
-        n: Number(m[1]), short: 'He reaches 100!', line: i < good ? 'Here is another moment in this match.' : 'He reaches 100!', long: 'That is 7 in a row!',
-      })),
+      lines: rowsIn(prompt).map(({ n, given }, i) => ({ n, line: i < good ? reword(given[0]) : 'He reaches 100!', other: i < good ? reword(given[1]) : 'That is 7 in a row!' })),
       summaries: [],
     }));
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -407,22 +428,17 @@ describe('planner', () => {
       vi.useRealTimers();
     }
   });
-  // Seen live: "Kabir Merchant fields." and "Defended toward cover." A stub is never used, even when it is all there is.
-  it('takes the whole sentence and not the stub, and the template when both are stubs', async () => {
-    const answering = (words: string) => fakeLlm((_job, prompt) => ({
-      lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m) => ({
-        n: Number(m[1]), short: 'On we go.', line: words, long: 'On we go.',
-      })),
-      summaries: [],
+  it('takes the reworded line and not the stub, and a written line when both are stubs or the same as before', async () => {
+    const answering = (say: (given: readonly [string, string]) => [string, string]) => fakeLlm((_job, prompt) => ({
+      lines: rowsIn(prompt).map(({ n, given }) => ({ n, line: say(given)[0], other: say(given)[1] })), summaries: [],
     })).llm;
-    await createPlanner(pool, answering('Tidy.'), 'demo')();
-    expect(await bowl(pool, 'demo', 99)).toMatchObject({ commentarySource: 'template' });
-    await pool.query('DELETE FROM commentary');
-    await createPlanner(pool, answering('And the match moves along nicely.'), 'demo')();
-    const balls = await Promise.all(Array.from({ length: 20 }, () => bowl(pool, 'demo', 99)));
-    const plain = balls.filter((b) => b!.batRuns < 4 && !b!.wicket);
-    expect(plain.length).toBeGreaterThan(5);
-    for (const b of plain) expect(b!.commentary).toBe('And the match moves along nicely.');
+    const sources = async () => (await Promise.all(Array.from({ length: 10 }, () => bowl(pool, 'demo', 99)))).map((b) => b!.commentarySource);
+    await pool.query("UPDATE matches SET seed = 'stubs'");
+    for (const [say, source] of [[() => ['On we go.', 'Tidy.'], 'template'], [(given) => [...given], 'template'], [(given) => ['On we go.', reword(given[1])], 'ai']] as [Parameters<typeof answering>[0], string][]) {
+      await pool.query('DELETE FROM commentary');
+      await createPlanner(pool, answering(say), 'demo')();
+      expect(await sources()).toEqual(Array(10).fill(source));
+    }
   });
   it('sends the match situation with every ball that has one, worked out from the balls', async () => {
     for (let i = 0; i < 60; i++) await bowl(pool, 'demo', 99);
@@ -434,15 +450,17 @@ describe('planner', () => {
     const { rows: [m] } = await pool.query("SELECT seed FROM matches WHERE id = 'demo'");
     expect(JSON.stringify([await getMatch(pool, 'demo'), await bowl(pool, 'demo', 99)])).not.toContain(m.seed);
   });
-  // Given a row of facts, the AI wrote like a row of facts. Given a sentence, it talks.
-  it('gives the AI each ball as the plain sentence a fan would read, with no digit to copy', () => {
+  // Given a row of facts, the AI wrote like a row of facts. Given lines that sound right, it says them again.
+  it('gives the AI what happened and two written lines for each ball, with no digit to copy', () => {
     const balls = lookAhead(newMatch(TEAMS, 20), 'accounts', 'demo', 200);
-    const rows = buildPrompt(balls, new Map()).split('BALLS\n')[1]!.split('\n\nFINISHED')[0]!.split('\n');
-    expect(rows).toHaveLength(200);
+    const given = linesToReword(balls, []);
+    const rows = rowsIn(buildPrompt(balls, given, new Map()));
+    expect(rows.map((r) => r.n)).toEqual(balls.map((_, i) => rowId(i)));
     balls.forEach((b, i) => {
-      const [bowler, batter] = [b.bowler, b.striker].map((name) => name.split(' ').at(-1));
-      expect(rows[i]).toBe(`${rowId(i)}. ${bowler} to ${batter}. ${b.freeHit ? 'Free hit. ' : ''}${templateLine(b).split(': ')[1]}`);
-      expect(rows[i]!.slice(4)).not.toMatch(/\d/);
+      expect(rows[i]!.given).toEqual(given[i]);
+      expect(given[i]![0]).not.toBe(given[i]![1]);
+      for (const line of given[i]!) expect(isGrounded(line, b) && isWorthSaying(line, b), line).toBe(true);
     });
+    expect(buildPrompt(balls, given, new Map()).split('BALLS\n')[1]!.replace(/^\d+\. /gm, '')).not.toMatch(/\d/);
   });
 });
