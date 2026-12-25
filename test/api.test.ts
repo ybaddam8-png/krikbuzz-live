@@ -172,18 +172,34 @@ describe('live feed', () => {
   });
 });
 
-it('runs one ticker at a time and hands over when the leader stops', async () => {
+it('runs one ticker at a time: a new server takes over, and the old one takes back if it stops', async () => {
   const beats: string[] = [];
-  const start = (name: string) => startTicker(url, 40, async () => beats.push(name));
+  // Real balls, because a waiting server cuts off a leader that saves none.
+  const start = (name: string) => startTicker(url, 60, async () => { await bowl(pool, 'demo', 3); beats.push(name); });
   const stopA = start('a');
   await expect.poll(() => beats.length).toBeGreaterThan(2);
   const stopB = start('b');
-  await new Promise((r) => setTimeout(r, 200));
-  expect(new Set(beats)).toEqual(new Set(['a']));
-  await stopA();
-  await expect.poll(() => beats.includes('b')).toBe(true);
+  await expect.poll(() => beats.filter((name) => name === 'b').length).toBeGreaterThan(5);
+  expect(beats.join('')).toMatch(/^a+b+$/); // never both
   await stopB();
+  await expect.poll(() => beats.at(-1)).toBe('a');
+  expect(beats.join('')).toMatch(/^a+b+a+$/);
+  await stopA();
 });
+// Seen live on 25 December: a deploy paused the match for 14.7 seconds.
+it('keeps the beat while a new server takes over, so a deploy does not pause the match', async () => {
+  const at: number[] = [];
+  const start = () => startTicker(url, 600, async (due) => at.push((await bowl(pool, 'demo', 3, undefined, due))!.at));
+  const stopOld = start();
+  await expect.poll(() => at.length, { timeout: 5000 }).toBe(2);
+  const stopNew = start();
+  await expect.poll(() => at.length, { timeout: 5000 }).toBe(4);
+  await stopOld(); // gone, as the host does once the new one answers
+  await expect.poll(() => at.length, { timeout: 5000 }).toBe(6);
+  await stopNew();
+  const gaps = at.slice(1).map((t, i) => t - at[i]!);
+  for (const gap of gaps) { expect(gap).toBeGreaterThan(550); expect(gap).toBeLessThan(800); }
+}, 10_000);
 
 // Seen live on 24 December: the match froze for good, though the site and the database still answered.
 describe('the ticker never stops for good', () => {
@@ -208,6 +224,20 @@ describe('the ticker never stops for good', () => {
     await expect.poll(() => calls, { timeout: 5000 }).toBeGreaterThan(2);
     await stop();
     expect(log).toHaveBeenCalledWith(expect.stringContaining('taking over'));
+  });
+  it('waits two beats, not four, for a server that vanished without freeing the lock', async () => {
+    quiet();
+    const gone = new pg.Client({ connectionString: url });
+    gone.on('error', () => {});
+    await gone.connect();
+    await gone.query('SELECT pg_advisory_lock(7265001)');
+    await bowl(pool, 'demo', 3);
+    const from = Date.now();
+    let first = 0;
+    const stop = startTicker(url, 600, async () => { first ||= Date.now(); });
+    await expect.poll(() => first, { timeout: 5000 }).toBeGreaterThan(0);
+    await stop();
+    expect(first - from).toBeLessThan(600 * 3.2);
   });
   it('leaves a leader alone while its balls keep coming', async () => {
     const leader = new pg.Client({ connectionString: url });

@@ -84,9 +84,10 @@ On 24 December the live match stopped for 14 minutes while the site still answer
 
 - Every database query has 8 seconds. A connection that died without a word is thrown away, and Postgres drops its half-done transaction and frees the match row.
 - The ticker gives a ball four beats (about 11 seconds), then moves on. Whatever goes wrong, the next beat is always set, and never more than two beats ahead even if the server's clock is set back.
-- A server that is refused the ticker's lock looks at the stored balls. If none came for four beats, it closes the connection of whoever holds the lock and takes over.
+- A server that is refused the ticker's lock looks at the stored balls. If none came for two beats, it closes the connection of whoever holds the lock, and any that went silent while saving a ball, and takes over.
+- **A deploy does not pause the match.** A server that has just started asks for the lock once, with a Postgres `NOTIFY`. The old server gives it up straight after its next ball, while it is still healthy, and the new one bowls the ball after that on the same beat. Before this, the new server had to wait for the old one to be gone, and on 25 December that took 14.7 seconds.
 
-`test/api.test.ts` freezes a ball, a query, a leader and the clock, and expects the next ball each time.
+`test/api.test.ts` freezes a ball, a query, a leader and the clock, and expects the next ball each time. It also starts a second server beside the first and checks the time between every two balls. With two real servers, stopping or killing the old one left no gap at all. Freezing it without closing its connections, which is the worst case, left 7 to 9 seconds, or 17 if it froze while saving a ball.
 
 ## How predictions stay fair
 
@@ -98,7 +99,7 @@ A ball every 2.7 seconds is 32,000 a day, and the free AI tier is reported to al
 
 1. The simulator is seeded. The same seed and `seq` always give the same delivery, so the planner in `src/commentary.ts` can work out the next 200 balls. The seed never leaves the server.
 2. `src/play.ts` also decides how each ball was bowled and hit: the length, the shot, the place and the fielder. It draws them after the score, from random numbers of its own, so they cannot change a result (`test/play.test.ts` proves it with a fingerprint of 1,500 balls taken before they existed).
-3. One AI call writes two lines for each ball, and a summary for any innings that ends among them. The rows carry numbers that are out of order (100, 647, 294), so the AI has to copy each one. With 0, 1, 2 it once skipped a row and counted on, and 80 lines each described the ball after their own.
+3. One AI call writes two lines for each ball, and a summary for any innings that ends among them. The rows carry numbers that are out of order (100, 647, 294), so the AI has to copy each one. With 0, 1, 2 it once skipped a row and counted on, and 80 lines each described the ball after their own. Each row also says what its line is about (the shot, the bowler, the place, the result, the length or the fielder) and whether it is short or full. Code picks these in turn, because the AI left alone opened 58 of every 100 lines with a player's name.
 4. Code checks every line. A line with a digit, another player's name, or a claim such as "four", "yorker" or "past point" that the ball does not support is thrown away. Of the lines left, the one least like the last 30 is kept, so fans do not hear the same words again and again. If ten balls or more in a row have no true line, the reply went wrong, so those balls are asked for once more.
 5. Each line is stored with the facts it describes. When the ball is bowled, the line is used only if the facts are the same. If a new version of the simulator changed the match, they differ, and the ball gets a template line.
 
@@ -172,6 +173,6 @@ What I would do next, in this order:
 - **Chat narrows when no AI can answer.** Only known cheering words are posted, so an outage cannot let abuse through. The cost is that harmless messages are held until an AI is back; the Groq backup makes that rarer.
 - **Postgres `NOTIFY` by default, Redis when asked.** `NOTIFY` is one less service to run and pay for, and Postgres itself guarantees that only saved events go out. Redis is the better choice at a much larger number of servers or messages, so it can be switched on with one setting.
 - **State as JSON.** The match state is always read and written whole, so one JSON column is simpler than twelve columns. The cost is that Postgres does not check its shape.
-- **One process.** It is simple to run and explain, but a restart pauses the feed for a moment. The ticker already uses a Postgres lock, so a second server could take over.
+- **One process.** It is simple to run and explain. During a deploy the old and the new server overlap and hand over between two balls, but a plain restart pauses the feed until the app is up again.
 - **Role read from the database on every request.** This costs one quick query, and in return a role change applies immediately.
 - **scrypt over bcrypt.** It ships with Node and runs off the main thread, so logins do not delay balls.
