@@ -25,7 +25,7 @@ describe('answers from the ball data', () => {
     ['What is the score?', 'Mumbai Monsoons are 14/0 after 0.5 overs.'],
     ['Who is the top scorer?', `${a} is the top scorer of the match so far, with 11 runs off 3 balls.`],
     ['What is the run rate?', 'Mumbai Monsoons are scoring at 16.80 runs an over.'],
-    [`How many runs has ${b} made?`, `${b} has scored 2 runs off 2 balls (0 fours, 0 sixes, strike rate 100.00, 0 dot balls).`],
+    [`How many runs has ${b} made?`, `${b} has scored 2 runs off 2 balls (0 fours, 0 sixes, strike rate 100.00, 1 dot ball).`],
     ['How many sixes?', `There has been 1 six in the match so far. ${a} has hit 1, and nobody has hit more. The last one was hit by ${a} off ${bowler}, ball 0.2 of the Mumbai Monsoons innings.`],
     ['How many extras so far?', 'There has been 1 extra in the match so far, 1 of them in this innings.'],
     ['How many wickets have fallen?', 'Mumbai Monsoons have lost 0 wickets.'],
