@@ -5,7 +5,12 @@ import { AuthForm } from './AuthForm.js';
 
 const reportedByMe = new Set<string>(); // kept while the page is open, so a change of tab does not forget
 
-const timeOf = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/** "2:54 pm", with the day in front when it was not today. */
+const timeOf = (at: number) => {
+  const then = new Date(at);
+  const day = then.toDateString() === new Date().toDateString() ? {} : { day: 'numeric', month: 'short' } as const;
+  return then.toLocaleString([], { ...day, hour: 'numeric', minute: '2-digit' });
+};
 
 export function Chat({ matchId, session, messages, addMessages, isLive, onLogin, onExpired }: {
   matchId: string; session: Session | null;
