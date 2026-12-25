@@ -12,7 +12,8 @@ export function useWicketAlerts() {
     if (!canPush) return;
     void navigator.serviceWorker.ready
       .then((worker) => worker.pushManager.getSubscription())
-      .then((subscription) => setOn(subscription !== null));
+      // Firefox refuses here when push is turned off. The button then stays off, and says why when it is tapped.
+      .then((subscription) => setOn(subscription !== null), () => {});
   }, []);
 
   async function toggle() {
