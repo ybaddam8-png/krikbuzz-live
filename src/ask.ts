@@ -127,18 +127,19 @@ const one = (intent: Meaning['intent'], more: Partial<Meaning> = {}) => () => ({
 const mark = (word: string): 50 | 100 => (/century|hundred|100/.test(word) && !/half/.test(word) ? 100 : 50);
 const TEMPLATES: Template[] = [
   // The everyday questions, with "more" already taken out of the outline. The AI has read "kitne chhakke lage" as a question about wickets.
-  [/^(?:what (?:is |s |was )?)?(?:the )?(?:current |live |latest )?(?:(?:cricket |match )?score|total)$|^(?:live )?(?:cricket |match )?score (?:kya|kitna|batao)(?: (?:hai|he|hua))?$|^(?:kya|kitna) score(?: hai)?$/, one('score')],
-  [/^(?:what (?:is |s |was )?)?(?:the )?(?:target|required (?:run )?rate)$|^how many (?:more )?runs (?:(?:do|does|are) )?(?:they )?(?:still )?(?:need|needed|required)(?: to win)?$|^(?:aur )?kitne runs? chahiye(?: hain?)?$/, one('chase')],
+  [/^(?:what (?:is |s |was )?)?(?:the )?(?:current |live |latest )?(?:(?:cricket |match )?score|total)$|^(?:live )?(?:cricket |match )?score (?:kya|kitna|batao)(?: (?:hai|he|hua))?$|^(?:kya|kitna) score(?: hai)?$|^score (?:bata|bol) (?:do|de|dena)$/, one('score')],
+  [/^(?:what (?:is |s |was )?)?(?:the )?(?:target|require(?:d)? (?:run )?rate)$|^how many (?:more )?runs (?:(?:do|does|are) )?(?:they )?(?:still )?(?:need|needed|required)(?: to win)?$|^(?:aur )?kitne runs? chahiye(?: hain?)?$|^(?:how much (?:is needed )?)?to win$/, one('chase')],
   [/^(?:what (?:is |s )?)?(?:the )?(?:current )?run rate(?: kya hai)?$/, one('run_rate')],
-  [/^(?:who (?:is |s )?)?(?:the )?(?:top|highest|leading) (?:run )?scorer$|^(?:(?:who|which (?:batter|batsman|player)) (?:has )?(?:scored |made |got |hit )?(?:the )?)?most runs$|^sabse zyada runs? kisne (?:banaye|banaya|bana|mare|maare)(?: hain?)?$|^top scorer kaun (?:hai|he)$/, one('top_scorer')],
+  [/^(?:who (?:is |s )?)?(?:the )?(?:top|highest|leading) (?:run )?scorer$|^(?:(?:who|which (?:batter|batsman|player)) (?:has )?(?:scored |made |got |hit )?(?:the )?)?most runs$|^sabse zyada runs? kisne (?:banaye|banaya|bana|mare|maare)(?: hain?)?$|^top scorer kaun (?:hai|he)$|^who (?:is |s )?leading with the bat$/, one('top_scorer')],
+  [/^(?:who (?:has )?(?:the )?)?(?:top|highest) score(?: kaun hai)?$/, one('top_scorer')],
   [/^(?:who (?:is |s )?)?(?:the )?(?:best|top|leading) (?:bowler|bowling(?: figures)?|wicket taker)$|^(?:(?:who|which bowler) (?:has )?(?:taken |got |took )?(?:the )?)?most wickets(?: taken)?$|^sabse zyada wickets? kisne (?:liye|liya|li)(?: hain?)?$/, one('best_bowler')],
-  [/^who (?:is |s |are )?(?:batting|bowling|(?:at|on) the crease|on strike)$|^who (?:is |s |are )?the current (?:batters?|batsm[ae]n|bowler)$|^(?:kaun|kon) (?:batting|bowling) kar (?:raha|rahe|rha)(?: hain?)?$/, one('at_the_crease')],
+  [/^who (?:is |s |are )?(?:batting|bowling|(?:at|on) the crease|on strike)$|^who (?:is |s |are )?(?:the )?(?:batsm[ae]n|batters?)$|^who (?:is |s |are )?the current (?:batters?|batsm[ae]n|bowler)$|^(?:kaun|kon) (?:batting|bowling) kar (?:raha|rahe|rha)(?: hain?)?$/, one('at_the_crease')],
   [/^how many overs (?:are |is )?(?:left|remaining|to go)$|^kitne overs? (?:bache|bacha|baki)(?: hain?)?$/, one('overs_left')],
   [/^(?:what (?:was |is |happened (?:on |off |in |to |with )?)|was |show )?(?:the )?(?:last|latest|previous) ball(?: a (?:four|six|wicket|wide|no ball|dot(?: ball)?))?$/, one('last_ball')],
   [/^(?:which|what|kaunsa|konsa) over (?:was |is |had |has |went for |gave )(?:the )?(?:biggest|best|most expensive|costliest|highest(?: scoring)?|most runs)$|^(?:(?:what|which) (?:was|is) )?(?:the )?(?:biggest|most expensive|costliest|highest scoring) over$|^most runs in (?:an|one) over$|^(?:kis|kaunse) over (?:mein|me) sabse zyada runs? (?:bane|aaye|gaye)$/, one('biggest_over')],
   [/^(?:which|what) (?:team|side) (?:has |have )?(?:hit |got |scored |bowled |lost |conceded )?(?:the )?(?:most )?(sixes|fours|boundaries|wickets)$/,
     (found) => ({ intent: found[1] as Meaning['intent'], eachTeam: true })],
-  [/^(?:who (?:dismissed|removed|caught|stumped) @|who (?:got|took) @ (?:out|(?:s )?wicket)|how (?:did|was) @ (?:get out|got out|out|dismissed)|how @ (?:got|was) out|@ (?:ko )?kisne out kiya|@ kaise out (?:hua|hue))$/,
+  [/^(?:is @ (?:still )?(?:batting|out|not out|in)|who took (?:the )?wicket of @|who (?:dismissed|removed|caught|stumped) @|who (?:got|took) @ (?:out|(?:s )?wicket)|how (?:did|was) @ (?:get out|got out|out|dismissed)|how @ (?:got|was) out|@ (?:ko )?kisne out kiya|@ kaise out (?:hua|hue))$/,
     (_, [player]) => ({ intent: 'how_out', player })],
   [/^how many runs (?:has|did|have) @ (?:conceded|concede|given|give|gave) (?:to|against) @$/,
     (_, [bowler, player]) => ({ intent: 'matchup', player, bowler })],
@@ -188,7 +189,8 @@ const TEMPLATES: Template[] = [
     one('most_conceded')],
   [/^(?:how many maidens?(?: overs?)?(?: (?:have|has) been bowled)?|who (?:has )?bowled (?:a )?maidens?(?: overs?)?|(?:are there )?any maidens?(?: overs?)?)$/,
     one('maidens')],
-  [/^(?:did|has) (?:anyone|anybody) (?:got|gotten|get|been) out$/, one('wickets')],
+  [/^(?:did|has) (?:anyone|anybody) (?:got|gotten|get|been) out$|^how many (?:(?:batters?|batsm[ae]n|players) )?(?:are |have got |got )?(?:out|down)$|^(?:how many )?wickets down$/, one('wickets')],
+  [/^@ ne kitn[ei] (?:(chh?akk[ea]|six(?:es)?)|(chauk[ea]|fours?)) (?:mare|maare|mara|lagaye|lagaya)(?: hain?)?$/, (found, [player]) => ({ intent: found[1] ? 'sixes' : 'fours', player })],
   [/^who (?:(?:was|is|took|got) (?:the )?last (?:wicket|(?:batter |batsman |one )?out)|(?:got|was|is) out last)$|^last wicket (?:kis(?:ka|ne|ki)|kab|kaise) (?:tha|thi|gira|gayi|gaya|liya|li)(?: hai)?$/, one('wickets')],
   [/^who caught (?:the )?last (?:wicket|one|batter|batsman)$|^last wicket ka catch kisne (?:pakda|liya)$/, one('last_out')],
   [/^(?:who took |what was |how was )?(?:the )?last catch$|^last catch kisne (?:pakda|liya)$/, one('last_catch')],
@@ -209,7 +211,7 @@ const TEMPLATES: Template[] = [
     (_, [player]) => ({ intent: 'how_out', player })],
   [new RegExp(`^(?:the )?(${ORDINALS.slice(0, 10).join('|')}) wicket (?:kab|kaise) (?:gira|gaya|hua)(?: tha)?$`), (found) => ({ intent: 'fall_of_wicket', wicket: toNumber(found[1]!) })],
   // One player: the answer has their runs, balls, strike rate, wickets and economy.
-  [/^(?:what (?:is |s |was )?)?(?:the )?(?:@(?: s| ka| ki)? (?:strike rate|economy(?: rate)?)|(?:strike rate|economy(?: rate)?) (?:of|for) @)(?: (?:kya|kitna|kitni) (?:hai|he))?$|^how (?:is|has) @ (?:doing|playing|bowling|batting|done)$/,
+  [/^(?:what (?:is |s |was )?)?(?:the )?(?:@(?: s| ka| ki)? (?:strike rate|economy(?: rate)?)|(?:strike rate|economy(?: rate)?) (?:of|for) @)(?: (?:kya|kitna|kitni) (?:hai|he))?$|^tell me about @$|^how (?:is|has) @ (?:doing|playing|bowling|batting|done)$/,
     (_, [player]) => ({ intent: 'player', player })],
   [/^@(?: s| ka| ke| ki)?(?: (?:total|kitn[ea]|bowling|batting))? (?:runs?|wickets?|score|figures|stats|numbers|performance)(?: (?:kya|kitna|kitne) (?:hai|hain|he)| hain?| batao)?$|^(?:what (?:is |are |s )?)?(?:the )?(?:runs|wickets|score|figures|stats) (?:of|by|for) @$/,
     (_, [player]) => ({ intent: 'player', player })],
@@ -226,7 +228,6 @@ function outline(rest: string) {
   const shape = blanked.replace(/[^\p{L}\p{N}@]+/gu, ' ')
     .replace(TEAM_WORDS, ' ')
     .replace(/\s+/g, ' ').trim()
-    .replace(/^(?:please |pls |can you tell me |do you know )/, '')
     .replace(/(?: (?:in|of|for|by|the|so|far|yet|now|right|currently|ab|tak|abhi|please|bro))+$/, '');
   return { names, shape };
 }
@@ -281,6 +282,40 @@ const SUPERLATIVE = /\b(most|top|best|biggest|highest|maximum|sabse)\b/;
  * Returns null when the question is not one of these.
  */
 export function readByCode(asked: string): Meaning | null {
+  return readWords(asked) ?? readPastTypos(asked);
+}
+
+/** One slip of the thumb apart: a letter missing, added or wrong, or two swapped. The first letter is right, and a wrong letter only counts in a longer word. */
+function isSlip(typed: string, word: string): boolean {
+  if (typed[0] !== word[0] || Math.abs(typed.length - word.length) > 1 || word.length < 4) return false;
+  let i = 0;
+  while (i < word.length && typed[i] === word[i]) i++;
+  const [a, b] = [typed.slice(i), word.slice(i)];
+  return a.slice(1) === b || a === b.slice(1) || (word.length > 4 && a.slice(1) === b.slice(1))
+    || (a[0] === b[1] && a[1] === b[0] && a.slice(2) === b.slice(2));
+}
+
+/**
+ * "how mnay wikets" with its odd words put right. Every way to put them right is read, and the answer counts only when
+ * all that can be read mean the same: "chake" could be fours or sixes, so it stays with the AI. Names are never guessed here.
+ */
+function readPastTypos(asked: string): Meaning | null {
+  const words = normalise(spelled(asked)).split(/(\p{L}+)/u);
+  let ways = [''];
+  let slips = 0;
+  for (const word of words) {
+    const isWord = /^\p{L}+$/u.test(word) && !KNOWN_WORDS.has(word) && !NAME_WORDS.has(word) && !NUMBER_WORDS.includes(word) && !TEMPLATE_WORDS.has(word);
+    const near = isWord ? [...KNOWN_WORDS, ...TEMPLATE_WORDS].filter((known) => isSlip(word, known)) : [word];
+    if (isWord && ++slips > 2) return null;
+    ways = ways.flatMap((way) => near.map((fixed) => way + fixed));
+    if (!ways.length || ways.length > 24) return null;
+  }
+  if (!slips) return null;
+  const read = ways.map(readWords).filter((meaning) => meaning && meaning.intent !== 'unknown');
+  return read.length && new Set(read.map((meaning) => JSON.stringify(meaning))).size === 1 ? read[0]! : null;
+}
+
+function readWords(asked: string): Meaning | null {
   const question = spelled(asked);
   const q = normalise(question);
   const { scope, rest } = readScope(question);
@@ -382,6 +417,12 @@ const KNOWN_WORDS = new Set(`
   kya hai hain tha thi the kitne kitna kitni kisne kaun kon sabse zyada liye liya banaye banaya lage laga
   gire gira chahiye abhi batao bata chhakke chakke chhakka chauke chauka hua hue ab tak ka ki ke mein me se aur
 `.trim().split(/\s+/));
+// Words only the whole-question templates use. Kept apart, because the keywords cannot read them.
+const TEMPLATE_WORDS = new Set(`
+  live match required conceded needed most boundaries expensive costliest dismissed caught partnership stand fifty century hundred
+  projected expected probability chance chances average summary squad squads lineup duck ducks maiden maidens batted fielding
+  openers opened faced fastest quickest scoring economy wickets hand yet bat next list show tell about how dismissed kisne kaise pakde
+`.trim().split(/\s+/));
 const NAME_WORDS = new Set([...PLAYERS, ...TEAMS.map((t) => t.name)].flatMap((n) => n.toLowerCase().split(' ')));
 const allKnown = (text: string) => text.split(/[^\p{L}]+/u).every((word) => !word || KNOWN_WORDS.has(word) || NAME_WORDS.has(word) || NUMBER_WORDS.includes(word));
 
@@ -414,7 +455,8 @@ function namesStranger(question: string): boolean {
 export function guessMeaning(asked: string): Meaning {
   const question = spelled(asked);
   const innings = /\b(first|1st|pehli) innings\b/i.test(question) ? 1 : /\b(second|2nd|dusri) innings\b/i.test(question) ? 2 : undefined;
-  return { ...byKeywords(question), innings, scope: readScope(question).scope };
+  const read = byKeywords(question);
+  return { ...read, innings, scope: read.scope ?? readScope(question).scope };
 }
 
 function byKeywords(question: string): Meaning {
@@ -445,6 +487,11 @@ function byKeywords(question: string): Meaning {
     [/(who|which).{0,20}(batting|bowling|crease|strike)|current (batter|bowler)/, 'at_the_crease'],
   ];
   const intent = rules.find(([pattern]) => pattern.test(q))?.[1];
+  // "Most", "highest" and "left" ask for more than a loose rule can tell, unless the rule is about just that.
+  if (SUPERLATIVE.test(q) && intent && !['top_scorer', 'best_bowler', 'biggest_over'].includes(intent)) return { intent: 'unknown', player: null, over: null };
+  if (/\bconceded?\b|\bgave\b|\bgiven\b|\bover\b/.test(q) && intent === 'top_scorer') return { intent: 'unknown', player: null, over: null };
+  if (/\b(?:left|remaining)\b/.test(q) && intent !== 'overs_left' && intent !== 'chase') return { intent: 'unknown', player: null, over: null };
+  if (player && /^\s*(?:who|how)\b(?! many).*\b(?:out|wicket)\b/.test(q)) return { intent: 'how_out', player, over: null };
   if (intent === 'unknown') return { intent, player: null, over: null };
   if (player) return { intent: intent === 'fours' || intent === 'sixes' ? intent : 'player', player, over: null };
   if (intent) return { intent, player: null, over: null, team };
@@ -1102,7 +1149,7 @@ Question: ${JSON.stringify(question)}`, Meaning, 7000);
     const balls = upto === undefined ? all : all.filter((b) => b.seq <= upto);
     const state = upto === undefined ? match.state : stateAfter(match.state, balls);
     // The part of the match asked about is read by code, whoever read the rest.
-    const meaning = withInnings({ ...read, innings, scope: readScope(question).scope }, state);
+    const meaning = withInnings({ ...read, innings, scope: read.scope ?? readScope(question).scope }, state);
     const answer = answerFrom(meaning, state, balls, match.lastResult);
     const refused = answer === REFUSAL || answer === NOT_HELD;
     return { answer, balls: refused ? [] : ballsBehind(meaning, balls, state.innings).map((b) => b.seq) };

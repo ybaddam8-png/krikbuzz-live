@@ -318,6 +318,28 @@ describe('asked of the live site', () => {
   });
 });
 
+// Found by asking 37,000 questions of simulated matches: "bro" in front sent these to a loose rule for something close.
+describe('small talk around a question changes nothing', () => {
+  const player = balls[0]!.striker;
+  const questions = ['How many wickets are left?', 'who has bowled the most dot balls', 'What is the highest partnership?', 'most runs in an over',
+    'Who has conceded the most runs?', `who got ${player} out`, 'What is the score?', `How many sixes has ${player} hit?`];
+  it.each(questions)('%s', (question) => {
+    const plain = reply(question);
+    expect(plain).not.toBe(REFUSAL);
+    for (const said of [`bro ${question}`, `hey, ${question}`, `yaar ${question}`, `${question} bhai`, `ok so ${question}`, `and ${question}`, `can you tell me ${question}`,
+      `hi bro, can you please tell me ${question}`, `${question} yaar please`, `bhai batao ${question}`, `I want to know ${question}`]) expect(reply(said), said).toBe(plain);
+  });
+  it.each([
+    ['score bata do yaar', () => reply('score')], ['how many are out', () => reply('wickets')], ['how many wickets down', () => reply('wickets')],
+    ['how much more to win', () => reply('target')], [`tell me about ${player}`, () => reply(`how is ${player} doing`)], [`is ${player} still batting`, () => reply(`how was ${player} out`)],
+    [`${player} ne kitne chhakke mare`, () => reply(`how many sixes has ${player} hit`)], ['who are the batsmen', () => reply('who is batting')],
+    [`who took the wicket of ${player}`, () => reply(`who dismissed ${player}`)], ['who is leading with the bat', () => reply('top scorer')],
+  ])('%s', (question, same) => { expect(reply(question)).toBe(same()); expect(reply(question)).not.toBe(REFUSAL); });
+  // With a word the exact forms do not have, the loose rules must refuse and not answer something near it.
+  it.each(['how many wickets are there left', 'which bowler is with the most dot balls', 'the biggest of the partnership'])(
+    'no near answer: %s', (question) => expect([REFUSAL, reply('wickets left'), reply('most dot balls bowled'), reply('highest partnership')]).toContain(reply(question)));
+});
+
 // A phone writes a spoken name the common way, so none of these may need the AI.
 describe('names spelled the common way', () => {
   it.each([

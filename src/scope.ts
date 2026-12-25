@@ -30,11 +30,16 @@ const TELUGU: Record<string, string> = {
   'బ్యాటింగ్': 'batting', 'బౌలింగ్': 'bowling', 'చేస్తున్నారు': 'kar rahe', 'కావాలి': 'chahiye', 'మ్యాచ్': 'match', 'ఇప్పుడు': 'abhi',
 };
 // "score" and "wicket" with two letters swapped or one missing, as a quick thumb types them.
-const TYPOS: [RegExp, string][] = [[/\b(?:scroe|socre|scoer|scor|skore|scoree)\b/g, 'score'], [/\b(?:wikcet|wiket|wicke|wickt|wicet)(s?)\b/g, 'wicket$1'], [/\b(what|who|how)s\b/g, '$1 is']];
+const TYPOS: [RegExp, string][] = [[/\b(?:scroe|socre|scoer|scor|skore|scoree)\b/g, 'score'], [/\b(?:wikcet|wiket|wicke|wickt|wicet)(s?)\b/g, 'wicket$1'], [/\b(what|who|how)s\b/g, '$1 is'],
+  [/\b(?:waht|wht|wat|whta)\b/g, 'what'], [/\b(?:hw|hwo)\b/g, 'how'], [/\b(?:mny|mnay|mani|manny)\b/g, 'many'], [/\b(?:teh|d|da)\b(?= \p{L}{4})/gu, 'the'], [/\b(\d+)(overs?|balls?|runs?)\b/g, '$1 $2']];
+
+// Words said around a question that are no part of it, at the start and at the end.
+const HELLO = `(?:hey|hi|hello|ok|okay|so|and|bro|bhai|yaar|yar|dude|sir|guys|please|pls|plz|just|also|actually|batao|bhai batao|(?:can|could|will|would) (?:you|u) (?:please )?(?:tell|show|give) me|(?:do|did) you know|i (?:want|wanna|would like) to know|(?:please )?tell me(?! about\\b)|let me know)`;
+const SMALL_TALK: [RegExp, string][] = [[new RegExp(`^[\\s,.!]*(?:${HELLO}\\b[\\s,.!:]*)+(?=\\S)`), ''], [/(?:[\s,.!?]+(?:bro|bhai|yaar|yar|dude|sir|guys|please|pls|plz|thanks|thank you)\b)+(?=[\s,.!?]*$)/, '']];
 
 /** Lower case, with Hindi written the way Hinglish writes it, so one set of patterns reads both. */
 export function normalise(question: string): string {
-  return TYPOS.reduce((text, [typo, word]) => text.replace(typo, word), question.toLowerCase())
+  return [...TYPOS, ...SMALL_TALK].reduce((text, [said, meant]) => text.replace(said, meant), question.toLowerCase())
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
     .replace(/[\p{Script=Devanagari}]+/gu, (word) => HINDI[word.replace(/[।॥]/g, '')] ?? word.replace(/[।॥]/g, ''))
     .replace(/[\p{Script=Telugu}]+/gu, (word) => TELUGU[word] ?? word)
