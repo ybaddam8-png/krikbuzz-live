@@ -240,6 +240,18 @@ describe('grounding', () => {
     expect(isReworded('Solid stuff, and nobody is going anywhere.', given)).toBe(true);
     expect(isReworded('Solid as you like - and nobody is going anywhere!', given)).toBe(false);
     expect(isReworded('Solid as you like from the man at the crease there, and nobody is going anywhere at all.', given)).toBe(false);
+    // From the trial of 25 Dec, 5:09 PM: what kept two words in three sounds like the line it came from, and the rest is stiff.
+    for (const [said, was] of [
+      ['Clever play from Rane. He spots the single and takes it.', 'Smart batting from Rane. He sees the single, and he takes it.'],
+      ['Only the single, with Kiran patrolling at deep mid-wicket.', 'Just the single, with Kiran on patrol at deep mid-wicket.'],
+      ['Baig calls early, pivots quickly, and races back for a second.', 'Baig calls early, turns quickly, and comes back for a second.'],
+    ] as const) expect(isReworded(said, was), said).toBe(true);
+    for (const [said, was] of [
+      ['Away they sprint, reaching safety comfortably. One to Rao.', 'Off they go, and they are home in comfort. One to Rao.'],
+      ['Pednekar attempts the scoring shot, but Pasha denies him.', 'Pednekar goes for the runs, and Pasha says no.'],
+      ['Two more added by Baig, courtesy of sharp running.', 'Two more to Baig, and it is the running that did it.'],
+      ['Solid defensive technique from Baig, blocked toward mid-on.', 'Solid as you like from Baig, blocked to mid-on.'],
+    ] as const) expect(isReworded(said, was), said).toBe(false);
     const single = ball('single');
     const [line, other] = ['They stroll through for a comfortable single.', 'Easy enough, and there is one in it.'];
     expect(pickLine([line, other], [line, 'Simple enough, and there is one in it.'], single, [])).toBe(other);

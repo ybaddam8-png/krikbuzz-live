@@ -175,7 +175,7 @@ export function isGrounded(line: string, b: BallEvent): boolean {
 }
 
 // Wording of a report and not of a voice. Read in the trials: "flicked for one", "driven to long on once", "resulting in a dot".
-const REPORT = /^(\w+! )?(Driv|Pull|Cutt|Flick|Sweep|Defend|Block|Turn|Watch|Push|Leav|Miss)ing\b|\b(result(s|ed|ing)?|region|outcome|dot ball)\b|\b(once|twice|dot|played|well)\.$|\b(ball|delivery|length|yorker) (is |gets )?(driven|flicked|swept|pulled|cut|defended|blocked|pushed|fielded|drive|once)\b|\bone (\w+ )?single\b|\bzero runs?\b|\bin the middle\b|\bfor the side\b|\b[Tt]he square fielder\b|\b[Tt]he (long (on|off)|mid-(on|off|wicket)|(fine|square) leg|third man|gully)(?=[.,]| (and|for|to|but|with|as|where|by|in)\b)/;
+const REPORT = /^(\w+! )?(Driv|Pull|Cutt|Flick|Sweep|Defend|Block|Turn|Watch|Push|Leav|Miss)ing\b|\b(result(s|ed|ing)?|region|outcome|dot ball|delivery|deliveries)\b|\b(once|twice|dot|played|well)\.$|\b(ball|delivery|length|yorker) (is |gets )?(driven|flicked|swept|pulled|cut|defended|blocked|pushed|fielded|drive|once)\b|\bone (\w+ )?single\b|\bzero runs?\b|\bin the middle\b|\bfor the side\b|\b[Tt]he square fielder\b|\b[Tt]he (long (on|off)|mid-(on|off|wicket)|(fine|square) leg|third man|gully)(?=[.,]| (and|for|to|but|with|as|where|by|in)\b)/;
 
 /**
  * False for a line that is true but not worth reading: a stub ("Cut away."), one that sounds like a report,
@@ -346,26 +346,27 @@ const example = (bowler: string, striker: string, ball: Partial<BallEvent>, give
 export const EXAMPLES = [
   example('Tarun Naidu', 'Kabir Merchant', { play: { length: 'good length', shot: 'drive', place: 'cover', fielder: 'Rahim Pasha' } },
     ['Lovely drive from Merchant, but Pasha at cover has read it all the way.', 'Of all the places to hit it, Merchant finds Pasha. No run.'],
-    ['What a handsome drive from Merchant, but Pasha at cover saw it coming all the way.', 'He could have put that anywhere, and Merchant gives it to Pasha. No run.']),
+    ['Gorgeous drive from Merchant, but Pasha at cover has read it all the way.', 'Of all the places to send it, Merchant picks Pasha. No run.']),
   example('Uday Shankar', 'Ishaan Rane', { batRuns: 1, play: { length: 'full', shot: 'flick', place: 'mid-wicket', fielder: 'Imran Baig' } },
     ['Smart batting from Rane. He sees the single, and he takes it.', 'Quick call, quick legs, and they have pinched one to Baig.'],
-    ['Good thinking from Rane. The single is on, and he wants it.', 'Sharp call, sharp running, and they steal one from Baig.']),
+    ['Clever batting from Rane. He spots the single, and he takes it.', 'Quick call, quick legs, and they have stolen one to Baig.']),
   example('Rahim Pasha', 'Dev Sawant', { batRuns: 4, play: { length: 'short', shot: 'pull', place: 'deep square leg', fielder: null } },
     ['FOUR! That was short enough to pull, and Sawant needs no invitation.', 'FOUR! Pasha was off by a fraction, and Sawant made him pay.'],
-    ['FOUR! Give Sawant one that short, and you know where it is going.', 'FOUR! Pasha got that just a touch wrong, and Sawant punished him.']),
+    ['FOUR! That was begging to be pulled, and Sawant needs no invitation.', 'FOUR! Pasha was off by an inch, and Sawant made him pay for it.']),
   example('Vikram Yadav', 'Kabir Merchant', { wicket: { kind: 'caught', batter: 'Kabir Merchant', fielder: 'Karthik Rao' }, play: { length: 'full', shot: 'sweep', place: 'fine leg', fielder: 'Karthik Rao' } },
     ['OUT! Oh no, Merchant! He has found Rao at fine leg, and that is a simple catch.', 'OUT! He had to clear Rao, and he has not. Merchant is caught at fine leg.'],
-    ['OUT! Oh dear, Merchant! That is straight to Rao at fine leg, and he makes no mistake.', 'OUT! Merchant needed to get it over Rao, and he never did. Caught at fine leg.']),
+    ['OUT! Oh dear, Merchant! He has picked out Rao at fine leg, and that is a simple catch.', 'OUT! He had to beat Rao, and he has not. Merchant is caught at fine leg.']),
 ];
 
 export function buildPrompt(balls: BallEvent[], given: [string, string][], summaries: Map<number, string>): string {
   const facts = [...summaries].map(([i, text]) => `${rowId(i)}. ${text}`);
   return `You are a warm, sharp cricket commentator on live television. Each row below is one ball: the bowler, the batter and what happened, then two lines that already sound right for it. Say each of the two lines again in your own way. Then write one summary for each finished innings.
 
-- Change a few words: the verb, the reaction, or how it begins. Keep its feeling, and keep about its length. Never give a line back unchanged.
+- Change one or two words, three at the most, and leave every other word as it is. Never give a line back unchanged.
+- Swap in words that people use when they talk, such as "clever" for "smart". Never a formal word such as "delivery", "attempts", "secures", "restricts", "rapidly" or "acknowledges".
 - The result stays the same. Use only the names, the shot, the place and the kind of ball in the row. Write no number, and nothing about other balls or the match. Add no new fact, such as swing, spin, an edge, footwork, pads, speed or the crowd.
 - Keep "FOUR!", "SIX!" or "OUT!" at the front when it is there, and keep the batter's name in that line.
-- Plain spoken words. If you would not say it aloud, change less.
+- Plain spoken words. If you would not say it aloud, choose another word.
 
 Examples:
 ${EXAMPLES.map((e) => `${rowOf(e.b, e.given)}\nbecomes\n  line: ${e.reworded[0]}\n  other: ${e.reworded[1]}`).join('\n\n')}
@@ -383,9 +384,16 @@ ${facts.join('\n') || 'none (return an empty list)'}`;
 }
 
 const spoken = (line: string) => line.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
-/** True if the AI said the line in other words and at about the same length. */
-export const isReworded = (line: string, given: string) =>
-  spoken(line).join() !== spoken(given).join() && Math.abs(spoken(line).length - spoken(given).length) <= 4;
+/**
+ * True if the AI changed the line and kept at least two words in three. In a trial, lines that kept fewer read like
+ * a report: "Off they go, and they are home in comfort" came back as "Away they sprint, reaching safety comfortably".
+ */
+export function isReworded(line: string, given: string): boolean {
+  const [now, before] = [spoken(line), spoken(given)];
+  const left = [...before];
+  const kept = now.filter((word) => left.includes(word) && left.splice(left.indexOf(word), 1)).length;
+  return now.join() !== before.join() && kept * 3 >= Math.max(now.length, before.length) * 2;
+}
 
 /** The line a fan will read, out of the two the AI reworded. Null when neither is true, whole and new. */
 export const pickLine = (lines: string[], given: [string, string], b: BallEvent, heard: string[]) =>
