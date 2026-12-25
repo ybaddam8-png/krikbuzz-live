@@ -231,15 +231,34 @@ export const starsOf = (s: Summary) => s.highlights.filter((h) => / top-scored |
 
 // Code has already written the score, the figures and who won, and the facts hold nothing else. So a sentence with one of these is refused.
 const NOT_PRAISE = [
+  // A number
   /\d|\b(two|three|four|five|six(es)?|seven|eight|nine|ten|eleven|twelve|\w+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|hundred|dozens?|couple|pair|double|triple|half|century|ton|hat-trick|maiden|duck|one (run|ball|wicket|over))\b/i,
-  /\b(w[io]ns?|winner|winning|victory|los[et]s?|losing|defeat|chas(e|ed|ing)|total|target|score(s|board)?|match|monsoons|hawks|mumbai|hyderabad)\b/i,
-  /\b(first|last|start(ed|s)?|began|early|late|finish(ed)?|final|end(ed|s)?|death|overs|powerplay|opening|middle|order|tail|partners?|partnership|collapse|only|alone|single-handed(ly)?|nobody|everyone|others|rest|team-?mates?|captain|record|debut|crowd|pitch|extras?)\b/i,
-  /\b(boundar(y|ies)|ropes?|gaps?|drives?|pulls?|cuts?|flicks?|sweeps?|swings?|spin|seam|pace|yorkers?|bouncers?|catch(es)?|caught|bowled|stump(s|ed)?|lbw|edges?|dropped)\b/i,
+  // Who won, and what it did for the team
+  /\b(w[io]ns?|winner|winning|victory|los[et]s?|losing|defeat|chas(e|ed|ing)|total|target|score(s|board)?|match|lead|ahead|rate|sealed|trouble|set up|to the wire|over the line|monsoons|hawks|mumbai|hyderabad)\b/i,
+  // When it happened, and who else was there
+  /\b(first|last|start(ed|s)?|began|early|late|finish(ed)?|final|end(ed|s)?|death|overs|powerplay|open(ing|er)|middle|order|tail|partners?|partnership|stand|collapse|only|alone|single-handed(ly)?|nobody|everyone|others|rest|team-?mates?|captain|crowd|pitch|extras?|she|her)\b/i,
+  // His other matches
+  /\b(record|debut(ant)?|season|year|tonight|form|injur\w+|fastest|best (knock|innings|bowling|spell)|man of the)\b/i,
+  // How he did it, and how he got out
+  /\b(boundar(y|ies)|maximums?|ropes?|gaps?|drives?|pulls?|cuts?|flicks?|sweeps?|swings?|spin|seam|pace|yorkers?|bouncers?|long (on|off)|cover|square|catch(es)?|caught|stump(s|ed)?|lbw|edges?|dropped|dismiss(ed|es)?|unbeaten|not out|surviv\w+|scare|a ball|between the wickets)\b/i,
+  // Blame
+  /\b(awful|hopeless|terrible|useless|rubbish|poor|unlucky)\b/i,
 ];
+const BATTING = /\b(bat(s|ted|ting)?|runs|knock)\b/i;
+const BOWLING = /\b(bowl(s|ed|ing)?\b(?! to\b)|wickets?|with the ball)\b/i;
+
+/** True if a part of the sentence gives the batter the bowler's job, or the other way round: "Merchant took wickets for fun." */
+function swapsJobs(line: string, facts: string): boolean {
+  const [batter, bowler] = facts.split(' | ').map((fact) => surname(fact.split(/ top-scored | took /)[0]!));
+  return line.split(/[,.;!?]| and | but | while /).some((part) =>
+    (part.includes(batter!) && BOWLING.test(part)) || (!!bowler && part.includes(bowler) && BATTING.test(part)));
+}
 
 /** True if the AI's sentence only praises players named in the facts. */
 export const isPraise = (line: string, facts: string) =>
-  line.length >= 20 && line.length <= 160 && !NOT_PRAISE.some((words) => words.test(line)) && !mentionsOthers(line, facts)
+  line.length >= 20 && line.length <= 160 && !NOT_PRAISE.some((words) => words.test(line)) && !swapsJobs(line, facts) && !mentionsOthers(line, facts)
+  // Inside a sentence a capital letter is a name.
+  && (line.match(/(?<=[\p{Ll},;:] )\p{Lu}\p{L}+/gu) ?? []).every((name) => facts.includes(name))
   && facts.match(/\p{Lu}\p{L}+/gu)!.some((name) => line.includes(name));
 
 // ---------- Used while bowling: one quick lookup, never an AI call ----------

@@ -393,17 +393,30 @@ describe('grounding', () => {
     'Sawant carried them on his back, and Yadav made him work for it.',
     'You would pay to watch Dev Sawant bat like that.',
     'Yadav was simply too good for them.',
+    'You cannot bowl to Sawant in that mood, and Yadav bowled his heart out.',
+    'What a treat Sawant was today.',
   ])('takes praise in a summary: %s', (line) => expect(isPraise(line, stars)).toBe(true));
   it.each([
     ['a number, even the right one', 'Sawant led the way with 62 off 40.'],
     ['a number in words', 'Sawant hit twelve sixes and never looked back.'],
     ['a landmark', 'That was a half-century to remember from Sawant.'],
     ['a player who is not in the facts', 'Kabir Merchant was the pick of them.'],
+    ['a name that is not in our teams', 'Sawant did it in the heat of Chennai.'],
     ['no player at all', 'That was a lovely thing to watch.'],
     ['who won', 'Sawant won it for them on his own.'],
     ['when it happened', 'Sawant was brilliant from start to finish.'],
     ['how it was done', 'Yadav got the ball to swing, and nobody could touch him.'],
     ['the rest of the team', 'The middle order fell apart around Sawant.'],
+    ['whether he was out', 'Sawant was unbeaten, and he looked it.'],
+    ['who got him out', 'Yadav dismissed Sawant with a beauty.'],
+    ['what it did for the team', 'Sawant gave them the lead.'],
+    ['how it compares', 'Sawant played the fastest knock of the season.'],
+    ['how fast he scored', 'Sawant went at a run a ball.'],
+    ['his other matches', 'Sawant is back in form.'],
+    ['the opposite of praise', 'Yadav was hopeless, honestly.'],
+    ['a batter who bowls', 'Yadav was superb, and Sawant bowled with real heart.'],
+    ['a batter who takes wickets', 'Sawant took wickets for fun.'],
+    ['a bowler who bats', 'Yadav batted like a dream.'],
   ])('refuses %s in a summary', (_why, line) => expect(isPraise(line, stars)).toBe(false));
 });
 
