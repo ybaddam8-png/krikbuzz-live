@@ -49,7 +49,7 @@ export function App() {
   const shown = past.at(-1);
   const isLive = connection === 'live' || connection === 'polling'; // balls are arriving, one way or the other
   const freshSeq = useFreshSeq(last?.seq ?? 0, isLive, current);
-  const aloud = useReadAloud(rewound ? undefined : last, freshSeq);
+  const aloud = useReadAloud(rewound ? null : balls, freshSeq);
   const alerts = useWicketAlerts();
 
   useEffect(() => { document.title = tabTitle(last, isLive); }, [last, isLive]);

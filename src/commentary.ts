@@ -94,7 +94,7 @@ function placesAreTrue(line: string, b: BallEvent): boolean {
 }
 
 // Words the AI adds only to make a line longer, such as "defends to mid-off area here".
-const PADDED = /\b(now|today|here|area|region)[.!]?$|\b(batter|batsman|bowler|fielder) (?=[A-Z])/;
+const PADDED = /\b(now|today|here|area|region|(a|the|driven) (full|short)|(past|to) (fine|square|deep))[.!]?$|\b(bowling|batting|fielding) (effort|display|result|side|unit)\b|\bfor (batting|bowling)\b|\b[Tt]he result (is|was)\b|\b(batter|batsman|bowler|fielder) (?=[A-Z])/;
 
 const lengthIs = (length: Play['length']) => (b: BallEvent) => b.play?.length === length;
 const shotIs = (shot: Play['shot']) => (b: BallEvent) => b.play?.shot === shot;
@@ -107,10 +107,11 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(four|fours)\b/i, (b) => b.batRuns === 4],
   [/\b(six|sixes|maximum)\b/i, (b) => b.batRuns === 6],
   [/\b(boundary|rope|ropes)\b/i, (b) => b.batRuns >= 4],
-  [/\b(two|couple|double|brace)\b/i, (b) => b.batRuns === 2],
+  [/\b(two|couple|pair|double|brace)\b/i, (b) => b.batRuns === 2],
   [/\b(three|triple)\b/i, (b) => b.batRuns === 3],
   [/\b(single)\b/i, (b) => b.batRuns === 1],
   [/(?<!\b(den(y|ies|ied|ying)|sav(e|es|ed|ing)|prevent(s|ed|ing)?|stop(s|ped|ping)?|without|not)( \w+){0,3} )\b(a|one) run\b/i, (b) => b.totalRuns === 1],
+  [/\bfor (?:just |only )?(?:one|a single)\b/i, (b) => b.totalRuns === 1],
   [/\bno runs?\b/i, (b) => b.totalRuns === 0],
   [/\bleg[- ]?byes?\b/i, (b) => b.extraType === 'legbye'],
   [/(?<!\bleg[- ])\bbyes?\b/i, (b) => b.extraType === 'bye'],
@@ -141,7 +142,11 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(leaves?|left alone|leaving|shoulders arms)\b/i, shotIs('leave')],
   [/\bstroke\b/i, (b) => !!b.play?.shot && b.play.shot !== 'leave'],
   [/\b(miss(es|ed)?|beaten|beats)\b/i, (b) => !!b.play?.length && !b.play.shot],
-  [/\b(keeper|behind)\b/i, (b) => b.extraType === 'bye' || b.play?.shot === 'leave' || KEEPERS.includes(b.play?.fielder ?? b.wicket?.fielder ?? '')],
+  [/\b(finds?|finding|found|reach(es)?|beats?) (nobody|no one)\b|\b(unoccupied|vacant)\b/i, (b) => b.batRuns >= 4],
+  [/\b(?:the |inner )(?:ring|circle|infield)\b/i, placeIs((place) => !FAR.has(place))],
+  [/\b(?:the|run|this) chase\b/i, (b) => b.innings === 2],
+  [/\b(?:wins?|winning|victory)\b/i, (b) => b.matchComplete],
+  [/\b(keeper|gloves|behind)\b/i, (b) => b.extraType === 'bye' || b.play?.shot === 'leave' || KEEPERS.includes(b.play?.fielder ?? b.wicket?.fielder ?? '')],
   // Where it went. The names of the places are checked by placesAreTrue().
   [/\bthe deep\b/i, placeIs((place) => FAR.has(place))],
   [/\bdown the ground\b/i, placeIs((place) => /^(long|mid)[ -](on|off)$/.test(place))],
@@ -153,6 +158,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(rotat\w+|swap\w*|chang\w+)( the)? (strike|ends)\b/i, (b) => runsRun(b) % 2 === 1],
   [/\boverstep\w*/i, (b) => b.extraType === 'noball'],
   // The data never says any of these.
+  [/\b(div(e|es|ed|ing)|slid(e|es|ing)|sprawl\w*|leap(s|t|ing)?|juggl\w*|one-handed|width|late|again|another (wide|four|six|boundary|wicket|single|one|run|dot|yorker|short|full|good|drive|pull|cut|flick|sweep|bye|leg-bye|no-ball)|corner|points|appeals?|review(s|ed)?|final|slow(er)?)\b/i, () => false],
   [/\b(steam|charge|thunder)(s|ing)? in\b|\b(brief|maximus|pierced)\b|\b(?!(to|on|after|re|awk)wards?\b)\w+wards?\b/i, () => false],
   [/\b(outside|wide of|down)( the)? (off|leg)\b|\bnew (batter|batsman|man)\b/i, () => false],
   [/\b((?<!good[- ])length|bouncer|full toss|slower ball|googly|swing|seam|spin|(off|leg|middle) stump|stump|edged?|edges|turf|flat)\b/i, () => false],

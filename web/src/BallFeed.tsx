@@ -1,5 +1,6 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
+import { milestones } from '../../src/scoring.js';
 import { isShown, markOf, type Filter } from './ballText.js';
 import { atOverEnd } from './feed.js';
 
@@ -17,6 +18,7 @@ export function BallFeed({ balls, page, freshSeq, aloud, alerts }: {
   const [shown, setShown] = useState(page);
   const [filter, setFilter] = useState<Filter>('All');
   const picked = balls.filter((b) => isShown(b, filter));
+  const reached = useMemo(() => milestones(balls), [balls]);
   const newestFirst = picked.slice(-shown).reverse();
 
   return (
@@ -47,6 +49,7 @@ export function BallFeed({ balls, page, freshSeq, aloud, alerts }: {
                   <span className="who">{b.bowler} to {b.striker}</span>
                   {/* A template line starts with "bowler to batter: ", which is already shown above. */}
                   <span className="said">{b.commentarySource === 'ai' ? b.commentary : b.commentary?.split(': ')[1] ?? mark.words}</span>
+                  {reached.has(b.seq) && <strong className="reached">{reached.get(b.seq)}</strong>}
                 </p>
               </li>
             </Fragment>

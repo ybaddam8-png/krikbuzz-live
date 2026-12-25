@@ -185,6 +185,19 @@ describe('grounding', () => {
     }
     expect(isGrounded('Pushed away towards the fielder, and no run.', ball('dot'))).toBe(true);
   });
+  // Every line here was read on the live site or in a trial run.
+  it('refuses made-up detail and odd endings, and keeps the plain truth', () => {
+    const single = { ...ball('single'), play: { length: 'short', shot: 'cut', place: 'point', fielder: TEAMS[1].players[3]! } } as BallEvent;
+    for (const line of ['One run taken after the fielder dives.', 'They hurry through for one after a late cut.', 'A single taken as the bowler offers width.', 'Another cut to point for a single.',
+      'One run earned, a good result for batting.', 'A cut into the corner brings one run.', 'A cut to point that finds nobody at all.', 'A pair of runs from a cut to point.', 'One run off that sharp cut past fine.',
+      'A single cut to point off a short.', 'The result is one run off the cut.', 'A short ball cut for the win.']) {
+      expect(isGrounded(line, single), line).toBe(false);
+    }
+    for (const line of ['Cut to point, and they take one.', 'Quick work in the ring keeps them to a single.', 'Just the one run off that cut.']) expect(isGrounded(line, single), line).toBe(true);
+    const caught = { ...ball('wicket'), wicket: { kind: 'caught', batter: single.striker, fielder: null } } as BallEvent;
+    expect(isGrounded('OUT! Caught in the outfield for one.', caught)).toBe(false);
+    expect(isGrounded('A run chase needs more than that.', { ...ball('dot'), innings: 1 })).toBe(false);
+  });
   // The AI copies the examples closely, so each must itself be a line we would accept.
   it('gives the AI only examples that pass every check', () => {
     const prompt = buildPrompt([ball('dot')], new Map());
@@ -293,6 +306,7 @@ describe('planner', () => {
   it('asks once more for a long run of refused lines, and only once', async () => {
     const lines = async () => (await pool.query("SELECT seq, line FROM commentary WHERE kind = 'ball' ORDER BY seq")).rows;
     // The first reply goes wrong after 100 balls, and in the second no line is true.
+    await pool.query("UPDATE matches SET seed = 'asks-again'"); // a fixed match, whose 100th ball suits the plain line below
     let good = 100;
     const slipping = fakeLlm((_job, prompt) => ({
       lines: [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .* to /gm)].map((m, i) => ({

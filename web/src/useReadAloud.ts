@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react';
 import type { LiveBall } from '../../src/matches.js';
+import { milestones } from '../../src/scoring.js';
 
 const canSpeak = typeof speechSynthesis !== 'undefined';
 const say = (words: string) => speechSynthesis.speak(new SpeechSynthesisUtterance(words));
 
 /** Audio commentary: speaks each ball as it arrives live, on whichever tab the fan is. */
-export function useReadAloud(ball: LiveBall | undefined, freshSeq: number) {
+export function useReadAloud(balls: LiveBall[] | null, freshSeq: number) {
+  const ball = balls?.at(-1);
   const [on, setOn] = useState(false);
 
   useEffect(() => {
     if (!on || !ball || ball.seq !== freshSeq) return; // replayed balls stay quiet
-    const isBig = ball.wicket !== null || ball.batRuns >= 4 || ball.overComplete;
+    const reached = milestones(balls!).get(ball.seq);
+    const isBig = reached || ball.wicket !== null || ball.batRuns >= 4 || ball.overComplete;
     if (speechSynthesis.speaking && !isBig) return; // better to skip a single than to fall behind
     speechSynthesis.cancel();
-    say(ball.overComplete ? `${ball.commentary} ${ball.score.runs} for ${ball.score.wickets}.` : ball.commentary);
-  }, [on, ball, freshSeq]);
+    say([ball.commentary, reached, ball.overComplete && `${ball.score.runs} for ${ball.score.wickets}.`].filter(Boolean).join(' '));
+  }, [on, balls, ball, freshSeq]);
 
   function toggle() {
     speechSynthesis.cancel();

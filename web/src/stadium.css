@@ -266,3 +266,4 @@ td b, td strong, .rank, .lines b, .guesses strong, .split strong { font-family: 
 [data-wide='false'] .card h2 { font-size: 18px; }
 .messages time { margin-left: 6px; font-weight: 400; }
 .tools .drill { border-top: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: none; }
+.reached { display: block; color: var(--ink); font-weight: 650; }
