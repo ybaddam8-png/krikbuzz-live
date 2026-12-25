@@ -21,6 +21,13 @@ const HINDI: Record<string, string> = {
   'के': 'ke', 'की': 'ki', 'का': 'ka', 'ने': 'ne', 'बाद': 'baad', 'लिए': 'liye', 'लिये': 'liye', 'चाहिए': 'chahiye',
   'गेंदबाज': 'bowler', 'गेंदबाज़': 'bowler', 'गेंद': 'ball', 'और': 'aur', 'अभी': 'abhi', 'अब': 'ab', 'तक': 'tak',
   'वाइड': 'wide', 'डॉट': 'dot', 'बताओ': 'batao', 'मैच': 'match', 'जीता': 'jeeta', 'पिछली': 'pichle',
+  'मारे': 'mare', 'मारा': 'mara', 'आउट': 'out', 'टीम': 'team', 'टारगेट': 'target', 'लक्ष्य': 'target', 'कैच': 'catch', 'हुई': 'hui',
+  'बल्लेबाजी': 'batting', 'बल्लेबाज़ी': 'batting', 'गेंदबाजी': 'bowling', 'गेंदबाज़ी': 'bowling', 'कर': 'kar', 'रहा': 'raha', 'रहे': 'rahe',
+  // The players' surnames, and the few Marathi words the everyday questions use.
+  'कुलकर्णी': 'kulkarni', 'सावंत': 'sawant', 'राणे': 'rane', 'मर्चेंट': 'merchant', 'पेडणेकर': 'pednekar', 'गोखले': 'gokhale', 'शेख': 'shaikh', 'तांबे': 'tambe',
+  'जाधव': 'jadhav', 'मोरे': 'more', 'भोसले': 'bhosle', 'रेड्डी': 'reddy', 'तेजा': 'teja', 'बेग': 'baig', 'राव': 'rao', 'वर्मा': 'varma', 'गौड': 'goud',
+  'पाशा': 'pasha', 'किरण': 'kiran', 'नायडू': 'naidu', 'शंकर': 'shankar', 'यादव': 'yadav',
+  'स्कोअर': 'score', 'काय': 'kya', 'आहे': 'hai', 'किती': 'kitne', 'धावा': 'runs', 'झाले': 'hue', 'झाल्या': 'hue', 'कोण': 'kaun', 'षटके': 'overs',
 };
 
 // The few Telugu words the everyday questions use, written as the Hinglish that means the same.
@@ -29,6 +36,15 @@ const TELUGU: Record<string, string> = {
   'వికెట్లు': 'wickets', 'వికెట్': 'wicket', 'పడ్డాయి': 'gire', 'సిక్సర్లు': 'sixes', 'సిక్స్': 'six', 'ఫోర్లు': 'fours', 'ఫోర్': 'four',
   'కొట్టారు': 'mare', 'ఎక్కువ': 'sabse zyada', 'చేశారు': 'banaye', 'ఓవర్లు': 'overs', 'ఓవర్': 'over', 'అయ్యాయి': 'hue', 'టార్గెట్': 'target', 'లక్ష్యం': 'target',
   'బ్యాటింగ్': 'batting', 'బౌలింగ్': 'bowling', 'చేస్తున్నారు': 'kar rahe', 'కావాలి': 'chahiye', 'మ్యాచ్': 'match', 'ఇప్పుడు': 'abhi',
+};
+// "What is the score", "how many wickets" and "who is batting" in Tamil, Kannada, Malayalam, Bengali, Gujarati and Punjabi.
+const OTHER_SCRIPTS: Record<string, string> = {
+  'ஸ்கோர்': 'score', 'என்ன': 'kya', 'எவ்வளவு': 'kitna', 'எத்தனை': 'kitne', 'யார்': 'kaun', 'ரன்': 'run', 'ரன்கள்': 'runs', 'விக்கெட்': 'wicket', 'ஓவர்': 'over',
+  'ಸ್ಕೋರ್': 'score', 'ಏನು': 'kya', 'ಎಷ್ಟು': 'kitna', 'ಯಾರು': 'kaun', 'ರನ್': 'run', 'ವಿಕೆಟ್': 'wicket', 'ಓವರ್': 'over',
+  'സ്കോർ': 'score', 'എന്താണ്': 'kya', 'എത്ര': 'kitna', 'ആര്': 'kaun', 'റൺസ്': 'runs', 'വിക്കറ്റ്': 'wicket', 'ഓവർ': 'over',
+  'স্কোর': 'score', 'কি': 'kya', 'কী': 'kya', 'কত': 'kitna', 'কে': 'kaun', 'রান': 'run', 'উইকেট': 'wicket', 'ওভার': 'over',
+  'સ્કોર': 'score', 'શું': 'kya', 'છે': 'hai', 'કેટલો': 'kitna', 'કેટલા': 'kitne', 'કોણ': 'kaun', 'રન': 'run', 'વિકેટ': 'wicket', 'ઓવર': 'over',
+  'ਸਕੋਰ': 'score', 'ਕੀ': 'kya', 'ਹੈ': 'hai', 'ਕਿੰਨਾ': 'kitna', 'ਕਿੰਨੇ': 'kitne', 'ਕੌਣ': 'kaun', 'ਰਨ': 'run', 'ਵਿਕਟ': 'wicket', 'ਓਵਰ': 'over',
 };
 // "score" and "wicket" with two letters swapped or one missing, as a quick thumb types them.
 const TYPOS: [RegExp, string][] = [[/\b(?:scroe|socre|scoer|scor|skore|scoree)\b/g, 'score'], [/\b(?:wikcet|wiket|wicke|wickt|wicet)(s?)\b/g, 'wicket$1'], [/\b(what|who|how)s\b/g, '$1 is'],
@@ -44,6 +60,7 @@ export function normalise(question: string): string {
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966))
     .replace(/[\p{Script=Devanagari}]+/gu, (word) => HINDI[word.replace(/[।॥]/g, '')] ?? word.replace(/[।॥]/g, ''))
     .replace(/[\p{Script=Telugu}]+/gu, (word) => TELUGU[word] ?? word)
+    .replace(/[\p{Script=Tamil}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Bengali}\p{Script=Gujarati}\p{Script=Gurmukhi}]+/gu, (word) => OTHER_SCRIPTS[word] ?? word)
     .replace(/\b(iss|is) (over|innings|bowler)\b(?= (mein|me|ke|ki|ka|ne)\b)/g, 'this $2')
     .replace(/\biss (over|innings|bowler)\b/g, 'this $1');
 }

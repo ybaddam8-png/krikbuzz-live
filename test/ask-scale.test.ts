@@ -57,6 +57,96 @@ const QUESTIONS: [string[], (m: Seen) => Expected][] = [
   [['Who has conceded the most runs?'], (m) => leaders(m.all, (b) => b.bowler, conceded)],
   [['Who has bowled the most dot balls?'], (m) => leaders(m.all, (b) => b.bowler, (b) => (b.legal && b.batRuns === 0 ? 1 : 0))],
   [['Who has faced the most balls?'], (m) => leaders(m.all, (b) => b.striker, (b) => (b.extraType !== 'wide' ? 1 : 0))],
+  // From 110 fresh questions put to the live site on 25 Dec: the first two were answered wrongly, and the rest refused.
+  [['how many runs did BOWLER give in his last over', "how was BOWLER's last over", 'BOWLER ne apne last over me kitne run diye', 'how many runs has BOWLER conceded in his last over'], (m) => {
+    const bowled = m.all.filter((b) => b.bowler === m.bowler);
+    const last = bowled.at(-1)!;
+    const own = bowled.filter((b) => b.innings === last.innings && b.over === last.over);
+    return [m.bowler, amount(total(own, conceded), 'run'), `over ${last.over + 1} of the ${last.battingTeam} innings`, amount(count(own, (b) => b.wicket !== null && b.wicket.kind !== 'runout'), 'wicket')];
+  }],
+  [['Is PLAYER close to fifty?', 'how many more runs does PLAYER need for his fifty', 'PLAYER ko fifty ke liye kitne run chahiye'], (m) => {
+    const runs = total(m.all.filter((b) => b.striker === m.player), (b) => b.batRuns);
+    return [m.player, runs < 50 ? new RegExp(`\\b${50 - runs} (?:more|short)\\b`) : 'already', new RegExp(`\\b${runs}\\b`)];
+  }],
+  [['how far is PLAYER from a century'], (m) => [m.player, new RegExp(`\\b${100 - total(m.all.filter((b) => b.striker === m.player), (b) => b.batRuns)} (?:more|short)\\b|already`)]],
+  [['What was the cheapest over?', 'which over had the fewest runs', 'cheapest over'], (m) => {
+    const whole = m.all.filter((b) => b.overComplete).map((end) => m.all.filter((b) => b.innings === end.innings && b.over === end.over));
+    return whole.length ? [amount(Math.min(...whole.map((over) => total(over, (b) => b.totalRuns))), 'run')] : ['No whole over'];
+  }],
+  [['is there a maiden over', 'has there been a maiden', 'any maiden overs?'], (m) => {
+    const n = m.all.filter((b) => b.overComplete && !total(m.all.filter((x) => x.innings === b.innings && x.over === b.over), conceded)).length;
+    return [n ? amount(n, 'maiden over') : 'No maiden over'];
+  }],
+  ...([['runout', 'run out', ['Any run outs?', 'how many run outs', 'was anyone run out']], ['bowled', 'bowled', ['How many were bowled?', 'who has been bowled']],
+    ['lbw', 'lbw', ['Did anyone get lbw?', 'any lbws']], ['caught', 'caught', ['Who took a catch?', 'who took the catches', 'how many were caught']],
+    ['stumped', 'stumped', ['any stumpings?', 'was anybody stumped']]] as const).map(([kind, word, forms]): (typeof QUESTIONS)[number] => [[...forms], (m) => {
+    const out = m.all.filter((b) => b.wicket?.kind === kind);
+    return out.length ? [amount(out.length, 'batter'), word, ...out.flatMap((b) => [b.wicket!.batter, b.wicket!.fielder ?? b.bowler])] : [new RegExp(`Nobody has been (?:out )?${word}`)];
+  }]),
+  [['Any fifties in this match?', 'how many fifties', 'who has scored a half century'], (m) => {
+    const reached = [...new Set(m.all.map((b) => b.striker))].filter((name) => total(m.all.filter((b) => b.striker === name), (b) => b.batRuns) >= 50);
+    return reached.length ? reached : ['Nobody has reached 50'];
+  }],
+  [['how was PLAYER dismissed and who caught it', 'how did PLAYER get out and who took the wicket'], (m) => {
+    const out = m.all.find((b) => b.wicket?.batter === m.player);
+    return out ? [m.player, out.wicket!.kind === 'runout' ? 'run out' : out.bowler, out.wicket!.fielder ?? ''] : [m.player, /not out|not batted/];
+  }],
+  [['Did they lose a wicket in the first over?', 'any wickets in the first over'], (m) => {
+    const n = count(m.now, (b) => b.over === 0 && b.wicket !== null);
+    return m.now.length ? [n ? amount(n, 'wicket') : /no wickets?/i, 'over 1 of'] : [/not/];
+  }],
+  [['how many runs from fours only', 'runs in fours'], (m) => { const n = count(m.all, (b) => b.batRuns === 4); return [amount(n, 'four'), ...(n ? [amount(4 * n, 'run')] : [])]; }],
+  [['how many runs came from sixes', 'runs from sixes'], (m) => { const n = count(m.all, (b) => b.batRuns === 6); return [amount(n, 'six', 'sixes'), ...(n ? [amount(6 * n, 'run')] : [])]; }],
+  [['how many runs has PLAYER made in fours'], (m) => [m.player, amount(count(m.all, (b) => b.striker === m.player && b.batRuns === 4), 'four')]],
+  [['top 3 batters', 'who are the top three run scorers'], (m) => {
+    const runs = [...new Set(m.all.map((b) => b.striker))].map((name) => total(m.all.filter((b) => b.striker === name), (b) => b.batRuns)).toSorted((x, y) => y - x).slice(0, 3);
+    return [new RegExp(runs.map((n) => `\\b${n} off \\d+\\b`).join('.*'))];
+  }],
+  [['top 3 bowlers', 'who are the top three wicket takers'], (m) => {
+    const best = [...new Set(m.all.map((b) => b.bowler))].map((name) => m.all.filter((b) => b.bowler === name))
+      .map((own) => [count(own, (b) => b.wicket !== null && b.wicket.kind !== 'runout'), total(own, conceded)] as const).toSorted((x, y) => y[0] - x[0] || x[1] - y[1]).slice(0, 3);
+    return [new RegExp(best.map(([wickets, runs]) => `\\b${wickets} for ${runs}\\b`).join('.*'))];
+  }],
+  [['who is the second highest scorer'], (m) => {
+    const runs = [...new Set(m.all.map((b) => b.striker))].map((name) => total(m.all.filter((b) => b.striker === name), (b) => b.batRuns)).toSorted((x, y) => y - x).slice(0, 2);
+    return [new RegExp(runs.map((n) => `\\b${n} off \\d+\\b`).join('.*'))];
+  }],
+  [['who did BOWLER get out', 'who was dismissed by BOWLER', 'BOWLER ne kisko out kiya'], (m) => {
+    const out = m.all.filter((b) => b.bowler === m.bowler && b.wicket !== null && b.wicket.kind !== 'runout');
+    return [m.bowler, ...(out.length ? [amount(out.length, 'wicket'), ...out.map((b) => b.wicket!.batter)] : ['not taken a wicket'])];
+  }],
+  [['how many overs were bowled'], (m) => [`after ${oversOf(count(m.now, (b) => b.legal))} overs`]],
+  [['was that a six', 'is it a wicket'], (m) => [`The last ball was ${m.all.at(-1)!.over}.${m.all.at(-1)!.ball}`]],
+  [['who bowled the cheapest over'], (m) => (m.all.some((b) => b.overComplete) ? ['The cheapest over'] : ['No whole over'])],
+  [['kya PLAYER out hai', 'has PLAYER got a fifty'], (m) => [m.player]],
+  [['How many overs can BOWLER still bowl?'], (m) => {
+    const left = 24 - count(m.all, (b) => b.bowler === m.bowler && b.legal);
+    return [m.bowler, m.state.innings === 2 && m.all.some((b) => b.innings === 1 && b.bowler === m.bowler) ? 'finished bowling' : left ? new RegExp(`\\b${left % 6 ? oversOf(left) : left / 6} of 4 overs`) : 'no overs'];
+  }],
+  [['Who are the teams?', 'which teams are playing', 'who is playing', 'kaunsi teams khel rahi hain'], () => ['Mumbai Monsoons', 'Hyderabad Hawks']],
+  [['Who is the wicketkeeper?', 'who is keeping wicket', 'wicket keeper kaun hai'], () => ['Aarav Kulkarni', 'Arjun Reddy']],
+  [["Who's next to bat?"], (m) => [m.state.teams[m.state.innings - 1]!.players[m.state.nextBatter] ?? 'Nobody is left']],
+  [["what's the lead", 'are they ahead of the first innings at this stage', 'what was the first innings score at this stage', 'are they behind'], (m) => {
+    if (!m.state.target) return ['nothing to compare', m.batting];
+    const legal = count(m.now, (b) => b.legal);
+    if (!legal) return ['only just begun'];
+    const before = m.all.filter((b) => b.innings === 1);
+    const end = before.findIndex((b, i) => count(before.slice(0, i + 1), (x) => x.legal) === legal);
+    const lead = total(m.now, (b) => b.totalRuns) - total(end < 0 ? before : before.slice(0, end + 1), (b) => b.totalRuns);
+    return [lead ? new RegExp(`\\b${Math.abs(lead)} runs? ${lead > 0 ? 'ahead' : 'behind'}`) : 'level'];
+  }],
+  [['What did the other team score?', 'dusri team ne kitne run banaye', 'how many runs did the other team make'], (m) => {
+    const first = m.all.filter((b) => b.innings === 1);
+    return m.state.innings === 2 ? [`${m.state.teams[0].name} made ${total(first, (b) => b.totalRuns)}/`] : [m.state.teams[1].name, 'not batted yet'];
+  }],
+  [['Is it a good score?', 'is this a good total'], (m) => [m.state.target ? /same stage|only just begun/ : /finish on about \d+|too early/]],
+  [['last over me kitne run aaye', 'last over mein kitne runs aaye the'], (m) => {
+    const end = m.now.findLast((b) => b.overComplete);
+    return end ? [amount(total(m.now.filter((b) => b.over === end.over), (b) => b.totalRuns), 'run'), `Over ${end.over + 1}`] : ['No over of this innings is complete'];
+  }],
+  [['kaun out hua last', 'last me kaun out hua', 'abhi kaun out hua'], (m) => [m.all.findLast((b) => b.wicket)?.wicket!.batter ?? amount(0, 'wicket')]],
+  [['PLAYER ने कितने छक्के मारे'], (m) => [m.player, amount(count(m.all, (b) => b.striker === m.player && b.batRuns === 6), 'six', 'sixes')]],
+  [['स्कोअर काय आहे', 'ஸ்கோர் என்ன', 'ಸ್ಕೋರ್ ಎಷ್ಟು', 'স্কোর কত', 'സ്കോർ എത്ര', 'સ્કોર કેટલો છે', 'ਸਕੋਰ ਕੀ ਹੈ'], (m) => [`${m.batting} are ${total(m.now, (b) => b.totalRuns)}/`]],
 ];
 const SAID: ((q: string) => string)[] = [(q) => q, (q) => q.toUpperCase(), (q) => `bro ${q}`, (q) => `${q} please`, (q) => `can you tell me ${q}`];
 

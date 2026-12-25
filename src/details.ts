@@ -1,10 +1,10 @@
 // Answers about one dismissal, pair, over or milestone. Each comes with the balls it was worked out
 // from, so a fan can check it. As everywhere in Ask, code works out every number.
-import type { Meaning, Measure } from './ask.js';
+import type { Dismissal, Meaning, Measure } from './ask.js';
 import { describePlay } from './commentary.js';
 import { buildScorecard, formatOvers, type BallEvent } from './scoring.js';
 import { TEAMS } from './teams.js';
-import { count } from './words.js';
+import { count, listed } from './words.js';
 
 export interface Detail { answer: string; balls: BallEvent[] }
 
@@ -41,7 +41,7 @@ function mostBoundaries(balls: BallEvent[]): Detail {
   const { top, names } = leaders(balls, (own) => own.filter(isBoundary).length);
   if (!top) return { answer: 'No boundary has been hit yet.', balls: [] };
   const theirs = balls.filter((b) => names.includes(b.striker) && isBoundary(b));
-  if (names.length > 1) return { answer: `${names.join(' and ')} have hit the most boundaries, ${top} each.`, balls: theirs };
+  if (names.length > 1) return { answer: `${listed(names)} have hit the most boundaries, ${top} each.`, balls: theirs };
   const fours = theirs.filter((b) => b.batRuns === 4).length;
   return { answer: `${names[0]} has hit the most boundaries: ${top} (${count(fours, 'four')}, ${count(top - fours, 'six')}).`, balls: theirs };
 }
@@ -96,12 +96,12 @@ function milestone(balls: BallEvent[], mark: number): Detail {
     .filter((s) => s.runs >= mark);
   if (reached.length) {
     return {
-      answer: `Yes: ${reached.map((s) => `${s.name} (${s.runs})`).join(' and ')} ${reached.length > 1 ? 'have' : 'has'} reached ${mark}.`,
+      answer: `Yes: ${listed(reached.map((s) => `${s.name} (${s.runs})`))} ${reached.length > 1 ? 'have' : 'has'} reached ${mark}.`,
       balls: balls.filter((b) => reached.some((s) => s.name === b.striker)),
     };
   }
   if (!names.length) return { answer: `Nobody has reached ${mark} yet.`, balls: [] };
-  return { answer: `Nobody has reached ${mark} yet. The highest score is ${top}, by ${names.join(' and ')}.`, balls: balls.filter((b) => names.includes(b.striker)) };
+  return { answer: `Nobody has reached ${mark} yet. The highest score is ${top}, by ${listed(names)}.`, balls: balls.filter((b) => names.includes(b.striker)) };
 }
 
 /** Two players side by side, on one figure or on all of them. */
@@ -166,7 +166,7 @@ function most(balls: BallEvent[], who: (b: BallEvent) => string, what: string, n
   const has = (name: string) => balls.filter((b) => who(b) === name);
   const top = Math.max(...names.map((name) => has(name).length));
   const best = names.filter((name) => has(name).length === top);
-  const answer = best.length > 1 ? `${best.join(' and ')} have the most ${what}, ${top} each.` : `${best[0]} has the most ${what}: ${top}.`;
+  const answer = best.length > 1 ? `${listed(best)} have the most ${what}, ${top} each.` : `${best[0]} has the most ${what}: ${top}.`;
   return { answer, balls: best.flatMap(has) };
 }
 
@@ -221,7 +221,7 @@ function mostBalls(balls: BallEvent[], who: 'striker' | 'bowler', what: string, 
   const has = (name: string) => balls.filter((b) => b[who] === name);
   const top = Math.max(0, ...names.map((name) => has(name).length));
   const best = names.filter((name) => has(name).length === top);
-  const answer = best.length > 1 ? `${best.join(' and ')} have ${what}, ${show(top)} each.` : `${best[0]} has ${what}: ${show(top)}.`;
+  const answer = best.length > 1 ? `${listed(best)} have ${what}, ${show(top)} each.` : `${best[0]} has ${what}: ${show(top)}.`;
   return top ? { answer, balls: best.flatMap(has) } : { answer: 'No ball has been bowled yet.', balls: [] };
 }
 
@@ -233,6 +233,81 @@ function ballsBowled(innings: BallEvent[]): Detail {
     answer: `${count(legal.length, 'legal ball')} ${legal.length === 1 ? 'has' : 'have'} been bowled in the ${innings[0]!.battingTeam} innings (${formatOvers(legal.length)} overs)${extra ? `, and ${count(extra, extra === 1 ? 'wide or no-ball' : 'wides or no-ball')} besides` : ''}.`,
     balls: legal,
   };
+}
+
+/** What a bowler's own latest overs cost. The last over he bowled is rarely the last over of the innings. */
+function ownOvers(name: string, wanted: number, balls: BallEvent[]): Detail {
+  const all = Object.values(Object.groupBy(balls.filter((b) => b.bowler === name), (b) => `${b.innings}.${b.over}`)) as BallEvent[][];
+  if (!all.length) return { answer: `${name} has not bowled in this match yet.`, balls: [] };
+  if (all.length < wanted) return { answer: `${name} has bowled in only ${count(all.length, 'over')} so far.`, balls: all.flat() };
+  const overs = all.slice(-wanted);
+  const own = overs.flat();
+  const last = own.at(-1)!;
+  const isDone = last.overComplete || last.inningsComplete;
+  const cost = own.reduce((n, b) => n + b.batRuns + (b.legal ? 0 : b.extraRuns), 0);
+  const wickets = own.filter((b) => b.wicket && b.wicket.kind !== 'runout').length;
+  const numbers = listed(overs.map((o) => String(o[0]!.over + 1)));
+  const which = wanted === 1 ? `last over, over ${numbers} of the ${last.battingTeam} innings,` : `last ${wanted} overs, ${numbers} of the ${last.battingTeam} innings,`;
+  return { answer: `${name}'s ${which} ${isDone ? `cost ${count(cost, 'run')}` : `${wanted === 1 ? 'has' : 'have'} cost ${count(cost, 'run')} so far`} and brought ${count(wickets, 'wicket')}.`, balls: own };
+}
+
+/** How far a batter is from fifty or a hundred. */
+function toMilestone(name: string, mark: 50 | 100, balls: BallEvent[]): Detail {
+  const own = balls.filter((b) => b.striker === name);
+  if (!balls.some((b) => b.striker === name || b.nonStriker === name)) return { answer: `${name} has not batted in this match yet.`, balls: [] };
+  const runs = offBat(own);
+  const word = mark === 50 ? 'fifty' : 'a hundred';
+  const isOut = balls.some((b) => b.wicket?.batter === name);
+  if (runs >= mark) return { answer: `${name} has reached ${word} already, with ${count(runs, 'run')}${isOut ? ', and is out' : ''}.`, balls: own };
+  return { answer: isOut ? `${name} was out for ${runs}, ${mark - runs} short of ${word}.` : `${name} has ${count(runs, 'run')} and needs ${mark - runs} more for ${word}.`, balls: own };
+}
+
+/** The whole over that cost the least. */
+function cheapestOver(balls: BallEvent[]): Detail {
+  const overs = (Object.values(Object.groupBy(balls, (b) => `${b.innings}.${b.over}`)) as BallEvent[][]).filter((over) => over.at(-1)!.overComplete);
+  if (!overs.length) return { answer: 'No whole over has been bowled yet.', balls: [] };
+  const least = Math.min(...overs.map(runsIn));
+  const [first, ...rest] = overs.filter((over) => runsIn(over) === least);
+  const { over, battingTeam, bowler } = first![0]!;
+  return { answer: `The cheapest over so far was over ${over + 1} of the ${battingTeam} innings: ${count(least, 'run')} off ${bowler}.${rest.length ? ` ${count(rest.length, 'other over')} cost as little.` : ''}`, balls: first! };
+}
+
+const HAS_BEEN: Record<Dismissal, string> = { bowled: 'bowled', lbw: 'out lbw', caught: 'caught', stumped: 'stumped', runout: 'run out' };
+/** Everyone out in one way, with the fielder who did it, or the bowler when no fielder had a part. */
+function dismissedBy(kind: Dismissal, balls: BallEvent[]): Detail {
+  const out = balls.filter((b) => b.wicket?.kind === kind);
+  if (!out.length) return { answer: `Nobody has been ${HAS_BEEN[kind]} yet.`, balls: [] };
+  const each = out.map((b) => `${b.wicket!.batter} (by ${b.wicket!.fielder ?? b.bowler})`);
+  return { answer: `${count(out.length, 'batter')} ${out.length === 1 ? 'has' : 'have'} been ${HAS_BEEN[kind]}: ${listed(each)}.`, balls: out };
+}
+
+/** Everyone a bowler has got out. */
+function victims(name: string, balls: BallEvent[]): Detail {
+  if (!balls.some((b) => b.bowler === name)) return { answer: `${name} has not bowled in this match yet.`, balls: [] };
+  const out = balls.filter((b) => b.bowler === name && b.wicket && b.wicket.kind !== 'runout');
+  if (!out.length) return { answer: `${name} has not taken a wicket yet.`, balls: [] };
+  const each = out.map((b) => `${b.wicket!.batter} (${b.wicket!.kind}${b.wicket!.fielder ? ` by ${b.wicket!.fielder}` : ''})`);
+  return { answer: `${name} has taken ${count(out.length, 'wicket')}: ${listed(each)}.`, balls: out };
+}
+
+/** What the singles, the fours or the sixes were worth. */
+function runsFrom(hit: 1 | 2 | 3 | 4 | 6, name: string | null, balls: BallEvent[]): Detail {
+  const hits = balls.filter((b) => b.batRuns === hit && (!name || b.striker === name));
+  const word = { 1: 'single', 2: 'two', 3: 'three', 4: 'four', 6: 'six' }[hit];
+  const worth = hits.length ? `, worth ${count(hit * hits.length, 'run')}` : '';
+  if (name) return { answer: `${name} has hit ${count(hits.length, word)} in the match so far${worth}.`, balls: hits };
+  return { answer: `There ${hits.length === 1 ? 'has' : 'have'} been ${count(hits.length, word)} in the match so far${worth}.`, balls: hits };
+}
+
+/** The best few batters by runs, or bowlers by wickets and then by fewest runs. */
+function topOf(what: 'batters' | 'bowlers', wanted: number, balls: BallEvent[], where: string): Detail {
+  const { batting, bowling } = buildScorecard(balls);
+  const best = what === 'batters'
+    ? batting.toSorted((a, b) => b.runs - a.runs).slice(0, wanted).map((b) => ({ name: b.name, line: `${b.name} ${b.runs} off ${b.balls}` }))
+    : bowling.toSorted((a, b) => b.wickets - a.wickets || a.runs - b.runs).slice(0, wanted).map((b) => ({ name: b.name, line: `${b.name} ${b.wickets} for ${b.runs}` }));
+  if (!best.length) return { answer: 'No ball has been bowled yet.', balls: [] };
+  const names = best.map((b) => b.name);
+  return { answer: `The top ${best.length} ${what} ${where}: ${listed(best.map((b) => b.line))}.`, balls: balls.filter((b) => names.includes(what === 'batters' ? b.striker : b.bowler)) };
 }
 
 /** The answer to one of the questions above, or null if the question is of another kind. */
@@ -251,6 +326,14 @@ export function detail(meaning: Meaning, balls: BallEvent[], player: string | nu
     case 'most_overs': return mostBalls(bowled.filter((b) => b.legal), 'bowler', 'bowled the most overs', formatOvers);
     case 'balls_bowled': return ballsBowled(latest);
     case 'how_out': return player ? howOut(player, balls) : null;
+    case 'own_overs': return player ? ownOvers(player, meaning.over ?? 1, balls) : null;
+    case 'to_milestone': return player ? toMilestone(player, meaning.mark ?? 50, balls) : null;
+    case 'cheapest_over': return cheapestOver(own);
+    case 'dismissals': return meaning.how ? dismissedBy(meaning.how, own) : null;
+    case 'runs_from': return meaning.hit ? runsFrom(meaning.hit, player, own) : null;
+    case 'top_batters': return topOf('batters', meaning.over ?? 3, own, meaning.team ? `for ${meaning.team}` : 'so far');
+    case 'top_bowlers': return topOf('bowlers', meaning.over ?? 3, bowled, !meaning.team ? 'so far' : meaning.byInnings ? `in the ${meaning.team} innings` : `for ${meaning.team}`);
+    case 'victims': return player ? victims(player, balls) : null;
     case 'versus': return player && meaning.bowler ? versus(player, meaning.bowler, meaning.measure, balls) : null;
     case 'matchup': return player && meaning.bowler ? matchup(player, meaning.bowler, own) : null;
     case 'most_boundaries': return mostBoundaries(own);
