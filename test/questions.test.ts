@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerFrom, ballsBehind, guessMeaning, NOT_HELD, readByCode, REFUSAL, withInnings } from '../src/ask.js';
+import { answerFrom, ballsBehind, guessMeaning, NOT_HELD, readByCode, REFUSAL, STRANGER, withInnings } from '../src/ask.js';
 import { nextBall } from '../src/play.js';
 import { applyBall, newMatch, type BallEvent } from '../src/scoring.js';
 import { nextDelivery, type Outcome } from '../src/simulator.js';
@@ -80,6 +80,11 @@ describe('a plain partnership question needs no AI', () => {
 });
 
 // Both were refused until one player's runs could be counted over by over. The figure is counted here from the balls.
+describe('says that a famous player is not in this match', () => {
+  it.each(["What is Virat Kohli's score?", 'How many centuries has Virat Kohli hit?', 'How many fours did Virat Kohli hit in over 2?', 'Bumrah wickets', 'is Dhoni out'])(
+    '%s', (question) => expect(ask(question)).toBe(STRANGER));
+});
+
 describe("one batter's runs in some overs", () => {
   const runs = (from: number, to: number) => balls.filter((b) => b.striker === 'Dev Sawant' && b.over >= from - 1 && b.over <= to - 1).reduce((n, b) => n + b.batRuns, 0);
   it.each([
@@ -90,8 +95,6 @@ describe("one batter's runs in some overs", () => {
 
 describe('refuses what the data cannot answer, and never answers something else instead', () => {
   it.each([
-    "What is Virat Kohli's score?",
-    'How many centuries has Virat Kohli hit?',
     'Who has the lowest strike rate?',
     'Who scored the fewest runs?',
     'Who is the second highest scorer?',
@@ -273,7 +276,6 @@ describe('keeps to the over, innings and bowler asked about', () => {
     'Which bowler has the best economy in the last over?',
     'What is the run rate in the last 2 overs?',
     'What do they need in the last 2 overs?',
-    'How many fours did Virat Kohli hit in over 2?',
     'How many sixes in over 1 and over 3?',
     'पाँचवें ओवर में कितने विकेट गिरे?',
     'What is the partnership for the third wicket?',
@@ -411,5 +413,5 @@ describe('questions the live site got wrong', () => {
   });
 
   it.each(['Can Virat still win?', 'Who has dropped the most catches?', 'Who has the most ducks in his career?', 'How many players are injured?'])(
-    'still refuses: %s', (question) => expect([REFUSAL, NOT_HELD]).toContain(reply(question)));
+    'still refuses: %s', (question) => expect([REFUSAL, NOT_HELD, STRANGER]).toContain(reply(question)));
 });

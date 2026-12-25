@@ -25,6 +25,8 @@ const GROQ_TIMEOUT_MS = 4000; // its own limit, as a Gemini that never answers h
 // A fan is waiting on these two, so after this long the backup is asked as well and the first answer wins.
 // Commentary is written ahead of time and is slow by nature, so it moves on only after a failure.
 const ASK_BACKUP_AFTER_MS: Partial<Record<Job, number>> = { moderation: 1500, ask: 1500 };
+// Seen live: both Gemini models hung, so a question waited 7 seconds before Groq was asked. A question now moves on sooner.
+const ASK_GROQ_AFTER_MS: Partial<Record<Job, number>> = { ask: 3500 };
 
 /** Gemini refused to read the prompt. For chat moderation, that is an answer in itself. */
 export class BlockedError extends Error {}
@@ -108,10 +110,13 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch, groq
         let waiting = 0;
         let backedUp = false;
         let slow: ReturnType<typeof setTimeout> | undefined;
+        let slower: ReturnType<typeof setTimeout> | undefined;
+        let groqAsked = false;
         const run = (model: string) => {
           waiting++;
           call(model).then((answer) => {
             clearTimeout(slow);
+            clearTimeout(slower);
             resolve(answer);
           }, (err: unknown) => {
             waiting--;
@@ -119,17 +124,25 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch, groq
             // A refusal to read the prompt is an answer, so the backup is not asked to overrule it.
             if (err instanceof BlockedError) {
               clearTimeout(slow);
+              clearTimeout(slower);
               reject(err);
             } else if (!backedUp) backUp();
             else if (!waiting) lastResort();
           });
         };
-        // Both Gemini models have failed. If Groq fails too, the caller hears what Gemini said.
+        // Both Gemini models have failed, or are slow. If Groq fails too, the caller hears what Gemini said.
         const lastResort = () => {
-          if (!groqKey || !GROQ_SHARE[job]) return reject(errors[0]);
+          clearTimeout(slower);
+          if (groqAsked || !groqKey || !GROQ_SHARE[job]) {
+            if (!waiting) reject(errors[0]);
+            return;
+          }
+          groqAsked = true;
+          waiting++;
           callGroq().then(resolve, (err: unknown) => {
             console.error((err as Error).message);
-            reject(errors[0]);
+            waiting--;
+            if (!waiting) reject(errors[0]); // else Gemini may still answer
           });
         };
         const backUp = () => {
@@ -139,6 +152,8 @@ export function createGemini(apiKey: string, fetchFn: typeof fetch = fetch, groq
         };
         const after = ASK_BACKUP_AFTER_MS[job];
         if (after) slow = setTimeout(backUp, after);
+        const groqAfter = ASK_GROQ_AFTER_MS[job];
+        if (groqAfter && groqKey) slower = setTimeout(lastResort, groqAfter);
         run(MODEL);
       });
     },

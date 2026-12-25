@@ -27,15 +27,15 @@ const HINDI: Record<string, string> = {
 const TELUGU: Record<string, string> = {
   'స్కోరు': 'score', 'స్కోర్': 'score', 'ఎంత': 'kitna', 'ఎన్ని': 'kitne', 'ఎవరు': 'kaun', 'పరుగులు': 'runs', 'రన్స్': 'runs', 'రన్': 'run',
   'వికెట్లు': 'wickets', 'వికెట్': 'wicket', 'పడ్డాయి': 'gire', 'సిక్సర్లు': 'sixes', 'సిక్స్': 'six', 'ఫోర్లు': 'fours', 'ఫోర్': 'four',
-  'కొట్టారు': 'mare', 'ఓవర్లు': 'overs', 'ఓవర్': 'over', 'అయ్యాయి': 'hue', 'టార్గెట్': 'target', 'లక్ష్యం': 'target',
+  'కొట్టారు': 'mare', 'ఎక్కువ': 'sabse zyada', 'చేశారు': 'banaye', 'ఓవర్లు': 'overs', 'ఓవర్': 'over', 'అయ్యాయి': 'hue', 'టార్గెట్': 'target', 'లక్ష్యం': 'target',
   'బ్యాటింగ్': 'batting', 'బౌలింగ్': 'bowling', 'చేస్తున్నారు': 'kar rahe', 'కావాలి': 'chahiye', 'మ్యాచ్': 'match', 'ఇప్పుడు': 'abhi',
 };
 // "score" and "wicket" with two letters swapped or one missing, as a quick thumb types them.
 const TYPOS: [RegExp, string][] = [[/\b(?:scroe|socre|scoer|scor|skore|scoree)\b/g, 'score'], [/\b(?:wikcet|wiket|wicke|wickt|wicet)(s?)\b/g, 'wicket$1'], [/\b(what|who|how)s\b/g, '$1 is'],
-  [/\b(?:waht|wht|wat|whta)\b/g, 'what'], [/\b(?:hw|hwo)\b/g, 'how'], [/\b(?:mny|mnay|mani|manny)\b/g, 'many'], [/\b(?:teh|d|da)\b(?= \p{L}{4})/gu, 'the'], [/\b(\d+)(overs?|balls?|runs?)\b/g, '$1 $2']];
+  [/\b(?:waht|wht|wat|whta)\b/g, 'what'], [/\b(?:hw|hwo)\b/g, 'how'], [/\b(?:tpo|otp)\b/g, 'top'], [/\bgt\b/g, 'get'], [/\b(?:mny|mnay|mani|manny)\b/g, 'many'], [/\b(?:teh|d|da)\b(?= \p{L}{4})/gu, 'the'], [/\b(\d+)(overs?|balls?|runs?)\b/g, '$1 $2']];
 
 // Words said around a question that are no part of it, at the start and at the end.
-const HELLO = `(?:hey|hi|hello|ok|okay|so|and|bro|bhai|yaar|yar|dude|sir|guys|please|pls|plz|just|also|actually|batao|bhai batao|(?:can|could|will|would) (?:you|u) (?:please )?(?:tell|show|give) me|(?:do|did) you know|i (?:want|wanna|would like) to know|(?:please )?tell me(?! about\\b)|let me know)`;
+const HELLO = `(?:hey|hi|hello|ok|okay|so|and|bro|bhai|yaar|yar|dude|sir|guys|please|pls|plz|just|also|actually|abhi|batao|bhai batao|(?:can|could|will|would) (?:you|u) (?:please )?(?:tell|show|give) me|(?:do|did) you know|i (?:want|wanna|would like) to know|(?:please )?tell me(?! about\\b)|let me know)`;
 const SMALL_TALK: [RegExp, string][] = [[new RegExp(`^[\\s,.!]*(?:${HELLO}\\b[\\s,.!:]*)+(?=\\S)`), ''], [/(?:[\s,.!?]+(?:bro|bhai|yaar|yar|dude|sir|guys|please|pls|plz|thanks|thank you)\b)+(?=[\s,.!?]*$)/, '']];
 
 /** Lower case, with Hindi written the way Hinglish writes it, so one set of patterns reads both. */

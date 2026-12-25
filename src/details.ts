@@ -1,6 +1,6 @@
 // Answers about one dismissal, pair, over or milestone. Each comes with the balls it was worked out
 // from, so a fan can check it. As everywhere in Ask, code works out every number.
-import type { Meaning } from './ask.js';
+import type { Meaning, Measure } from './ask.js';
 import { describePlay } from './commentary.js';
 import { buildScorecard, formatOvers, type BallEvent } from './scoring.js';
 import { TEAMS } from './teams.js';
@@ -100,6 +100,43 @@ function milestone(balls: BallEvent[], mark: number): Detail {
   }
   if (!names.length) return { answer: `Nobody has reached ${mark} yet.`, balls: [] };
   return { answer: `Nobody has reached ${mark} yet. The highest score is ${top}, by ${names.join(' and ')}.`, balls: balls.filter((b) => names.includes(b.striker)) };
+}
+
+/** Two players side by side, on one figure or on all of them. */
+function versus(one: string, other: string, measure: Measure | undefined, balls: BallEvent[]): Detail {
+  const both = balls.filter((b) => [b.striker, b.bowler].some((name) => name === one || name === other));
+  const card = buildScorecard(balls);
+  const batted = (name: string) => card.batting.find((b) => b.name === name);
+  const bowled = (name: string) => card.bowling.find((b) => b.name === name);
+  if (!measure) {
+    const all = (name: string) => {
+      const [bat, bowl] = [batted(name), bowled(name)];
+      const has = [bat && `${count(bat.runs, 'run')} off ${count(bat.balls, 'ball')}`, bowl && `${count(bowl.wickets, 'wicket')} for ${count(bowl.runs, 'run')} in ${bowl.overs} overs`].filter(Boolean);
+      return has.length ? `${name} has ${has.join(', and ')}.` : `${name} has not batted or bowled yet.`;
+    };
+    return { answer: `${all(one)} ${all(other)}`, balls: both };
+  }
+  const isBowling = measure === 'wickets' || measure === 'economy';
+  /** The words for a figure, and the figure as a number where a bigger one is better. */
+  const figure = (name: string): [string, number] | null => {
+    if (isBowling) {
+      const bowl = bowled(name);
+      const legal = balls.filter((b) => b.bowler === name && b.legal).length;
+      if (!bowl || !legal) return null;
+      const economy = (bowl.runs * 6) / legal;
+      return measure === 'wickets' ? [`${count(bowl.wickets, 'wicket')} for ${count(bowl.runs, 'run')}`, bowl.wickets] : [`an economy of ${economy.toFixed(2)}`, -economy];
+    }
+    const bat = batted(name);
+    if (!bat || (measure === 'strike rate' && !bat.balls)) return null;
+    if (measure === 'runs') return [`${count(bat.runs, 'run')} off ${count(bat.balls, 'ball')}`, bat.runs];
+    if (measure === 'balls') return [`faced ${count(bat.balls, 'ball')}`, bat.balls];
+    if (measure === 'strike rate') return [`a strike rate of ${((bat.runs * 100) / bat.balls).toFixed(2)}`, (bat.runs * 100) / bat.balls];
+    return [count(bat[measure], measure === 'sixes' ? 'six' : 'four'), bat[measure]];
+  };
+  const [a, b] = [figure(one), figure(other)];
+  const say = (name: string, has: [string, number] | null) => (has ? `${name} has ${has[0]}` : `${name} has not ${isBowling ? 'bowled' : 'batted'} yet`);
+  const lead = !a || !b ? '' : a[1] === b[1] ? ' They are level.' : ` ${a[1] > b[1] ? one : other} is ahead.`;
+  return { answer: `${say(one, a)}, and ${say(other, b)}.${lead}`, balls: both };
 }
 
 function matchup(batter: string, bowler: string, balls: BallEvent[]): Detail {
@@ -210,6 +247,7 @@ export function detail(meaning: Meaning, balls: BallEvent[], player: string | nu
     case 'most_overs': return mostBalls(bowled.filter((b) => b.legal), 'bowler', 'bowled the most overs', formatOvers);
     case 'balls_bowled': return ballsBowled(latest);
     case 'how_out': return player ? howOut(player, balls) : null;
+    case 'versus': return player && meaning.bowler ? versus(player, meaning.bowler, meaning.measure, balls) : null;
     case 'matchup': return player && meaning.bowler ? matchup(player, meaning.bowler, own) : null;
     case 'most_boundaries': return mostBoundaries(own);
     case 'last_boundary': return lastBoundary(own, meaning.runs, meaning.first);

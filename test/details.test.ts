@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerFrom, ballsBehind, findPlayer, followUp, guessMeaning, NOT_HELD, readByCode, REFUSAL } from '../src/ask.js';
+import { answerFrom, ballsBehind, findPlayer, followUp, guessMeaning, NOT_HELD, readByCode, REFUSAL, STRANGER } from '../src/ask.js';
 import { applyBall, newMatch, stateAfter, type BallEvent, type WicketKind } from '../src/scoring.js';
 import { nextDelivery, type Outcome } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';
@@ -114,9 +114,11 @@ describe('player names', () => {
 describe('says why it cannot answer', () => {
   it.each(['What is the weather like?', 'Who is the captain?', 'How fast was the last ball in km/h?', "What is Dev Sawant's average?", 'Who will win?'])(
     'the data does not hold it: %s', (question) => expect(reply(question)).toBe(NOT_HELD));
-  it.each(['purple monkey dishwasher', "What is Virat Kohli's score?"])(
+  it.each(['purple monkey dishwasher', 'how many blorps did the wug hit'])(
     'it did not understand: %s', (question) => expect(reply(question)).toBe(REFUSAL));
-  it('has different words for the two', () => expect(NOT_HELD).not.toBe(REFUSAL));
+  it.each(['how many catches were dropped', 'when does the match start', 'how is the pitch', 'what will happen in the next over', 'who will bowl next over'])(
+    'the live site said it did not understand: %s', (question) => expect(reply(question)).toBe(NOT_HELD));
+  it('has different words for the two', () => expect(new Set([NOT_HELD, REFUSAL, STRANGER]).size).toBe(3));
 });
 
 describe('questions about what the screen shows', () => {
@@ -341,6 +343,63 @@ describe('small talk around a question changes nothing', () => {
 });
 
 // A phone writes a spoken name the common way, so none of these may need the AI.
+// Each was asked of the live site by a strict judge, and was refused or answered about something else.
+describe('two players side by side', () => {
+  const [a, b] = batters as [string, string];
+  const own = (name: string) => balls.filter((x) => x.striker === name);
+  const faced = (name: string) => own(name).filter((x) => x.extraType !== 'wide').length;
+  const ahead = (of: (name: string) => number) => (of(a) === of(b) ? 'They are level.' : `${of(a) > of(b) ? a : b} is ahead.`);
+  it.each([`who has scored more, ${a} or ${b}`, `has ${a} scored more runs than ${b}`, `${a} aur ${b} me se kisne zyada run banaye`, `${a} or ${b}, who has more runs`])(
+    'runs: %s', (question) => {
+      const answer = reply(question);
+      expect(answer).toContain(`${a} has ${runsOf(a)} run`);
+      expect(answer).toContain(`${b} has ${runsOf(b)} run`);
+      expect(answer).toContain(ahead(runsOf));
+    });
+  it('strike rates, and nobody else', () => {
+    const rate = (name: string) => (runsOf(name) * 100) / faced(name);
+    expect(reply(`who has the better strike rate, ${a} or ${b}`)).toBe(
+      `${a} has a strike rate of ${rate(a).toFixed(2)}, and ${b} has a strike rate of ${rate(b).toFixed(2)}. ${ahead(rate)}`);
+  });
+  it('economy, where lower is better', () => {
+    const [x, y] = [...new Set(balls.map((ball) => ball.bowler))] as [string, string];
+    const cost = (name: string) => balls.filter((ball) => ball.bowler === name).reduce((n, ball) => n + ball.batRuns + (ball.legal ? 0 : ball.extraRuns), 0) / balls.filter((ball) => ball.bowler === name && ball.legal).length;
+    expect(reply(`which bowler has the better economy, ${x} or ${y}`)).toContain(`${cost(x) < cost(y) ? x : y} is ahead.`);
+  });
+  it.each([`compare ${a} and ${b}`, `${a} vs ${b}`, `who is better, ${a} or ${b}`])('all their figures: %s', (question) => {
+    expect(reply(question)).toContain(`${a} has ${runsOf(a)} run`);
+    expect(reply(question)).toContain(`${b} has ${runsOf(b)} run`);
+  });
+  it.each([`${a} and ${b} partnership`, `did ${a} get ${b} out`, `${a} to ${b}`, `who will score more, ${a} or ${b}`])(
+    'still does not answer something else: %s', (question) => expect([REFUSAL, NOT_HELD]).toContain(reply(question)));
+});
+
+describe('how the match stands, and who is bowling', () => {
+  it.each(['yaar abhi match ka kya haal hai', 'match ka haal batao', "what's going on", 'kya chal raha hai', 'how is the match going'])(
+    'the score: %s', (question) => expect(reply(question)).toBe(reply('What is the score?')));
+  it.each(['bhai kaun jeet raha hai', 'who is winning', "who's ahead"])('who is on top: %s', (question) => {
+    expect(reply(question)).toBe(reply('what is the win chance'));
+    expect(reply(question)).toContain(`${mum.name} are batting first and are`);
+  });
+  it('counts the overs a bowler has left', () => {
+    const [x] = balls as [BallEvent]; // eight overs a side: the first three bowlers have two each, and the others one
+    expect(reply(`how many overs does ${x.bowler} have left`)).toBe(`${x.bowler} has no overs left, having bowled 2.0.`);
+    expect(reply(`how many more overs can ${balls.find((ball) => ball.over === 1)!.bowler} bowl`)).toContain('has 1 of 2 overs left');
+    expect(reply(`${mum.players.at(-1)} ke kitne over bache hain`)).toContain('will bowl in the next innings');
+    expect(reply(`how many overs does ${hyd.players[0]} have left`)).toContain('is not one of the 5 bowlers');
+  });
+  it('knows who "he" is when the question names the bowler', () => {
+    for (const question of ["who's bowling right now and how many has he gone for", 'who is bowling and what are his figures']) {
+      expect(followUp(question, [])).toBe(question);
+      expect(reply(question)).toBe(reply('how is the current bowler doing'));
+      expect(reply(question)).toContain(balls.at(-1)!.bowler);
+    }
+  });
+  it.each([['kitne run chahiye jeetne ke liye', 'what is the target'], ['who hit the most sixes', 'how many sixes'], ['who is tpo scorer', 'who is the top scorer'],
+    ['ఎవరు ఎక్కువ పరుగులు చేశారు', 'who is the top scorer'], [`is ${batters[0]} still in`, `how did ${batters[0]} get out`], [`hw did ${batters[0]} gt out`, `how did ${batters[0]} get out`]])(
+    '%s', (question, same) => expect(reply(question)).toBe(reply(same)));
+});
+
 // Refused, or answered about something else, when 105,000 such questions were asked of simulated matches.
 describe("one player's runs, or the runs so far, in part of the match", () => {
   const [first] = balls as [BallEvent];
@@ -382,7 +441,7 @@ describe('names spelled the common way', () => {
     expect(guessMeaning('Siddharth More wickets')).toMatchObject({ intent: 'player', player: 'Siddhant More' });
   });
   it.each(['Shafali Verma runs', 'Rohit Verma runs', 'Siddharth Kaul wickets', 'Suresh Raina runs', 'Umran Malik wickets', 'Sam Curran runs', 'Dinesh Kartik runs', 'Ishan Kishan runs'])(
-    'a real cricketer is still refused: %s', (question) => expect(reply(question)).toBe(REFUSAL));
+    'a real cricketer is still refused: %s', (question) => expect([REFUSAL, STRANGER]).toContain(reply(question)));
 });
 
 describe('follow-up questions', () => {

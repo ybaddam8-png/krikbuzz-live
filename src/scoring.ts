@@ -82,8 +82,9 @@ export const battingTeam = (s: MatchState) => s.teams[s.innings - 1]!;
 export const bowlingTeam = (s: MatchState) => s.teams[s.innings === 1 ? 1 : 0]!;
 
 /** The last five players take an over each in turn, so nobody bowls two in a row. */
+export const BOWLERS = 5; // the last five names of a side take turns, an over each
 export function currentBowler(s: MatchState): string {
-  const bowlers = bowlingTeam(s).players.slice(-5);
+  const bowlers = bowlingTeam(s).players.slice(-BOWLERS);
   return bowlers[Math.floor(s.legalBalls / 6) % bowlers.length]!;
 }
 

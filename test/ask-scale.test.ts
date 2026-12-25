@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerFrom, guessMeaning, NOT_HELD, REFUSAL } from '../src/ask.js';
+import { answerFrom, guessMeaning, NOT_HELD, REFUSAL, STRANGER } from '../src/ask.js';
 import { nextBall } from '../src/play.js';
 import { newMatch, type BallEvent, type MatchState } from '../src/scoring.js';
 import { TEAMS } from '../src/teams.js';
@@ -99,7 +99,7 @@ describe('Ask over many whole matches', () => {
     const forms = ['X runs', "X's score", 'X wickets', 'How many runs has X scored?', 'how did X get out', 'is X out', 'X sixes', 'X strike rate', 'did X take a catch', 'who dismissed X', 'X ne kitne run banaye'];
     for (const name of strangers) for (const form of forms) {
       const question = form.replace('X', name);
-      expect([REFUSAL, NOT_HELD], question).toContain(answerFrom(guessMeaning(question), seen.state, seen.all));
+      expect([REFUSAL, NOT_HELD, STRANGER], question).toContain(answerFrom(guessMeaning(question), seen.state, seen.all));
     }
   });
 });
