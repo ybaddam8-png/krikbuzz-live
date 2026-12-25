@@ -400,9 +400,8 @@ describe('planner', () => {
     for (let i = 0; i < 30; i++) {
       const b = (await bowl(pool, 'demo', 99))!;
       expect(b.commentarySource).toBe('template');
-      expect(b.commentary).toBe(templateLine(b, b.over + b.ball > 1 ? heard : []));
+      expect(b.commentary).toBe(templateLine(b, heard));
       heard.push(b.commentary);
-      if (b.inningsComplete) break;
     }
     const liar = fakeLlm(() => ({ lines: Array.from({ length: 200 }, (_, i) => ({ n: rowId(i), line: 'He reaches 100!', other: 'That is 7 in a row!' })), summaries: [] }));
     await createPlanner(pool, liar.llm, 'demo')();
