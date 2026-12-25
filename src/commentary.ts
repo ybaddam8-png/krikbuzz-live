@@ -151,7 +151,9 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   // Who is facing next.
   [/\b(keep|retain|hold|farm)(s|ing)?( on to)?( the)? strike\b/i, (b) => !b.wicket && runsRun(b) % 2 === (b.overComplete ? 1 : 0)],
   [/\b(rotat\w+|swap\w*|chang\w+)( the)? (strike|ends)\b/i, (b) => runsRun(b) % 2 === 1],
+  [/\boverstep\w*/i, (b) => b.extraType === 'noball'],
   // The data never says any of these.
+  [/\b(outside|wide of|down)( the)? (off|leg)\b|\bnew (batter|batsman|man)\b/i, () => false],
   [/\b((?<!good[- ])length|bouncer|full toss|slower ball|googly|swing|seam|spin|(off|leg|middle) stump|stump|edged?|edges|turf|flat)\b/i, () => false],
   [/\b(hooks?|hooked|glances?|glanced|scoops?|scooped|reverse|direct hit|quick feet|footwork)\b/i, () => false],
   [/\b(slips?|extra cover|silly|backward|cow corner|tier|roof|down (the )?leg)\b/i, () => false],
@@ -257,9 +259,13 @@ function likeness(a: string, b: string): number {
   return both / (x.size + y.size - both || 1);
 }
 
+const opensWithName = (line: string) => NAME_PARTS.has(line.toLowerCase().match(/\p{L}+/u)?.[0] ?? '');
+
 /** The line least like any of the recent ones, or null when there is none to choose from. */
 export function freshest(lines: string[], recent: string[]): string | null {
-  const repeat = (line: string) => Math.max(0, ...recent.map((r) => likeness(line, r)));
+  const named = recent.slice(-5).filter(opensWithName).length;
+  // One more opening name after several counts as much as a line that sounds the same.
+  const repeat = (line: string) => Math.max(0, ...recent.map((r) => likeness(line, r))) + (opensWithName(line) ? named / 5 : 0);
   return lines.toSorted((a, b) => repeat(a) - repeat(b))[0] ?? null;
 }
 
@@ -276,23 +282,46 @@ export const Reply = z.object({
  */
 export const rowId = (i: number) => 100 + ((i * 547) % 900);
 
+// What a line can be about, in turn, and when the ball has it. The bowler and the result are always there.
+const ABOUT: [string, (b: BallEvent) => unknown][] = [
+  ['the fielder', stoppedBy], ['the shot', (b) => b.play?.shot], ['the bowler', () => true], ['where it went', (b) => b.play?.place],
+  ['the result', () => true], ['the length', (b) => b.play?.length], ['the shot', (b) => b.play?.shot],
+];
+
+/**
+ * What each line should be about and how long it should be. Code picks, because the AI left alone wrote
+ * "<fielder> fields at <place>" for almost every dot ball. The fielder gets one turn in seven.
+ */
+export function angles(balls: BallEvent[]): { about: string; size: 'short' | 'full' }[] {
+  let before = '';
+  return balls.map((b) => {
+    const turn = b.seq % ABOUT.length;
+    const [about] = [...ABOUT.slice(turn), ...ABOUT.slice(1, turn)].find(([name, has]) => name !== before && has(b))!;
+    before = about;
+    return { about, size: b.seq % 2 ? 'short' : 'full' };
+  });
+}
+
 export function buildPrompt(balls: BallEvent[], summaries: Map<number, string>): string {
   // Numbers are spelled out, because a line that copies a digit is rejected.
   const inWords = (b: BallEvent) => describeBall(b).replace(/[123]/, (d) => ['one', 'two', 'three'][Number(d) - 1]!);
-  const rows = balls.map((b, i) => `${rowId(i)}. ${b.bowler} to ${b.striker}: ${inWords(b)}${b.freeHit ? ' (free hit)' : ''}${b.play?.length ? `; ${describePlay(b)}` : ''}`);
+  const notes = angles(balls).map(({ about, size }) => ` [${about}, ${size}]`);
+  const rows = balls.map((b, i) => `${rowId(i)}. ${b.bowler} to ${b.striker}: ${inWords(b)}${b.freeHit ? ' (free hit)' : ''}${b.play?.length ? `; ${describePlay(b)}` : ''}${notes[i]}`);
   const facts = [...summaries].map(([i, text]) => `${rowId(i)}. ${text}`);
   return `You are a lively cricket commentator. Write two different lines for each numbered ball below, and one summary for each finished innings.
 
 Rules for ball lines:
-- Write 6 to 14 words that sound spoken, with some life in them: say how it was hit or stopped, and what it means for the batter or the bowler. Not a bare label such as "Defended toward cover." or "Merchant fields." Never end a line with "now", "today", "here" or "area". Never copy the row or its "bowler to batter" form.
+- Each row ends with a note in brackets, such as "[the shot, short]". Both lines for that row are mainly about the thing named there, and never quote the note.
+- "short" means 4 to 7 words, quick and punchy. "full" means 8 to 13 words, with how it was hit or stopped, or what it means for the batter or the bowler. Both sound spoken, with some life in them. Not a bare label such as "Defended toward cover." or "Merchant fields." Never end a line with "now", "today", "here" or "area". Never copy the row or its "bowler to batter" form.
 - "first" and "second" must be worded differently, starting with a different word. A fan hears one of them.
-- No wording may come back within the next thirty balls. Vary the opening, the verb and the order. Talk about the ball, the shot, the place, the fielder or the bowler in turn.
+- No wording may come back within the next thirty balls. Vary the opening, the verb and the order.
+- The screen already shows who bowled and who batted, so most lines need no name. Open with a name in at most one line in five, and never write "<name> fields", "<name> gathers" or "<name> collects" twice in ten rows.
 - Keep the energy for fours, sixes and wickets.
 - Examples of the style, without names: "Tucked up by a yorker, nothing doing." "Full, and driven to mid-off for a quick single." "FOUR! Too short, and that has been pulled away!" "SIX! Swept over the rope, what a hit!" "OUT! The breakthrough arrives, and the batter has to go."
 - The row says how the ball was bowled and hit, where it went and who fielded it. Use one or two of those facts, not all of them, and copy place names exactly.
-- Add no other fact: no swing, spin, edge, gap, footwork, dropped catch, crowd, spell, record, or first or last ball. If the row gives no shot or no place, name none.
+- Add no other fact: no swing, spin, edge, gap, footwork, dropped catch, crowd, spell, record, new batter, or first or last ball. A wide has no side: never say off or leg. If the row gives no shot or no place, name none.
 - The first name in a row is the bowler, and the second is the batter. Only the batter bats and runs. Do not say who keeps the strike.
-- Do not write any digit, score or over number. Name only players in that row, and not in every line. A surname alone is fine.
+- Do not write any digit, score or over number. Name only players in that row. A surname alone is fine.
 - Only a caught batter is caught. On any other ball the fielder stops or fields it, and never holds, grabs or snares it.
 - Say "out", "four", "six", "wide" or "no-ball" only if that row says so.
 
@@ -347,7 +376,7 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     const heard = planned.flatMap((p) => p.line ?? []);
     const rows = missing.map((b, n) => {
       const good = (lines.get(rowId(n)) ?? []).filter((l) => isGrounded(l, b));
-      const full = good.filter((l) => l.split(/\s+/).length > 4); // "Merchant fields." is true, but dull
+      const full = good.filter((l) => l.split(/\s+/).length >= 4); // "Merchant fields." is true, but dull
       const line = freshest(full.length ? full : good, heard.slice(-30));
       if (line) heard.push(line);
       return { seq: b.seq, kind: 'ball', facts: ballFacts(b), line };

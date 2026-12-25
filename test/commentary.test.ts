@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildPrompt, createPlanner, freshest, isGrounded, isGroundedSummary, lookAhead, rowId, summarise, templateLine,
+  angles, buildPrompt, createPlanner, freshest, isGrounded, isGroundedSummary, lookAhead, rowId, summarise, templateLine,
 } from '../src/commentary.js';
 import { ballsSince, bowl, getMatch, seedDemoMatch } from '../src/matches.js';
 import { applyBall, newMatch, type BallEvent, type Delivery } from '../src/scoring.js';
@@ -34,7 +34,8 @@ describe('grounding', () => {
     expect(isGrounded('OUT! He is caught lbw and has to head back.', lbw)).toBe(false);
   });
   // Seen live: "down the leg side", when the data has no side.
-  it.each(['Sprayed down the leg side.', 'Too wide outside the off side.', 'That one drifts down leg.', 'Wide on the legside.'])(
+  it.each(['Sprayed down the leg side.', 'Too wide outside the off side.', 'That one drifts down leg.', 'Wide on the legside.',
+    'Shaikh oversteps the tramlines for an extra.', 'Drifting well outside the off.', 'Wide outside off.'])(
     'rejects "%s"', (line) => expect(isGrounded(line, ball('wide'))).toBe(false));
   it('rejects invented facts', () => {
     expect(isGrounded(`${surname} moves to 50 with that one`, ball('four'))).toBe(false);
@@ -104,6 +105,29 @@ describe('grounding', () => {
     expect(freshest(['Teja pushes it away for a single.'], heard)).toBe('Teja pushes it away for a single.');
     expect(freshest([], heard)).toBeNull();
   });
+  // Seen live: 58 of 100 lines opened with a player's name, most of them "<fielder> fields at <place>".
+  it('prefers a line that does not open with a name when recent ones did', () => {
+    const fielded = 'Rane gathers the pull at mid-on.';
+    const heard = ['Goud fields a cut shot at gully.', 'More collects the push at cover.', 'Tidy, and no run comes of it.'];
+    expect(freshest([fielded, 'Tidy enough, no way through for them.'], heard)).toBe('Tidy enough, no way through for them.');
+    expect(freshest([fielded, 'Tidy enough, no way through for them.'], heard.slice(2))).toBe(fielded);
+  });
+  it('gives each ball something true to talk about, never the same twice running', () => {
+    const balls = lookAhead(newMatch(TEAMS, 20), 'angles', 'demo', 3000);
+    const picked = angles(balls);
+    picked.forEach(({ about }, i) => {
+      const { play } = balls[i]!;
+      expect(about).not.toBe(picked[i - 1]?.about);
+      if (about === 'the fielder') expect(play!.fielder && !balls[i]!.wicket).toBeTruthy();
+      if (about === 'the shot') expect(play!.shot).toBeTruthy();
+      if (about === 'where it went') expect(play!.place).toBeTruthy();
+      if (about === 'the length') expect(play!.length).toBeTruthy();
+    });
+    const share = (test: (p: (typeof picked)[number]) => boolean) => picked.filter(test).length / picked.length;
+    expect(share((p) => p.about === 'the fielder')).toBeLessThan(0.2);
+    expect(share((p) => p.size === 'short')).toBeCloseTo(0.5, 1);
+    expect(share((p) => p.about === 'the shot' && p.size === 'short')).toBeGreaterThan(0.05);
+  });
   // An untrue template would be worse than an untrue AI line, because nothing checks it later.
   it('writes template lines that are true, for every kind of ball', () => {
     const balls = lookAhead(newMatch(TEAMS, 20), 'templates', 'demo', 3000);
@@ -134,6 +158,11 @@ describe('grounding', () => {
     expect(isGrounded('A leg-bye.', { ...ball('dot'), extraType: 'legbye', extraRuns: 1, totalRuns: 1 } as BallEvent)).toBe(true);
     expect(isGrounded('They pick up a run.', ball('single'))).toBe(true);
     expect(isGrounded('Stopped, to deny a run.', ball('dot'))).toBe(true);
+  });
+  // Seen live: Merchant had already faced three balls.
+  it('does not call anyone a new batter, and only a no-ball is overstepped', () => {
+    expect(isGrounded('Straight at the new batter, who keeps it out.', ball('dot'))).toBe(false);
+    expect(isGrounded('He oversteps, and that costs one.', { ...ball('dot'), extraType: 'noball', extraRuns: 1, totalRuns: 1 } as BallEvent)).toBe(true);
   });
   it('refuses lines padded to a length', () => {
     for (const line of ['Defended back down the pitch now.', 'Kept out to the off side area', 'No run comes from it today.', `The batter ${surname} gets no run.`]) {
@@ -277,7 +306,7 @@ describe('planner', () => {
   });
   it('spells out runs in the prompt, so the AI does not copy a digit', () => {
     const row = `${TEAMS[1].players[6]} to ${striker}: `;
-    expect(buildPrompt([ball('four'), ball('single'), ball('two')], new Map()))
-      .toContain(`${rowId(0)}. ${row}FOUR\n${rowId(1)}. ${row}one run\n${rowId(2)}. ${row}two runs`);
+    const prompt = buildPrompt([ball('four'), ball('single'), ball('two')], new Map());
+    ['FOUR', 'one run', 'two runs'].forEach((words, i) => expect(prompt).toContain(`\n${rowId(i)}. ${row}${words} [`));
   });
 });
