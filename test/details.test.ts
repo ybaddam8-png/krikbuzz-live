@@ -195,13 +195,13 @@ describe('one player, and the last wicket, never need the AI', () => {
 describe('asked of the live site', () => {
   const faced = (name: string) => balls.filter((b) => b.striker === name && b.extraType !== 'wide').length;
   const legal = balls.filter((b) => b.legal);
-  it.each([`How many catches has ${fielder} taken?`, `${fielder} catches`, `catches by ${fielder}`, `${fielder} ne kitne catch pakde`])(
+  it.each([`How many catches has ${fielder} taken?`, `${fielder} catches`, `catches by ${fielder}`, `${fielder} ne kitne catch pakde`, `did ${fielder} take a catch`, `has ${fielder} taken any catches`, `${fielder} catch`])(
     'one fielder: %s', (question) => {
       expect(reply(question)).toBe(`${fielder} has taken 1 catch in the match so far.`);
       expect(ballsBehind(guessMeaning(question), balls)).toEqual([out[0]]);
     });
-  it.each(['Who opened the batting?', 'who are the openers', 'opening batters', 'Who opened for Mumbai?', 'opening kisne ki'])('%s', (question) =>
-    expect(reply(question)).toBe(`${mum.players[0]} and ${mum.players[1]} opened the batting for ${mum.name}.`));
+  it.each(['Who opened the batting?', 'who are the openers', 'opening batters', 'Who opened for Mumbai?', 'opening kisne ki', 'who faced the first ball'])('%s', (question) =>
+    expect(reply(question)).toBe(`${mum.players[0]} and ${mum.players[1]} opened the batting for ${mum.name}, and ${mum.players[0]} faced the first ball.`));
   it('names who opened the bowling', () => expect(reply('Who opened the bowling?')).toBe(`${balls[0]!.bowler} opened the bowling for ${hyd.name}.`));
   it.each(['who hit the biggest six', 'longest six of the match', 'sabse lamba chhakka kisne mara', 'How long was that six?', 'biggest hit'])(
     'no distance is stored: %s', (question) => expect(reply(question)).toBe(NOT_HELD));
@@ -214,7 +214,8 @@ describe('asked of the live site', () => {
   it('tells who caught the last wicket, or that it was no catch', () => {
     expect(reply('Who caught the last wicket?')).toMatch(new RegExp(`^The last wicket was not a catch\\. .* was run out by ${fielder}`));
     const caught = balls.slice(0, 4);
-    expect(answerFrom(guessMeaning('who took the last catch'), state, caught)).toContain(`was caught by ${fielder}`);
+    expect(answerFrom(guessMeaning('who caught the last wicket'), state, caught)).toContain(`was caught by ${fielder}`);
+    for (const question of ['last catch', 'who took the last catch']) expect(reply(question)).toMatch(new RegExp(`^${out[0]!.wicket!.batter} was caught by ${fielder}`));
     expect(answerFrom(guessMeaning('who caught the last wicket'), state, balls.slice(0, 2))).toBe('No wicket has fallen yet.');
   });
   it('names who has bowled the most overs', () => {
@@ -288,8 +289,27 @@ describe('asked of the live site', () => {
   it('names the bowler of the last over', () => expect(reply('Who bowled the last over?')).toContain(balls.at(-1)!.bowler));
   it.each([
     'which over had runs', 'over with no wickets', 'how many runs did the openers score', 'opener score', 'free hit runs', 'how many runs off free hits',
-    'who hit the most singles', 'how many runs came in singles', 'who took the best catch', 'who opened the scoring', `how many runs did ${batters[0]} score and how did ${batters[1]} get out`,
+    'who hit the most twos', 'how many runs came in singles', 'who took the best catch', 'who opened the scoring', `how many runs did ${batters[0]} score and how did ${batters[1]} get out`,
   ])('is not answered with something close: %s', (question) => expect(reply(question)).toBe(REFUSAL));
+  it.each([
+    ['first wicket kab gira', () => 'when the first wicket fell'], ['last wicket kaise gira', () => 'The last to fall was'], ['last wicket kab gira', () => 'The last to fall was'],
+    ['best bowling figures', () => 'has the best figures'], ["who hasn't batted yet", () => reply('who is yet to bat')], ['who has not batted', () => reply('who is yet to bat')],
+  ])('%s', (question, words) => expect(reply(question)).toContain(words()));
+  it('names who has the most singles', () => {
+    let s = newMatch(TEAMS, 8);
+    const played = (['single', 'dot', 'dot', 'single'] as const).map((step) => {
+      const { event, next } = applyBall(s, 'demo', nextDelivery(s, () => 0.7, step));
+      s = next;
+      return event;
+    });
+    expect(answerFrom(guessMeaning('who hit the most singles'), s, played)).toMatch(/have the most singles, 1 each/);
+  });
+  it("counts a batter's dot balls and a bowler's", () => {
+    const { striker, bowler } = balls[0]!;
+    const dots = (own: BallEvent[]) => own.filter((b) => b.legal && !b.batRuns).length;
+    expect(reply(`${striker} dot balls`)).toContain(`${dots(balls.filter((b) => b.striker === striker))} dot ball`);
+    expect(reply(`how many dot balls has ${bowler} bowled`)).toContain(`${dots(balls.filter((b) => b.bowler === bowler))} dot ball`);
+  });
   it('never calls a chase hopeless or certain while it is alive', () => {
     const alive = { ...state, innings: 2 as const, target: 121, runs: 0, wickets: 0, legalBalls: 0, oversPerInnings: 10 };
     const chance = (s: typeof state) => answerFrom(guessMeaning('win chance'), s, balls);

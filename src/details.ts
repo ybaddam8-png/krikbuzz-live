@@ -144,6 +144,11 @@ function lastOut(balls: BallEvent[]): Detail {
   return out.wicket!.kind === 'caught' ? found : { ...found, answer: `The last wicket was not a catch. ${found.answer}` };
 }
 
+function lastCatch(balls: BallEvent[]): Detail {
+  const out = balls.findLast((b) => b.wicket?.kind === 'caught');
+  return out ? howOut(out.wicket!.batter, balls) : { answer: 'Nobody has taken a catch yet.', balls: [] };
+}
+
 function catches(name: string, balls: BallEvent[]): Detail {
   const taken = balls.filter((b) => b.wicket?.kind === 'caught' && b.wicket.fielder === name);
   return { answer: `${name} has taken ${taken.length ? count(taken.length, 'catch') : 'no catches'} in the match so far.`, balls: taken };
@@ -153,8 +158,8 @@ function catches(name: string, balls: BallEvent[]): Detail {
 function openers(balls: BallEvent[], bowling: boolean): Detail {
   const firsts = [1, 2].flatMap((innings) => balls.find((b) => b.innings === innings) ?? []);
   const other = (b: BallEvent) => TEAMS.find((t) => t.name !== b.battingTeam)!.name;
-  const each = firsts.map((b) => (bowling ? `${b.bowler} opened the bowling for ${other(b)}` : `${b.striker} and ${b.nonStriker} opened the batting for ${b.battingTeam}`));
-  return { answer: each.length ? `${each.join(', and ')}.` : 'No ball has been bowled yet.', balls: firsts };
+  const each = firsts.map((b) => (bowling ? `${b.bowler} opened the bowling for ${other(b)}` : `${b.striker} and ${b.nonStriker} opened the batting for ${b.battingTeam}, and ${b.striker} faced the first ball`));
+  return { answer: each.length ? `${each.join('. ')}.` : 'No ball has been bowled yet.', balls: firsts };
 }
 
 /** The first pair of each innings, from its first ball to its first wicket. */
@@ -196,6 +201,8 @@ export function detail(meaning: Meaning, balls: BallEvent[], player: string | nu
   const latest = meaning.team ? own : balls.filter((b) => b.innings === balls.at(-1)?.innings);
   switch (meaning.intent) {
     case 'last_out': return lastOut(own);
+    case 'last_catch': return lastCatch(own);
+    case 'most_singles': return most(own.filter((b) => b.batRuns === 1), (b) => b.striker, 'singles', 'No single has been hit yet.');
     case 'catches': return player ? catches(player, balls) : null;
     case 'openers': return openers(meaning.fielding ? bowled : own, meaning.fielding ?? false);
     case 'opening_stand': return openingStand(own);

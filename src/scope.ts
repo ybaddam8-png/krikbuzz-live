@@ -94,7 +94,7 @@ export function readScope(question: string): { scope: Scope; rest: string } {
   const leftover = rest.replace(NOT_A_PART, ' ');
   // An over, a run of balls, or another innings that nothing above could place.
   if (/\bovers?\b/.test(leftover) && (scope.overs || /\b(in|during|mein|of|from|middle|death|final|between)\b|\d/.test(leftover))) scope.unreadable = true;
-  if (new RegExp(`\\b(?:last|previous|past|first|pichle|pehli)\\s+(?:${N}\\s+)balls?\\b|\\bfirst ball\\b|\\b\\d+\\.\\d\\b`).test(rest)) scope.unreadable = true;
+  if (new RegExp(`\\b(?:last|previous|past|first|pichle|pehli)\\s+(?:${N}\\s+)balls?\\b|(?<!who faced (?:the )?)\\bfirst ball\\b|\\b\\d+\\.\\d\\b`).test(rest)) scope.unreadable = true;
   if (/\b(?:last|previous|next|pichli) innings\b/.test(rest)) scope.unreadable = true;
   return { scope, rest: rest.replace(/\s+/g, ' ').trim() };
 }
