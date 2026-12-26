@@ -45,6 +45,8 @@ async function checkBack(page: Page, what: string) {
   await isOn('Scorecard');
   await tab(page, 'Live');
   await isOn('Live');
+  // The tab changes at once and the address a moment later, up to 27 ms in Safari's engine. No finger is that fast.
+  await page.waitForURL((address) => !address.hash);
   await page.goBack();
   if (page.url() !== 'about:blank') problems.push(`${what}: Back from Live does not leave, it goes to ${page.url()}`);
   await page.goto(`${url}/#scorecard`);
