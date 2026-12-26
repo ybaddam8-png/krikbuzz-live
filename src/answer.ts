@@ -177,9 +177,24 @@ function partOf(meaning: Meaning, balls: BallEvent[], current: number) {
   return { list, hits, where, bowler, batter };
 }
 
+/** The balls left in the over going on, or the wickets left after a number of overs. `end` is the last ball of that part. */
+function leftAt({ intent, scope }: Meaning, end: BallEvent, legal: number): string {
+  const { runs, wickets, overs } = end.score;
+  if (intent === 'balls_left') {
+    if (end.inningsComplete) return `The ${end.battingTeam} innings is over.`;
+    const over = `over ${end.over + 1} of the ${end.battingTeam} innings`;
+    return end.overComplete ? `No ball is left in ${over}. The next over is about to start.` : `${count(6 - legal, 'ball')} ${legal === 5 ? 'is' : 'are'} left in ${over}.`;
+  }
+  const first = scope?.overs && 'first' in scope.overs ? scope.overs.first : 0;
+  const isThere = end.inningsComplete || (end.overComplete && end.over + 1 === first);
+  if (!isThere) return `${end.battingTeam} have not batted ${first} overs yet. They have ${count(10 - wickets, 'wicket')} left now.`;
+  return `${end.battingTeam} had ${count(10 - wickets, 'wicket')} left after ${end.overComplete ? end.over + 1 : overs} overs, at ${runs}/${wickets}.`;
+}
+
 /** The kinds of answer that look at every ball of a part of the match, not only at the ones that count. */
 function overPart(meaning: Meaning, balls: BallEvent[], current: number): { answer: string; balls: BallEvent[] } | null {
-  if (!['tally', 'part_rate', 'last_balls', 'boundary_share', 'dot_share'].includes(meaning.intent)) return null;
+  const isLeft = ['balls_left', 'wickets_left'].includes(meaning.intent) && Boolean(meaning.scope?.overs);
+  if (!isLeft && !['tally', 'part_rate', 'last_balls', 'boundary_share', 'dot_share'].includes(meaning.intent)) return null;
   // A share of the runs is of one innings: the one asked about, or the one going on.
   const whole = meaning.intent === 'boundary_share' && !meaning.team && !meaning.scope?.innings && !meaning.player;
   const part = partOf({ ...meaning, intent: 'runs', ...(meaning.intent === 'dot_share' ? { player: null } : {}), ...(whole ? { scope: { ...meaning.scope, innings: 'current' } } : {}) }, balls, current);
@@ -187,6 +202,7 @@ function overPart(meaning: Meaning, balls: BallEvent[], current: number): { answ
   const { list, where, batter } = part;
   if (meaning.tally) return tallyAnswer(meaning.tally, list, meaning.bowler ? `off ${meaning.bowler} ${where}` : where);
   const legal = list.filter((b) => b.legal).length;
+  if (isLeft) return { answer: leftAt(meaning, list.at(-1)!, legal), balls: list };
   if (meaning.intent === 'part_rate') {
     return { answer: `The run rate ${where} ${/so far$/.test(where) ? 'is' : 'was'} ${runRate(runsIn(list), legal).toFixed(2)}: ${count(runsIn(list), 'run')} from ${count(legal, 'ball')}.`, balls: list };
   }

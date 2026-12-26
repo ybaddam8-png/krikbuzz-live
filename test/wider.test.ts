@@ -834,3 +834,41 @@ it('shows the balls behind the new answers, and they add up', () => {
   expect(total(behind('compare the powerplays'))).toBe(total(balls.filter((b) => b.over < 6)));
   expect(behind('what can you do')).toEqual([]);
 });
+
+describe('what is left in a part of the match', () => {
+  it.each(['How many balls are left in this over?', 'balls remaining in the over', 'how many more balls in this over', 'how many balls left in the current over', 'is over mein kitni ball bachi hai', 'is over mein kitne ball baki hai'])('%s', (question) => {
+    for (const match of MATCHES) {
+      const last = match.balls.at(-1)!;
+      const bowled = legal(match.balls.filter((b) => over(b) === over(last)));
+      const answer = say(match, question);
+      if (match.state.innings !== last.innings) expect(answer).toBe('That innings has not started yet.');
+      else if (bowled === 6) expect(answer).toBe(`No ball is left in over ${last.over + 1} of the ${last.battingTeam} innings. The next over is about to start.`);
+      else expect(answer).toBe(`${6 - bowled} ball${bowled === 5 ? ' is' : 's are'} left in over ${last.over + 1} of the ${last.battingTeam} innings.`);
+    }
+  });
+  it.each(['How many wickets were left after 10 overs?', 'how many wickets did they have in hand after 10 overs', '10 over ke baad kitne wicket bache the'])('%s', (question) => {
+    for (const match of MATCHES.filter((m) => m.state.innings === m.balls.at(-1)!.innings)) {
+      const own = overs(1, 10)(match.balls);
+      const [end, lost] = [own.at(-1)!, own.filter((b) => b.wicket).length];
+      const answer = say(match, question);
+      if (legal(own) === 60) expect(answer).toBe(`${end.battingTeam} had ${10 - lost} wicket${lost === 9 ? '' : 's'} left after 10 overs, at ${total(own)}/${lost}.`);
+      else expect(answer).toBe(`${end.battingTeam} have not batted 10 overs yet. They have ${10 - lost} wicket${lost === 9 ? '' : 's'} left now.`);
+    }
+  });
+  const match = MATCHES.find((m) => m.state.innings === 2 && m.state.legalBalls > 60)!;
+  it.each(['how many overs are left in the powerplay', 'how many overs left in the powerplay', 'powerplay mein kitne over bache hai'])('%s', (question) => expect(say(match, question)).toMatch(/^The powerplay is over\./));
+  it('reads "how many more overs" of the bowler as the overs he has left', () => {
+    expect(say(match, 'how many more overs can the current bowler bowl')).toBe(say(match, 'how many overs does the current bowler have left'));
+  });
+  // What has happened there is no answer to what is left, needed or possible.
+  it.each([
+    'how many balls were left after the powerplay', 'how many balls were left when the third wicket fell', 'how many runs were left after 10 overs', 'runs to win after 5 overs', 'what was the target after 5 overs',
+    'what was the required rate when the third wicket fell', 'how many runs can they score in the last 5 overs', 'how many runs can they get in this over', 'can they get 10 runs in this over', 'how many more wickets in this over',
+    'how many wickets does the current bowler need for five', 'how many wickets were left in the first innings', 'how many more runs can they score in the powerplay', 'how many runs should come in this over',
+  ])('refuses: %s', (question) => expect([REFUSAL, NOT_HELD]).toContain(say(match, question)));
+  it.each([
+    ['how many runs in this over', / in over \d+ of the /], ['how many wickets fell after 10 overs', /wickets? fell in overs 1 to 10/], ['what was the score when the third wicket fell', /when the third wicket fell/],
+    ['how many balls are left', / left in this innings\.$/], ['how many wickets are left', / in hand, having lost /], ['how many overs are left in this innings', /overs are left in this innings/],
+    ['can you tell me the score after 5 overs', /after 5 overs/], ['how many wickets has the current bowler taken', /has (?:not )?taken/],
+  ])('still answers: %s', (question, answer) => expect(say(match, question)).toMatch(answer));
+});

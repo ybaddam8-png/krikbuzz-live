@@ -563,7 +563,14 @@ const BOTH_SIDES = /^(?:compare(?: (?:the|both|of|teams|two|their|scores?))*|(?:
 const RUN_RATE = /^(?:(?:what|how much|kya|kitna) (?:is |was |s )?)?(?:the |their )?(?:run ?rate|rr|runs (?:per|an|each) over)(?: (?:kya|kitna|tha|hai|was|like))*$/;
 
 // "Are we in the powerplay?", "when does the powerplay end?"
-const ABOUT_POWERPLAY = /^how many overs (?:(?:is|are|in|of|the|does|a) )*power ?play(?: last)?$|^(?:(?:are|is|was|when|has|what|how|long|we|they|it|this|did|does|do|will|still|in|the|kya|abhi) )+power ?play(?: overs)?(?: (?:over|end|ends|ended|finish|finished|last|start|still|on|going|done|now|yet|hai|chal|raha|khatam|ho|gaya))*$|^power ?play (?:khatam|chal|over|on)(?: (?:ho|gaya|raha|hua|hai|kya))*$/;
+const ABOUT_POWERPLAY = /^how many (?:more )?overs (?:(?:is|are|in|of|the|does|a|left|remaining|still|there|to go) )*power ?play(?: last| left| remaining| (?:is|are) left)?$|^power ?play (?:mein|me|ke|ki) (?:aur |abhi )?kitn[ei] overs? (?:bach[aei]|baa?ki|left)(?: hain?)?$|^(?:(?:are|is|was|when|has|what|how|long|we|they|it|this|did|does|do|will|still|in|the|kya|abhi) )+power ?play(?: overs)?(?: (?:over|end|ends|ended|finish|finished|last|start|still|on|going|done|now|yet|hai|chal|raha|khatam|ho|gaya))*$|^power ?play (?:khatam|chal|over|on)(?: (?:ho|gaya|raha|hua|hai|kya))*$/;
+// "How many balls are left in this over?", "is over mein kitni ball bachi hai". Every word must be one of these.
+const LEFT_IN_OVER = /^(?=.*\b(?:balls?|deliveries|gend)\b)(?=.*\bover\b)(?=.*\b(?:left|remain(?:s|ing)?|to (?:go|come)|more|bach[aei]|baa?ki)\b)(?:(?:how|many|kitn[aei]|balls?|deliveries|gend|are|is|there|still|more|left|remain(?:s|ing)?|to|go|come|be|bowl(?:ed)?|in|of|this|the|current|over|aur|abhi|mein|me|ki|ke|bach[aei]|baa?ki|hui|hue|hain?|does|do|he|they|has|have|got|yet)(?: |$))+$/;
+// "How many wickets were left after 10 overs?", with the overs taken out.
+const WICKETS_LEFT = /^(?=.*\bwickets?\b)(?=.*\b(?:left|remaining|in hand|bach[aei]|baa?ki)\b)(?:(?:how|many|kitn[aei]|wickets?|were|are|did|do|they|have|had|left|remaining|in|hand|still|the|there|then|at|end|of|by|hain?|bach[aei]|baa?ki)(?: |$))+$/;
+// What is left, possible or needed in a part of the match. The rules below only count what has happened in it.
+const STILL_TO_COME = /\b(?:left|remain(?:s|ing)?|in hand|bach[aei]|baa?ki)\b|\bhow (?:many|much) more\b|\bhow (?:many|much)\b.*\b(?:can|could|should|must)\b|^\W*(?:can|could|should|must) (?:they|he|she|it|@|the|this|that|any)\b/;
+const TO_WIN = /\b(?:target|to win|required?|need(?:s|ed)?|chahiye)\b/;
 const NTH_BALL = `last|${ORDINALS.slice(0, 6).join('|')}|[1-6](?:st|nd|rd|th)`;
 const ONE_BALL = new RegExp(`\\b(?:ball |over )?(\\d{1,2})\\.([1-6])(?: overs?)?\\b|\\b(${NTH_BALL}) ball (?:of|in) (?:the )?(?:over (?:number |no )?(\\d{1,2}|${NUMBER_WORDS.slice(0, 20).join('|')})|(\\d{1,2}(?:st|nd|rd|th)|${ORDINALS.join('|')}) over)\\b`);
 const BALL_FROM_THE_END = new RegExp(`\\b${NTH_LAST} (?:ball|delivery|gend)\\b`);
@@ -663,6 +670,7 @@ function readWords(asked: string): Meaning | null {
   const ball = oneBall(question);
   if (ball) return { intent: 'ball_at', player: null, over: null, team, ...ball };
   if (ABOUT_POWERPLAY.test(q.replace(/[^\p{L}\p{N}]+/gu, ' ').trim())) return { intent: 'powerplay', player: null, over: null, team, scope: {} };
+  if (LEFT_IN_OVER.test(q.replace(/[^\p{L}\p{N}]+/gu, ' ').trim())) return { intent: 'balls_left', player: null, over: null, team: null, scope: { overs: { over: 'current' } } };
   const meaning = (intent: Meaning['intent'], more: Partial<Meaning> = {}): Meaning => ({ intent, player: null, over: null, team, scope, ...more });
   const refuse = meaning('unknown');
   if (FAMOUS.test(q)) return meaning('unknown', { stranger: true });
@@ -706,11 +714,15 @@ function readWords(asked: string): Meaning | null {
   if (NOT_IN_DATA.test(q)) return meaning('unknown', { notHeld: true });
   if (NOT_WORKED_OUT.test(q)) return refuse;
   if (PLAIN_PARTNERSHIP.test(q.replace(/[^\p{L}]+/gu, ' ').trim())) return meaning('partnership');
+  if (scope.overs && 'first' in scope.overs && !scope.unreadable && !player && WICKETS_LEFT.test(outline(rest).shape)) return meaning('wickets_left');
+  const isToCome = [rest, outline(rest).shape].some((text) => STILL_TO_COME.test(text));
+  if ((scope.overs || NTH_WICKET.test(rest) || (scope.currentBowler && !/\bovers?\b/.test(rest))) && (isToCome || TO_WIN.test(rest))) return refuse;
   // "Tell me about over 7", "summarise the last three overs".
   if (scope.overs && !scope.unreadable && /^(?:(?:tell me|what|how) about|summari[sz]e|recap|talk me through)$/.test(outline(rest).shape)) return meaning('runs');
   // A word nobody here knows may change the question, such as a name that is not in this match.
   if (!allKnown(rest)) return null;
   if (scope.unreadable) return refuse;
+  if (scope.innings && isToCome) return scope.innings === 'current' ? null : refuse; // what is left of this innings, the AI can place
   // Two players, and none of the whole questions above: what follows reads one name at most, so its answer would be about neither.
   if (namesIn(question).names.length > 1) return refuse;
 
@@ -743,7 +755,7 @@ function readWords(asked: string): Meaning | null {
   }
   if (scope.currentBowler) {
     if (SUPERLATIVE.test(rest) || subject === 'mixed') return refuse;
-    if (/\bovers?\b.*\b(?:left|remaining|to bowl|bache|baki)\b/.test(rest)) return meaning('bowler_left');
+    if (/\bovers?\b.*\b(?:left|remaining|to bowl|bache|baki)\b|\bmore overs?\b/.test(rest)) return meaning('bowler_left');
     if (subject) return counted(subject);
     return meaning(WHO.test(rest) ? 'at_the_crease' : 'player');
   }
