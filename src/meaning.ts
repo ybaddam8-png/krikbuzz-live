@@ -28,8 +28,8 @@ export const Meaning = z.object({
 export type Meaning = Omit<z.infer<typeof Meaning>, 'intent'> & {
   intent: z.infer<typeof Meaning>['intent'] | 'last_boundary' | 'milestone' | 'matchup' | 'score_and_crease' | 'crease_figures'
     | 'victims' | 'dismissals' | 'runs_from' | 'good_score' | 'versus' | 'bowler_left' | 'last_out' | 'last_catch' | 'most_singles' | 'catches' | 'since_wicket' | 'first_ball' | 'openers' | 'opening_stand' | 'most_faced' | 'most_overs' | 'balls_bowled' | 'singles' | 'doubles' | 'threes' | 'free_hits'
-    | 'tally' | 'where_now' | 'match_length' | 'batting_at' | 'stand_for' | 'when_hit' | 'runs_ran' | 'order_runs' | 'team_of' | 'last_wickets' | 'powerplay' | 'single_figures' | 'top_scorer_out' | 'own_extreme_over' | 'score_and_chase' | 'scorer_and_bowler' | 'on_track' | 'help' | 'hat_trick' | 'in_a_row' | 'boundary_share' | 'dot_share' | 'stand_of' | 'all_out' | 'part_rate' | 'last_balls' | 'came_in' | 'balls_to_mark' | 'bowlers_used' | 'own_maidens' | 'ball_at' | 'team_mark' | 'on_hat_trick' | 'about';
-  runs?: 4 | 6; // for last_boundary: a four or a six, and either when left out
+    | 'tally' | 'where_now' | 'match_length' | 'batting_at' | 'stand_for' | 'when_hit' | 'runs_ran' | 'order_runs' | 'team_of' | 'last_wickets' | 'powerplay' | 'single_figures' | 'top_scorer_out' | 'own_extreme_over' | 'score_and_chase' | 'scorer_and_bowler' | 'on_track' | 'help' | 'hat_trick' | 'in_a_row' | 'boundary_share' | 'dot_share' | 'stand_of' | 'all_out' | 'part_rate' | 'last_balls' | 'came_in' | 'balls_to_mark' | 'bowlers_used' | 'own_maidens' | 'ball_at' | 'team_mark' | 'on_hat_trick' | 'about' | 'chase_in_hits' | 'wickets_needed';
+  runs?: 4 | 6; // for last_boundary and chase_in_hits: a four or a six, and either when left out
   nth?: number; // for last_boundary and own_overs: 1 is the first one, -1 the last
   mark?: 10 | 50 | 100; // for milestone, and 50 or 100 for to_milestone and balls_to_mark. 10 is double figures
   tally?: Tally; // for tally: the most or the least of what, and by whom

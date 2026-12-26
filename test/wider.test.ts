@@ -557,6 +557,8 @@ describe('what a fan says, and the plain words for it', () => {
     ["what's the most runs in an over", 'biggest over'], ['sabse mehnga over kaunsa tha', 'biggest over'], ['sabse bada over kaunsa tha', 'biggest over'], ["what's the lowest over", 'cheapest over'], ['Was that a good over?', 'last over'], ['Explain the last over', 'last over'],
     ['how did the previous over go', 'last over'], ['how many overs were maidens', 'any maidens'], ['kaun sa bowler sabse accha hai', 'best bowler'], ['sabse accha bowler kaun hai aaj', 'best bowler'], ['who has bowled the best', 'best bowler'],
     ['Who top scored?', 'top scorer'], ['who contributed the most to the total', 'top scorer'], ['யார் அதிக ரன்கள் எடுத்தார்கள்', 'top scorer'], ['ಯಾರು ಬ್ಯಾಟಿಂಗ್ ಮಾಡುತ್ತಿದ್ದಾರೆ', 'who is batting'],
+    ['who is coming in next', 'who is yet to bat'], ['Who is the next batter?', 'who is yet to bat'], ['which batter got out first', 'who got out first'], ['which batter was the first to get out', 'who got out first'], ['which batter got out last', 'last wicket'],
+    ['tell me about over 7', 'over 7'], ['summarise over 7', 'over 7'], ['recap the last three overs', 'last three overs'], ['Tell me about the last over', 'last over'], ['what does the scoreboard say', 'show me the scorecard'],
     ['which batsmen are yet to come', 'who is yet to bat'], ['How many batsmen are left?', 'who is yet to bat'], ['How many balls are left in the innings?', 'balls left'], ['kaun kaun out ho gaya', 'fall of wickets'], ['How many overs since the last wicket?', 'balls since the last wicket'],
     ["how's the partnership going", 'partnership'], ['How many balls has the partnership lasted?', 'partnership'], ['how many runs since the last wicket', 'partnership'], ['who are the two batsmen out there', 'who is batting'], ['abhi kaun khel raha hai', 'who is batting'],
     ["What's the best bowling performance today?", 'best bowler'], ['who has the worst figures', 'most expensive bowler'], ['sabse kharab bowler kaun hai', 'most expensive bowler'], ['kis bowler ko sabse zyada pitayi hui', 'who conceded the most runs'],
@@ -757,6 +759,52 @@ describe('the second one, the one before the last, and the least', () => {
     for (const words of ELSEWHERE) {
       expect(readByCode(`${question} ${words}?`)?.intent ?? 'unknown', words).toBe('unknown'); // refused, or left to the AI
       expect(readByCode(`${words}, ${question}?`)?.intent ?? 'unknown', words).toBe('unknown');
+    }
+  });
+});
+
+// "How many sixes do they need?" was answered with the sixes hit so far, and "how many wickets do they need?" with the runs.
+describe('what is still needed, in sixes, in fours or in wickets', () => {
+  const chases = MATCHES.filter(({ state }) => state.innings === 2 && state.legalBalls);
+  const early = MATCHES.filter(({ state }) => state.innings === 1);
+  const innings = (n: number) => ({ balls }: Match) => balls.filter((b) => b.innings === n);
+  const runsToGet = (match: Match) => total(innings(1)(match)) + 1 - total(innings(2)(match));
+  const hits = (runs: number, each: number) => { let n = 0; while (n * each < runs) n++; return n; };
+  const outs = many((b) => b.wicket !== null);
+  const s = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+  const [mum, hyd] = TEAMS.map((t) => t.name);
+
+  it.each([
+    'how many sixes do they need to win', 'How many more sixes do they need?', 'how many sixes are needed', 'how many sixes to win', 'how many sixes would win it', 'how many sixes does Hyderabad need to win',
+    'do they need a six now', 'how many sixes do they have to hit', 'how many sixes will it take to win', 'sixes needed', 'kitne chhakke chahiye', 'jeetne ke liye kitne chhakke chahiye', 'Hyderabad ko aur kitne chhakke chahiye',
+  ])('in sixes: %s', (question) => {
+    for (const match of chases) expect(say(match, question)).toBe(`${say(match, 'how many runs do they need')} It would take ${s(hits(runsToGet(match), 6), 'six', 'sixes')}.`);
+    for (const match of early) expect(say(match, question)).toMatch(/^There is no target yet\./);
+  });
+  it('in fours, or in either', () => {
+    for (const match of chases) {
+      const [runs, sixes, fours] = [say(match, 'how many runs do they need'), hits(runsToGet(match), 6), hits(runsToGet(match), 4)];
+      for (const question of ['how many fours do they need to win', 'kitne chauke chahiye']) expect(say(match, question)).toBe(`${runs} It would take ${s(fours, 'four', 'fours')}.`);
+      for (const question of ['How many boundaries do they need?', 'boundaries required', 'how many fours and sixes do they need']) expect(say(match, question)).toBe(`${runs} It would take ${s(sixes, 'six', 'sixes')} or ${s(fours, 'four', 'fours')}.`);
+    }
+  });
+  it.each(['how many wickets do Mumbai need to win', 'how many more wickets do they need', 'how many wickets are needed', 'how many wickets does the bowling team need', 'do they need wickets now',
+    'how many wickets to win', 'how many wickets do Mumbai need to bowl Hyderabad out', 'how many wickets do Mumbai need in this innings', 'kitne wicket chahiye', 'Mumbai ko jeetne ke liye kitne wicket chahiye'])('in wickets: %s', (question) => {
+    for (const match of chases) {
+      const left = 10 - outs(innings(2)(match));
+      expect(say(match, question)).toBe(`${mum} need ${s(left, 'more wicket', 'more wickets')} to bowl ${hyd} out, or to keep them below ${total(innings(1)(match))} for ${s(120 - legal(innings(2)(match)), 'more ball', 'more balls')}.`);
+    }
+    for (const match of early) expect(say(match, question)).toBe(`${hyd} need ${s(10 - outs(match.balls), 'more wicket', 'more wickets')} to bowl ${mum} out.`);
+  });
+  it('and says no when it cannot tell', () => {
+    const match = chases.find((m) => legal(innings(2)(m)) > 60)!;
+    const name = match.balls.at(-1)!.striker;
+    for (const question of ['how many singles do they need to win', 'how many dot balls do they need', 'who needs a six', 'did they need a six off the last ball', `how many sixes does ${name} need to win`,
+      'how many wickets did they need in the first innings', 'how many wickets do Mumbai need in the first innings', 'how many runs and wickets do they need']) expect(say(match, question)).toBe(REFUSAL);
+  });
+  it('and leaves the questions beside it alone', () => {
+    for (const match of [...chases, ...early]) for (const question of ['how many runs do they need', 'required rate after that wicket', 'what do they need per over', 'runs needed with those wickets left']) {
+      expect(say(match, question)).toBe(say(match, 'target'));
     }
   });
 });

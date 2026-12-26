@@ -271,7 +271,7 @@ export function ballsBehind({ also, ...asked }: Meaning, balls: BallEvent[], cur
   const { batted, bowled } = sides(meaning, balls);
   switch (meaning.intent) {
     case 'score': case 'score_and_crease': return batted;
-    case 'chase': case 'result': case 'score_and_chase': return balls; // a chase also depends on the first innings
+    case 'chase': case 'chase_in_hits': case 'result': case 'score_and_chase': return balls; // a chase also depends on the first innings
     case 'run_rate': return meaning.team ? batted : balls; // both innings, to compare
     case 'overs_left': case 'where_now': case 'match_length': return now;
     case 'partnership': return partnershipBalls(now);
@@ -343,6 +343,7 @@ export function ballsBehind({ also, ...asked }: Meaning, balls: BallEvent[], cur
     case 'summary': return batted;
     case 'projected': case 'balls_left': return now;
     case 'wickets_left': case 'all_out': return (meaning.team ? batted : now).filter((b) => b.wicket);
+    case 'wickets_needed': return now.filter((b) => b.wicket);
     case 'maidens': return maidenOvers(bowled).flat();
     case 'most_conceded': {
       const names = mostConceded(bowled).map((b) => b.name);
@@ -368,7 +369,7 @@ function bestStriker(balls: BallEvent[]) {
 }
 
 // About the pair, the over or the chase going on now, so no other innings has an answer.
-const NOW_ONLY: Meaning['intent'][] = ['chase', 'partnership', 'overs_left', 'at_the_crease', 'last_ball', 'score_and_crease',
+const NOW_ONLY: Meaning['intent'][] = ['chase', 'chase_in_hits', 'partnership', 'overs_left', 'at_the_crease', 'last_ball', 'score_and_crease',
   'projected', 'balls_left', 'wickets_left', 'not_out', 'yet_to_bat'];
 
 /** Every number here is worked out from the stored balls. The AI never writes any part of an answer. */
@@ -410,7 +411,7 @@ export function answerFrom({ also, ...asked }: Meaning, s: MatchState, balls: Ba
   if (meaning.intent === 'wickets_left' && team && team !== batting) {
     return batted.length ? `${team} finished with ${count(10 - batted.at(-1)!.score.wickets, 'wicket')} in hand, having lost ${batted.at(-1)!.score.wickets}.` : `${team} have not batted yet in this match.`;
   }
-  if (NOW_ONLY.includes(meaning.intent) && ((team && team !== batting && meaning.intent !== 'chase') || (team && scope.innings && team !== batting))) return REFUSAL;
+  if (NOW_ONLY.includes(meaning.intent) && ((team && team !== batting && !['chase', 'chase_in_hits'].includes(meaning.intent)) || (team && scope.innings && team !== batting))) return REFUSAL;
   // A team that is not batting now is answered from its own balls.
   const earlier = team && team !== batting ? team : null;
   const theirs = batted.at(-1);
@@ -433,6 +434,17 @@ export function answerFrom({ also, ...asked }: Meaning, s: MatchState, balls: Ba
     case 'chase':
       if (!s.target) return `There is no target yet. ${batting} are batting first.`;
       return `${batting} need ${count(s.target - s.runs, 'run')} from ${count(legalLeft, 'ball')} to reach the target of ${s.target}. The required rate is ${runRate(s.target - s.runs, legalLeft).toFixed(2)}.`;
+    case 'chase_in_hits': {
+      const line = answerFrom({ ...meaning, intent: 'chase' }, s, balls);
+      if (!s.target) return line;
+      const [sixes, fours] = [count(Math.ceil((s.target - s.runs) / 6), 'six'), count(Math.ceil((s.target - s.runs) / 4), 'four')];
+      return `${line} It would take ${meaning.runs === 6 ? sixes : meaning.runs === 4 ? fours : `${sixes} or ${fours}`}.`;
+    }
+    case 'wickets_needed': { // only of the innings going on, and always by the side that is bowling in it
+      if (typeof scope.innings === 'number' && scope.innings !== s.innings) return REFUSAL;
+      const line = `${s.teams[2 - s.innings]!.name} need ${count(10 - s.wickets, 'more wicket')} to bowl ${batting} out`;
+      return s.target ? `${line}, or to keep them below ${s.target - 1} for ${count(legalLeft, 'more ball')}.` : `${line}.`; // one run short of the target is a tie
+    }
     case 'run_rate': {
       if (earlier) return `${earlier} scored at ${theirs!.score.runRate.toFixed(2)} runs an over.`;
       const line = `${batting} are scoring at ${runRate(s.runs, s.legalBalls).toFixed(2)} runs an over.`;
