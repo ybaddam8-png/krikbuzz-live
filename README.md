@@ -2,6 +2,13 @@
 
 A live cricket match centre for the phone. A simulated match bowls a ball every 2.7 seconds, day and night, and every fan sees it within a second, with commentary, guesses, chat and answers from the match itself.
 
+**Live: [krikbuzz-live-67639f.azurewebsites.net](https://krikbuzz-live-67639f.azurewebsites.net)**. Nobody needs a login to watch.
+
+<p>
+  <img src="docs/phone.gif" width="230" alt="On a phone: balls arrive, the screen is cut off on purpose and every missed ball comes back, a fan guesses the next over and asks for the top scorer">
+  <img src="docs/laptop.jpg" width="580" alt="On a laptop: the score, the chase and the win chance over a stadium, with a guess and the chat beside the balls">
+</p>
+
 [![CI](https://github.com/ybaddam8-png/krikbuzz-live/actions/workflows/ci.yml/badge.svg)](https://github.com/ybaddam8-png/krikbuzz-live/actions/workflows/ci.yml)
 
 [Architecture](ARCHITECTURE.md) · [API](docs/API.md) · [Testing](docs/TESTING.md) · [Deploy](docs/DEPLOY.md) · [AI usage log](docs/AI-USAGE.md)
@@ -24,7 +31,7 @@ A live cricket match centre for the phone. A simulated match bowls a ball every 
 These are public on purpose. The admin can bring the next ball early, and nobody can choose what it is (this needs `jq`):
 
 ```bash
-SITE=http://localhost:8080
+SITE=https://krikbuzz-live-67639f.azurewebsites.net
 TOKEN=$(curl -s $SITE/api/auth/login -H 'content-type: application/json' \
   -d '{"email":"demo-admin@krikbuzz.test","password":"admin-demo-2026"}' | jq -r .token)
 curl -s -X POST $SITE/api/matches/demo/simulate -H "authorization: Bearer $TOKEN" | jq '.ball | {seq, commentary, score}'
@@ -62,9 +69,9 @@ npm run build
 node --env-file=.env dist/index.js
 ```
 
-The whole site is now on http://localhost:8080, with the test logins above. With a Postgres of your own, leave out the first line, make an empty database and put its address in `.env`.
+Your own copy is now on http://localhost:8080, with the test logins above. With a Postgres of your own, leave out the first line, make an empty database and put its address in `.env`.
 
-No AI key is needed: without one, commentary uses the written lines, chat takes only simple cheers, and Ask reads keywords. A free Gemini key goes in `.env` as `GEMINI_API_KEY`.
+No AI key is needed: without one, commentary uses the written lines, chat takes only simple cheers, and Ask answers what code can read by itself. A free Gemini key goes in `.env` as `GEMINI_API_KEY`.
 
 To change the code, run `npm run dev` for the server and `npm run dev:web` in a second terminal for the web client. Both reload when you save.
 
@@ -79,7 +86,7 @@ Every push also runs a 50-fan load test, and goes through every screen in the en
 
 | Used for | AI | How it was checked |
 |---|---|---|
-| Writing the code, since 22 December | Claude Code | Tests for the faults found, then every test, a load test and a browser check on each push. [Each step, by date](docs/AI-USAGE.md) |
+| Writing the code, 22 to 26 December | Claude Code | Tests for the faults found, then every test, a load test and a browser check on each push. [Each step, by date](docs/AI-USAGE.md) |
 | Commentary and innings summaries | Gemini 3.5 Flash-Lite | Code compares every line with the stored ball before a fan can see it |
 | Chat moderation | Gemini, then gpt-oss-120b on Groq | After about 120 attacks in five languages, which are now tests |
 | Sorting Ask questions | Gemini, then gpt-oss-120b on Groq | The AI writes no part of the answer. The code that counts is tested on over 20,000 questions about 20 matches, each counted twice |

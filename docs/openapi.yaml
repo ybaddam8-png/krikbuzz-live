@@ -7,7 +7,10 @@ info:
     `test/contract.test.ts` checks that every route here exists on the server, and that no route is missing here.
     Live balls arrive on a WebSocket, which OpenAPI cannot describe: see API.md.
 servers:
+  - url: https://krikbuzz-live-67639f.azurewebsites.net
+    description: The live site
   - url: http://localhost:8080
+    description: On your own computer
 security: [] # open to everyone, unless a route below asks for a token
 tags:
   - name: Auth
