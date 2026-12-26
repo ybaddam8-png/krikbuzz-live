@@ -218,7 +218,7 @@ const TEMPLATES: Template[] = [
   [/^(?:(?:last|abhi|sabse last) (?:me |mein )?)?(?:kaun|kon) (?:hua )?out(?: (?:hua|hue|huye|hui))?(?: (?:hai|last|abhi))*$|^(?:aakhri|akhri) wicket (?:kis(?:ka|ki)) (?:tha|thi|gira|gayi|gaya)$/, one('wickets')],
   [/^(?:(?:who won|what was the result of|result of) (?:the )?(?:last|previous) (?:match|game)|(?:last|previous) (?:match|game) (?:result|winner)|(?:last|pichle|pichla) match (?:kisne|kaun) (?:jeeta|jita))$/,
     one('last_result')],
-  [new RegExp(`^(?:what (?:is |s )?)?(?:the )?(?:projected|expected) (?:score|total)$|^(?:what|how much|how many(?: runs)?) will (?:they |the (?:(?:final |total )?(?:score|total)|team|side) )(?:be|make|get|score|finish (?:on|with)|end up (?:on|with)|reach) ${THIS_RATE}$|^where will (?:they |the (?:team|side) )?(?:end up|finish)(?: ${THIS_RATE})?$|^(?:what|which|how (?:big|high) an?) (?:total|score|target) (?:will|can|could|would|might) (?:they |the (?:team|side) )?(?:reach|get(?: to)?|make|set|post|end up (?:on|with)|finish (?:on|with))(?: ${THIS_RATE})?$`), one('projected')],
+  [new RegExp(`^(?:what (?:is |s )?)?(?:the )?(?:projected|expected|likely|predicted) (?:final )?(?:score|total)$|^(?:what|how much|how many(?: runs)?) (?:will|would|can|could|might) (?:they |(?:the|their) (?:(?:final |total )?(?:score|total)|team|side) )(?:be|make|get|score|finish (?:on|with)|end up (?:on|with)|reach)(?: ${THIS_RATE})?$|^what (?:will|would) be (?:the|their) final (?:score|total)$|^what (?:score|total) (?:are |is )?(?:they |the (?:team|side) )?(?:are |is )?(?:heading|going|on course)$|^where will (?:they |the (?:team|side) )?(?:end up|finish)(?: ${THIS_RATE})?$|^(?:what|which|how (?:big|high) an?) (?:total|score|target) (?:will|can|could|would|might) (?:they |the (?:team|side) )?(?:reach|get(?: to)?|make|set|post|end up (?:on|with)|finish (?:on|with))(?: ${THIS_RATE})?$`), one('projected')],
   [/^(?:kitne ka |kitna |kya )(?:target|score) (?:ban|ho|bana) (?:sak(?:ta|te|enge)|jaa?ye?ga|payega|paega|payenge)(?: hai| hain)?$/, one('projected')],
   [/^(?:what (?:is |are |s )?)?(?:the |their )?(?:(?:win|winning) (?:chances?|probability)|(?:chances?|probability|odds)(?: of winning)?|(?:chances?|probability|odds) (?:(?:of|that|for|to|they|will|the|team|side) )*(?:win(?:s|ning)?|a tie|a draw))$|^is there (?:a |any )?(?:chance|possibility) of (?:a )?(?:tie|draw)$/,
     one('win_chance')],
@@ -359,7 +359,7 @@ const TEMPLATES: Template[] = [
   [/^(?:how|what) (?:is |s )?(?:the )?(?:run )?chase(?: (?:looking|going|doing|like|coming along))*$|^how far (?:away )?(?:are |is )?(?:they |the (?:team|side) )?(?:from|off)(?: (?:the )?(?:target|win(?:ning)?|victory))?$|^how (?:many|much)(?: more)?(?: runs)? to (?:get|win|score|go)$/, one('chase')],
   [/^(?:has|have|did) (?:they |the team )?(?:batted|bat)(?: yet)?$/, one('score')],
   [/^(?:did i miss (?:anything|something|much)|what (?:did|have) i miss(?:ed)?|catch me up|(?:bring|get) me up to speed|what (?:is|s) (?:new|the latest)|kya miss (?:kiya|hua|ho gaya)(?: maine)?|any updates?|updates?)$/, one('summary')],
-  [/^(?:kaun|kon) (?:sabse )?(?:accha|achha|acha|badhiya|best) khel (?:raha|rahe|rha)(?: hain?)?$|^who (?:is |s )?(?:playing|batting|doing) (?:the )?(?:well|best|good|great)$|^who (?:is |s )?(?:on fire|in form|smashing it|killing it|on song)$|^(?:who (?:is |s )?)?(?:the )?(?:star|hero|best player|standout)(?: player| performer)?$/, one('leaders')],
+  [/^(?:kaun|kon) (?:sabse )?(?:accha|achha|acha|badhiya|best) khel (?:raha|rahe|rha)(?: hain?)?$|^who (?:is |s )?(?:playing|batting|doing) (?:the )?(?:well|best|good|great)$|^who (?:is |s )?(?:on fire|in form|smashing it|killing it|on song)$|^(?:who (?:is |s |has been )?)?(?:the )?(?:star|hero|best player|standout)(?: player| performer)?$/, one('leaders')],
   [/^who (?:has )?(?:been )?batt?(?:ed|ing) (?:for )?(?:the )?(?:longest|most balls)$/, one('most_faced')],
   [new RegExp(`^(?:how many runs|what) (?:did|have|has) (?:the )?(?:top|first|opening) (\\d|${NUMBER_WORDS.slice(1, 8).join('|')}|order)(?: (?:batters|batsmen|players))? (?:made?|make|scored?|got|get|add|added)(?: between them| together| in total)?$`), (found) => ({ intent: 'order_runs', over: found[1] === 'order' ? 3 : toNumber(found[1]!) })],
   [/^(?:is|are) (?:any(?:one|body)?|any bowler|(?:the )?bowler|@|he) on (?:a |the |his )?hat ?trick(?: ball)?$|^who (?:is |s )?on a hat ?trick$/, (_, [player]) => ({ intent: 'on_hat_trick', player: player ?? null })],
@@ -670,6 +670,7 @@ function readWords(asked: string): Meaning | null {
   const ball = oneBall(question);
   if (ball) return { intent: 'ball_at', player: null, over: null, team, ...ball };
   if (ABOUT_POWERPLAY.test(q.replace(/[^\p{L}\p{N}]+/gu, ' ').trim())) return { intent: 'powerplay', player: null, over: null, team, scope: {} };
+  if (/^(?:is (?:this|it)|are (?:we|they) (?:in|on)) the (?:last|final) over(?: of the innings)?\W*$/.test(q)) return { intent: 'where_now', player: null, over: null, team, scope: {} };
   if (LEFT_IN_OVER.test(q.replace(/[^\p{L}\p{N}]+/gu, ' ').trim())) return { intent: 'balls_left', player: null, over: null, team: null, scope: { overs: { over: 'current' } } };
   const meaning = (intent: Meaning['intent'], more: Partial<Meaning> = {}): Meaning => ({ intent, player: null, over: null, team, scope, ...more });
   const refuse = meaning('unknown');
@@ -717,8 +718,8 @@ function readWords(asked: string): Meaning | null {
   if (scope.overs && 'first' in scope.overs && !scope.unreadable && !player && WICKETS_LEFT.test(outline(rest).shape)) return meaning('wickets_left');
   const isToCome = [rest, outline(rest).shape].some((text) => STILL_TO_COME.test(text));
   if ((scope.overs || NTH_WICKET.test(rest) || (scope.currentBowler && !/\bovers?\b/.test(rest))) && (isToCome || TO_WIN.test(rest))) return refuse;
-  // "Tell me about over 7", "summarise the last three overs".
-  if (scope.overs && !scope.unreadable && /^(?:(?:tell me|what|how) about|summari[sz]e|recap|talk me through)$/.test(outline(rest).shape)) return meaning('runs');
+  // "Tell me about over 7", "summarise the last three overs", "what is happening in this over".
+  if (scope.overs && !scope.unreadable && /^(?:(?:tell me|what|how) about|what (?:is |s )?(?:happening|going on)|summari[sz]e|recap|talk me through)$/.test(outline(rest).shape)) return meaning('runs');
   // A word nobody here knows may change the question, such as a name that is not in this match.
   if (!allKnown(rest)) return null;
   if (scope.unreadable) return refuse;
