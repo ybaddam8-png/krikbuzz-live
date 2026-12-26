@@ -284,6 +284,8 @@ describe('grounding', () => {
       [ball('single'), `One to ${surname}, and he gets away with it.`],
       [ball('single'), `One to ${surname}, and the fielder fumbles it.`],
       [ball('single'), `One to ${surname}, and he turns down the second.`],
+      [ball('single'), `One to ${surname}, who heads back for one more.`],
+      [ball('single'), `That needed a proper block, and ${surname} put it away.`],
       [ball('single'), `One to ${surname}, up in the air and safe.`],
       [caught, `OUT! ${surname} is caught by Rao, and he is given not out.`],
       [caught, `OUT! ${surname} is caught by Rao, and what a stunner that is.`],
@@ -292,6 +294,7 @@ describe('grounding', () => {
     for (const [b, line] of [
       [six, `SIX! ${surname} hits it, and that is miles over the rope!`],
       [four, `FOUR! ${surname} hits it along the ground, and what a stunner that is.`],
+      [four, `FOUR! That was there to be hit, and ${surname} puts it away.`],
       [caught, `OUT! It hangs in the air for an age, and ${surname} is caught.`],
     ] as const) expect(isGrounded(line, b), line).toBe(true);
   });

@@ -154,6 +154,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(over|clear(s|ed)?|beyond)( the)? (ropes?|fence|boundary)\b|\bcarries all the way\b/i, (b) => b.batRuns === 6],
   [/\b(along the (ground|grass|carpet)|bounces?)\b/i, (b) => b.batRuns !== 6 && !b.wicket],
   [/\bin the air\b/i, (b) => b.batRuns === 6 || b.wicket?.kind === 'caught'],
+  [/\bputs? (it|that|this)( one)? away\b/i, (b) => b.batRuns >= 4],
   [/\b([Ff]or|runs?|wants?) (a )?(second|third|more)\b|\b[Tt]urns? down\b/, (b) => b.batRuns === 2 || b.batRuns === 3], // no /i: More is a player
   [/\b(heads?|headed|comes?|came|turns?|turned|races?|raced) back for\b/i, (b) => b.batRuns === 2 || b.batRuns === 3], // "heads back for one more" on a single
   [/\b(misfields?|fumbl\w*|spills?|spilled|puts? (it|him) down|through his (legs|fingers)|lets? it (through|past|go through))\b/i, shotIs('leave')],
@@ -474,10 +475,10 @@ const startsSentence = (before: string) => !before || /[.!?] $/.test(before);
 /** Whether the AI's words sound right between the words before and after them. */
 function fits(before: string, was: string, said: string, after: string): boolean {
   const own = spoken(said).split(' ');
-  // "Rane shuts it down. Rane blocks it to cover." Once is enough for a name.
-  if (own.some((word) => NAME_PARTS.has(word) && spoken(`${before} ${after}`).split(' ').includes(word))) return false;
-  // A whole sentence may start with anything but a verb that has lost its player: "Is a great shot."
-  if (startsSentence(before) && /[.!?]$/.test(was)) return said.endsWith('?') || !/^(is|are|was|were|has|had|did|does|will)\b/i.test(said);
+  if (startsSentence(before) && /[.!?]$/.test(was)) { // a whole sentence
+    if (own[0] === spoken(after).split(' ')[0]) return false; // "Rane shuts it down. Rane blocks it to cover."
+    return said.endsWith('?') || !/^(is|are|was|were|has|had|did|does|will)\b/i.test(said); // "Is a great shot." has lost its player
+  }
 
   const around = spoken(`${before.split(/[.!?] /).at(-1)} ${after.split(/[.!?]/)[0]}`).split(' '); // the rest of the same sentence
   // "Rane has no time for running, so he has no time for running."
