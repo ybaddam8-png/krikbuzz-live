@@ -5,6 +5,7 @@ import type { LiveBall } from '../../src/matches.js';
 import type { LeaderboardRow, MatchBoard } from '../../src/predictions.js';
 import { api } from './api.js';
 import { addBalls, caughtUp, mergeMessages, retryDelay, type Away } from './feed.js';
+import { recall, remember } from './storage.js';
 
 /** 'polling': the live connection is blocked, so plain web requests fetch the balls. */
 export type Connection = 'loading' | 'live' | 'polling' | 'reconnecting' | 'failed';
@@ -50,7 +51,7 @@ export function useMatch(matchId: string) {
   const [summary, setSummary] = useState<InningsSummary | null>(null);
   const [lastResult, setLastResult] = useState<string | null>(null); // of the newest match that has finished
   // What this phone saw last time. Shown only when the first connection fails.
-  const [saved] = useState(() => JSON.parse(localStorage.getItem(savedKey(matchId)) ?? 'null') as SavedMatch | null);
+  const [saved] = useState(() => JSON.parse(recall(savedKey(matchId)) ?? 'null') as SavedMatch | null);
   const [away, setAway] = useState<Away | null>(null);
   const [run, setRun] = useState(0); // goes up when the fan presses "Try again"
   const [drill, setDrill] = useState<Drill | null>(null);
@@ -215,7 +216,7 @@ export function useMatch(matchId: string) {
   }, [matchId, run]);
 
   useEffect(() => {
-    if (balls.length > 0) localStorage.setItem(savedKey(matchId), JSON.stringify({ balls, info, summary }));
+    if (balls.length > 0) remember(savedKey(matchId), JSON.stringify({ balls, info, summary }));
   }, [matchId, balls, info, summary]);
 
   // Worked out once, as soon as the balls are here. A later match starts a new list, without them.

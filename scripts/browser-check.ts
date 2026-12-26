@@ -13,10 +13,13 @@ const SCREENS = [
   { name: 'laptop', viewport: { width: 1280, height: 720 }, colorScheme: 'dark' },
 ] as const;
 
-/** No sideways scrolling, and no accessibility violations that axe can find. */
+const BROKEN = 'This part of the page has stopped working'; // what web/src/Guard.tsx shows
+
+/** No sideways scrolling, nothing broken, and no accessibility violations that axe can find. */
 async function checkScreen(page: Page, what: string) {
   const overflow = await page.evaluate<number>('document.documentElement.scrollWidth - window.innerWidth');
   if (overflow > 0) problems.push(`${what}: scrolls sideways by ${overflow} px`);
+  if (await page.getByText(BROKEN).count()) problems.push(`${what}: ${BROKEN}`);
   await page.evaluate(AXE); // run this way, the page's security policy stays on for everything else
   const found = await page.evaluate<string[]>(
     `axe.run({ runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] })
@@ -130,6 +133,20 @@ try {
   await overs.filter({ hasNotText: (await overs.textContent())! }).waitFor({ timeout: 12_000 });
   await page.getByText(/blocks the live connection/).waitFor();
   await checkScreen(page, 'phone with the live connection blocked');
+
+  // A fault in one panel must leave the rest standing. Here the server says something the page does not expect,
+  // on a phone whose owner has blocked all site data.
+  const faulty = await (await browser.newContext({ viewport: SCREENS[0].viewport, serviceWorkers: 'block' })).newPage();
+  faulty.setDefaultTimeout(30_000);
+  await faulty.addInitScript("Object.defineProperty(window, 'localStorage', { get() { throw new Error('refused'); } })");
+  await faulty.route(/predictions\/split/, (route) => route.fulfill({ json: { split: {} } }));
+  await faulty.goto(url);
+  await tab(faulty, 'Play');
+  await faulty.getByText(BROKEN).waitFor();
+  await faulty.locator('.total').waitFor(); // the score is still there
+  await tab(faulty, 'Live');
+  await faulty.locator('.ball').first().waitFor();
+  console.log('checked phone with a broken panel and no storage');
 } catch (err) {
   problems.push((err as Error).message);
 } finally {

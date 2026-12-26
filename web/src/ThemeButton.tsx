@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { remember } from './storage.js';
 
 const THEMES = ['system', 'light', 'dark'] as const;
 type Theme = (typeof THEMES)[number];
@@ -16,7 +17,7 @@ export function ThemeButton() {
   const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]!;
 
   function change() {
-    localStorage.setItem('theme', next);
+    remember('theme', next);
     document.documentElement.dataset.theme = next;
     setTheme(next);
   }

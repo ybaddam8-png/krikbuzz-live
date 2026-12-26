@@ -7,6 +7,8 @@ export class ApiError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+const UNREACHABLE = "We can't reach the server. Check your connection and try again.";
+
 /** GET, or POST when there is a body. */
 export async function api<T>(path: string, options: { token?: string; body?: object } = {}): Promise<T> {
   const headers: Record<string, string> = {};
@@ -21,9 +23,10 @@ export async function api<T>(path: string, options: { token?: string; body?: obj
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
-    throw new ApiError(0, "We can't reach the server. Check your connection and try again.");
+    throw new ApiError(0, UNREACHABLE);
   }
   const reply = res.status === 204 ? null : await res.json().catch(() => null); // a proxy error page is not JSON
   if (!res.ok) throw new ApiError(res.status, reply?.error ?? 'Something went wrong. Please try again.');
+  if (!reply && res.status !== 204) throw new ApiError(0, UNREACHABLE); // the connection broke in the middle of the answer
   return reply as T;
 }

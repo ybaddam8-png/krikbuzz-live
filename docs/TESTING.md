@@ -14,7 +14,7 @@ GitHub runs every test below on each push, then the 50-fan load test against the
 | M5 Fan chat | [`test/chat.test.ts`](../test/chat.test.ts): abuse, the rate limit, reports, what happens when the AI is down |
 | M6 Commentary and Ask | [`test/commentary.test.ts`](../test/commentary.test.ts) refuses invented facts, [`test/play.test.ts`](../test/play.test.ts) shows that how a ball is played never changes the score, [`test/questions.test.ts`](../test/questions.test.ts) and [`test/ask.test.ts`](../test/ask.test.ts) check what Ask answers and refuses |
 | G2 Innings summary | [`test/commentary.test.ts`](../test/commentary.test.ts) |
-| M7 Mobile UI | [`scripts/browser-check.ts`](../scripts/browser-check.ts): every screen at phone and laptop size, in three browser engines, with an accessibility scan |
+| M7 Mobile UI | [`scripts/browser-check.ts`](../scripts/browser-check.ts): every screen at phone and laptop size, in three browser engines, with an accessibility scan. A panel that breaks leaves the score standing. [`test/page-api.test.ts`](../test/page-api.test.ts): half an answer is not taken for an empty one |
 | G1 Several servers | [`test/redis.test.ts`](../test/redis.test.ts) and [`test/hub.test.ts`](../test/hub.test.ts) |
 | Offline scorecard, voice Ask | Checked by hand: flight mode and a real microphone |
 | Wicket notifications | [`test/push.test.ts`](../test/push.test.ts), and an alert received on a real phone |

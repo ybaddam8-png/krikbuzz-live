@@ -5,6 +5,7 @@ import type { Session } from './api.js';
 import { Ask } from './Ask.js';
 import { BallFeed } from './BallFeed.js';
 import { Chat } from './Chat.js';
+import { Guard } from './Guard.js';
 import { GuessTeaser } from './GuessTeaser.js';
 import { Play } from './Play.js';
 import { Predict } from './Predict.js';
@@ -15,6 +16,7 @@ import { Scorecard } from './Scorecard.js';
 import { SlimScore } from './SlimScore.js';
 import { ThemeButton } from './ThemeButton.js';
 import { asOf, type Away, awayNews, type Guess, lastMatchLine, tabTitle } from './feed.js';
+import { recall, remember } from './storage.js';
 import { useMatch } from './useMatch.js';
 import { useReadAloud } from './useReadAloud.js';
 import { useView, VIEWS, type View } from './useView.js';
@@ -34,7 +36,7 @@ const ICONS: Record<View, string> = {
 export function App() {
   const { balls, info, summary, lastResult, away, dismissAway, drill, testReconnect, leaderboard, messages, addMessages, connection, tryAgain } = useMatch(MATCH);
   const wide = useWide();
-  const [session, setSession] = useState<Session | null>(() => JSON.parse(localStorage.getItem('session') ?? 'null'));
+  const [session, setSession] = useState<Session | null>(() => JSON.parse(recall('session') ?? 'null'));
   const [expired, setExpired] = useState(false);
   const [picked, setPicked] = useState<Guess | null>(null); // a range tapped before the login
   // On a laptop the chat sits beside the balls, so it has no tab of its own.
@@ -64,8 +66,7 @@ export function App() {
   function changeSession(next: Session | null, hasExpired = false) {
     setExpired(hasExpired);
     setPicked(null);
-    if (next) localStorage.setItem('session', JSON.stringify(next));
-    else localStorage.removeItem('session');
+    remember('session', next && JSON.stringify(next));
     setSession(next);
   }
   const expire = () => changeSession(null, true);
@@ -190,30 +191,32 @@ export function App() {
         {current !== 'Live' && rewoundNotice}
         {wide && current === 'Live' ? (
           <div className="columns">
-            <div className="stack">{live}</div>
+            <div className="stack"><Guard>{live}</Guard></div>
             <div className="side">
               {isOffline ? needServer : (
-                <>
+                <Guard>
                   {session ? (
                     <Predict key={session.user.id} beside matchId={MATCH} session={session} balls={balls} last={last}
                       oversPerInnings={info.oversPerInnings} scoredAt={leaderboard} onGuess={() => {}} onExpired={expire} />
                   ) : <GuessTeaser last={last} oversPerInnings={info.oversPerInnings} onPick={(guess) => { setPicked(guess); setView('Play'); }} />}
                   <div className="talk">{chat}</div>
-                </>
+                </Guard>
               )}
             </div>
           </div>
         ) : (
           <div className={`stack only-${current.toLowerCase()}`}>
-            {current === 'Live' && live}
-            {current === 'Scorecard' && <Scorecard balls={past} />}
-            {isOffline && (current === 'Play' || current === 'Chat' || current === 'Ask') && needServer}
-            {!isOffline && current === 'Play' && (
-              <Play matchId={MATCH} session={session} balls={balls} last={last} oversPerInnings={info.oversPerInnings}
-                pushed={leaderboard} picked={picked} isLive={isLive} onLogin={changeSession} onExpired={expire} />
-            )}
-            {!isOffline && current === 'Chat' && chat}
-            {!isOffline && current === 'Ask' && <Ask matchId={MATCH} balls={balls} at={rewound ? shown : null} />}
+            <Guard key={current}>
+              {current === 'Live' && live}
+              {current === 'Scorecard' && <Scorecard balls={past} />}
+              {isOffline && (current === 'Play' || current === 'Chat' || current === 'Ask') && needServer}
+              {!isOffline && current === 'Play' && (
+                <Play matchId={MATCH} session={session} balls={balls} last={last} oversPerInnings={info.oversPerInnings}
+                  pushed={leaderboard} picked={picked} isLive={isLive} onLogin={changeSession} onExpired={expire} />
+              )}
+              {!isOffline && current === 'Chat' && chat}
+              {!isOffline && current === 'Ask' && <Ask matchId={MATCH} balls={balls} at={rewound ? shown : null} />}
+            </Guard>
           </div>
         )}
       </main>
