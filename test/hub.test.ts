@@ -13,6 +13,11 @@ let hub: Hub;
 const sockets: WebSocket[] = [];
 
 const save = async () => (await bowl(pool, 'demo', 1000))!;
+/** Bowl to the end of the over. An innings can end in the middle of one, and then guesses are scored at once. */
+async function bowlOver() {
+  let ball;
+  do ball = await save(); while (!ball.overComplete && !ball.inningsComplete);
+}
 
 async function fan(query: string, on = server) {
   const { port } = on.address() as AddressInfo;
@@ -108,12 +113,13 @@ it('starts at the next ball when since is missing or in the future', async () =>
 it('sends the new leaderboard when an over with predictions ends', async () => {
   const { rows: [user] } = await pool.query(
     "INSERT INTO users (email, name, password_hash) VALUES ('p@example.com', 'Priya', 'x') RETURNING id");
-  while (!(await save()).overComplete);
+  await bowlOver();
   const { predictionWindow } = (await getMatch(pool, 'demo'))!;
   expect(await predict(pool, 'demo', user.id, { ...predictionWindow!, bucket: '6-10' })).toMatchObject({ points: null });
   const f = await fan('matchId=demo');
-  while (!(await save()).overComplete);
-  await expect.poll(() => f.balls.at(-1)).toMatchObject({
+  await bowlOver();
+  // An innings that has just ended sends its summary last.
+  await expect.poll(() => f.balls.findLast((b) => (b.type as string) !== 'summary')).toMatchObject({
     type: 'leaderboard', leaderboard: [{ name: 'Priya', predictions: 1 }],
     thisMatch: { round: f.balls.findLast((b) => b.type === 'ball')!.round, leaderboard: [{ name: 'Priya', predictions: 1 }] },
   });
