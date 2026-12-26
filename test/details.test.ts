@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { answerFrom, ballsBehind, findPlayer, followUp, guessMeaning, NOT_HELD, readByCode, REFUSAL, STRANGER } from '../src/ask.js';
+import { answerFrom, ballsBehind } from '../src/answer.js';
+import { NOT_HELD, REFUSAL, STRANGER } from '../src/meaning.js';
+import { findPlayer, followUp, guessMeaning, readByCode } from '../src/read.js';
 import { applyBall, newMatch, stateAfter, type BallEvent, type WicketKind } from '../src/scoring.js';
 import { nextDelivery, type Outcome } from '../src/simulator.js';
 import { TEAMS } from '../src/teams.js';

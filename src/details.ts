@@ -1,6 +1,6 @@
 // Answers about one dismissal, pair, over or milestone. Each comes with the balls it was worked out
 // from, so a fan can check it. As everywhere in Ask, code works out every number.
-import type { Dismissal, Meaning, Measure } from './ask.js';
+import type { Dismissal, Meaning, Measure } from './meaning.js';
 import { describePlay } from './commentary.js';
 import { ORDINALS } from './scope.js';
 import { buildScorecard, formatOvers, maidenOvers, type BallEvent } from './scoring.js';
