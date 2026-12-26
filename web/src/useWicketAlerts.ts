@@ -19,6 +19,7 @@ export function useWicketAlerts() {
   async function toggle() {
     setProblem('');
     try {
+      await navigator.serviceWorker.getRegistration(); // throws where all site data is blocked, while `ready` would wait for ever
       const worker = await navigator.serviceWorker.ready;
       const current = await worker.pushManager.getSubscription();
       if (current) {

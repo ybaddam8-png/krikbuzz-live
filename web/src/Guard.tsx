@@ -1,6 +1,9 @@
 import { Component, type ReactNode } from 'react';
 
-/** Keeps a fault to the part of the page it is in. Without this, React clears the whole page, the score too. */
+/**
+ * Keeps a fault to the part of the page it is in. Without this, React clears the whole page, the score too.
+ * It is a class because React has no hook for this.
+ */
 export class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
   override state = { broken: false };
   static getDerivedStateFromError = () => ({ broken: true });
