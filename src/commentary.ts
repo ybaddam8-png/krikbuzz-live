@@ -155,6 +155,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(along the (ground|grass|carpet)|bounces?)\b/i, (b) => b.batRuns !== 6 && !b.wicket],
   [/\bin the air\b/i, (b) => b.batRuns === 6 || b.wicket?.kind === 'caught'],
   [/\b([Ff]or|runs?|wants?) (a )?(second|third|more)\b|\b[Tt]urns? down\b/, (b) => b.batRuns === 2 || b.batRuns === 3], // no /i: More is a player
+  [/\b(heads?|headed|comes?|came|turns?|turned|races?|raced) back for\b/i, (b) => b.batRuns === 2 || b.batRuns === 3], // "heads back for one more" on a single
   [/\b(misfields?|fumbl\w*|spills?|spilled|puts? (it|him) down|through his (legs|fingers)|lets? it (through|past|go through))\b/i, shotIs('leave')],
   [/\b(stunner|screamer|blinder)\b/i, (b) => b.wicket?.kind !== 'caught'],
   [/\b(surviv\w*|not out|reprieve|(second|another) (chance|life)|safe and sound|gets? away with it|close call)\b/i, () => false],
@@ -452,6 +453,7 @@ function ownWords(words: string, before: string, was: string, after: string): st
 // The shape of a phrase, by its first word after any "just" or "hardly": "walks back", "was gone", "walked back", "walking back" or anything else.
 type Shape = 'now' | 'was' | 'then' | 'ing' | 'other';
 const IN_FRONT = /^(just|still|never|always|also|even|almost|already|soon|\w+ly)$/;
+// "walks", "is" and "can't", but not "his", "boss" or "focus".
 const NOW = /^((is|does|could|would)(n't)?|can(not|'t)?|will|won't|must|might|(?!(his|this|its|yes|eyes|perhaps|towards)$)[a-z]+[^su'\W]s)$/;
 const WAS = /^(was|has|had|did)(n't)?$/;
 const THEN = /^([a-z]+ed|got|took|went|came|saw|knew|made|gave|sent|hit|struck|found|kept|left|stood|held|ran|won|lost|said|stole|beat|put|threw|told|broke|drew|fell|flew|drove|swept|swung|met|led|paid|sat|felt|meant|chose|caught|brought|thought|stuck|shut)$/;
@@ -471,10 +473,12 @@ const MAY_REPEAT = /^(..?|the|and|but|for|off|out|all|one|two|not|now|his|him|ha
 const startsSentence = (before: string) => !before || /[.!?] $/.test(before);
 /** Whether the AI's words sound right between the words before and after them. */
 function fits(before: string, was: string, said: string, after: string): boolean {
+  const own = spoken(said).split(' ');
+  // "Rane shuts it down. Rane blocks it to cover." Once is enough for a name.
+  if (own.some((word) => NAME_PARTS.has(word) && spoken(`${before} ${after}`).split(' ').includes(word))) return false;
   // A whole sentence may start with anything but a verb that has lost its player: "Is a great shot."
   if (startsSentence(before) && /[.!?]$/.test(was)) return said.endsWith('?') || !/^(is|are|was|were|has|had|did|does|will)\b/i.test(said);
 
-  const own = spoken(said).split(' ');
   const around = spoken(`${before.split(/[.!?] /).at(-1)} ${after.split(/[.!?]/)[0]}`).split(' '); // the rest of the same sentence
   // "Rane has no time for running, so he has no time for running."
   if (own.some((word) => around.includes(word) && !MAY_REPEAT.test(word) && !spoken(was).split(' ').includes(word))) return false;
@@ -553,11 +557,13 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
 
     // Of the good lines, keep the one least like the recent ones. With none, an empty line is saved: the ball
     // gets a written line, and we do not ask again.
-    const rows = missing.map((b, n) => {
+    const rows: { seq: number; kind: 'ball' | 'summary'; facts: string; line: string | null }[] = [];
+    for (const [n, b] of missing.entries()) {
+      await setImmediate(); // all of them in one go could hold up the next ball
       const line = pickLine(ways.get(rowId(n)) ?? [], given[n]!, b, heard);
       if (line) heard.push(line);
-      return { seq: b.seq, kind: 'ball', facts: ballFacts(b), line };
-    });
+      rows.push({ seq: b.seq, kind: 'ball', facts: ballFacts(b), line });
+    }
     const accepted = rows.filter((r) => r.line).length;
     // A long run without one true line is left unsaved, so the next call asks for those balls once more.
     const again = new Set<number>();

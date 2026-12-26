@@ -224,6 +224,15 @@ describe('keeps to the over, innings and bowler asked about', () => {
     expect(reply(`How many runs did ${batter} make in over 2?`)).toMatch(new RegExp(`scored ${num(off, 'run')} in over 2 of the ${mum} innings`));
     expect(reply(`How many dot balls did ${bowler} bowl in over 2?`)).toContain(`over 2 of the ${mum} innings`);
   });
+  // Seen live: "How many runs did Rane score off Kiran in over 2?" was answered with the whole over, by another bowler to the other side.
+  it('refuses two players with an over, which it would answer about neither', () => {
+    const [batter, bowler] = [inn(1, 2, 2)[0]!.striker, inn(1, 2, 2)[0]!.bowler];
+    for (const q of [`How many runs did ${batter} score off ${bowler} in over 2?`, `How many fours did ${batter} hit off ${bowler} in over 2?`,
+      `How many boundaries did ${batter} and ${inn(1, 1, 1)[0]!.nonStriker} hit in over 2?`]) expect(reply(q)).toBe(REFUSAL);
+  });
+  it('takes "this over" as the one being bowled, also for a batter who is out of it', () => {
+    expect(reply(`How many runs did ${inn(1, 1, 1)[0]!.striker} score in this over?`)).toContain(`of the ${hyd} innings`);
+  });
   it('says which part it counted', () => {
     expect(reply('How many fours in over 2?')).toContain(`over 2 of the ${hyd} innings`);
     expect(reply('How many sixes in the first innings?')).toContain(`${mum} innings`);

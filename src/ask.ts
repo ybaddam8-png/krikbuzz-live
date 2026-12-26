@@ -464,6 +464,8 @@ function readWords(asked: string): Meaning | null {
   // A word nobody here knows may change the question, such as a name that is not in this match.
   if (!allKnown(q)) return null;
   if (scope.unreadable) return refuse;
+  // Two players, and none of the whole questions above: what follows reads one name at most, so its answer would be about neither.
+  if (namesIn(question).names.length > 1) return refuse;
 
   const nth = NTH_WICKET.exec(rest)?.[1];
   if (nth) return player || /partnership|together|stand/.test(rest) ? refuse : meaning('fall_of_wicket', { wicket: toNumber(nth) });
@@ -732,7 +734,8 @@ function partOf(meaning: Meaning, balls: BallEvent[], current: number) {
   const { overs, innings, currentBowler } = meaning.scope ?? {};
   const batter = meaning.player ? findPlayer(meaning.player) : null;
   // "What did Teja make in over 2?" is about the innings of his own side, which may be the one before or the one to come.
-  const named = overs && !innings && !meaning.team && !currentBowler ? batter ?? meaning.bowler : null;
+  const isNow = overs && 'over' in overs && overs.over === 'current'; // "this over" is the one being bowled, whoever is named
+  const named = overs && !isNow && !innings && !meaning.team && !currentBowler ? batter ?? meaning.bowler : null;
   const team = named ? TEAMS.find((t) => t.players.includes(named))!.name : meaning.team ? findTeam(meaning.team) : null;
   const fielding = named ? !batter : Boolean(meaning.fielding);
   const number = innings === 'current' ? current : innings === 'all' ? null : innings ?? (team ? null : overs ? current : null);

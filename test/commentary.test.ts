@@ -363,6 +363,7 @@ describe('grounding', () => {
       ['FOUR! You could hear Baig hit that [from the car park].', 'launching it right off the premises'],
       ['It is only one, but Baig [will not mind].', 'yes please'],
       ['Solid as you like from Baig. Blocked to cover, and [that is that].', 'Pasha wins that one'], // not a player of this ball
+      ['[The door is shut.] Baig blocks it neatly to cover.', 'Baig shuts it down.'],
     ] as const) expect(fill(line, words, b), words).toBeNull();
     for (const [line, words] of [
       ['No shot from Baig, and that is [a sensible decision].', 'a proper leave'],
