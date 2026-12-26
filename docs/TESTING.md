@@ -7,7 +7,7 @@ GitHub runs every test below on each push, then the 50-fan load test against the
 | Item | Where it is proven |
 |---|---|
 | The brief's required contract | [`test/contract.test.ts`](../test/contract.test.ts): one test for each line of it, and `docs/openapi.yaml` against the routes of the server |
-| M1 Auth and roles | [`test/api.test.ts`](../test/api.test.ts): passwords, forged and expired tokens, only an admin can simulate. The match goes on when a connection, a server or the clock lets it down |
+| M1 Auth and roles | [`test/api.test.ts`](../test/api.test.ts): passwords, forged and expired tokens, only an admin can simulate. The match goes on when a connection, a server or the clock lets it down. [`test/auth.test.ts`](../test/auth.test.ts): a rush of sign-ups does not hold up other fans |
 | M2 Live feed and scorecard | [`test/scoring.test.ts`](../test/scoring.test.ts) and [`test/simulator.test.ts`](../test/simulator.test.ts): the cricket rules, and 200 whole matches whose totals agree with their balls |
 | M3 Fan-out and replay | [`test/hub.test.ts`](../test/hub.test.ts): 50 fans, and nothing lost or repeated when balls are bowled during a replay. [30 minutes on the live site](../evidence/live-run-2026-12-23T1836.json) |
 | M4 Predictions and leaderboard | [`test/predictions.test.ts`](../test/predictions.test.ts): locking at the first ball, scoring, two guesses sent together |

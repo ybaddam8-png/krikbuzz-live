@@ -7,8 +7,25 @@ import type pg from 'pg';
 export type Role = 'fan' | 'admin';
 export interface User { id: string; email: string; name: string; role: Role }
 
-// scrypt is built into Node and runs off the main thread, so a login never delays a ball.
-const scryptAsync = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
+// scrypt is built into Node and runs off the main thread, so a login never delays a ball. It shares Node's
+// four worker threads with the compression of pages and the lookup of the database's address, so only two
+// passwords are worked on at once. A rush of sign-ups waits in line, and everybody else's page still opens.
+const PASSWORDS_AT_ONCE = 2;
+const hash = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>;
+let working = 0;
+const waiting: (() => void)[] = [];
+
+async function scryptAsync(password: string, salt: Buffer, length: number): Promise<Buffer> {
+  if (working < PASSWORDS_AT_ONCE) working++;
+  else await new Promise<void>((next) => waiting.push(next)); // whoever finishes hands over the place
+  try {
+    return await hash(password, salt, length);
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else working--;
+  }
+}
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

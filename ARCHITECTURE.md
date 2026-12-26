@@ -181,4 +181,4 @@ What I would do next, in this order:
 - **State as JSON.** The match state is always read and written whole, so one JSON column is simpler than twelve columns. The cost is that Postgres does not check its shape.
 - **One process.** It is simple to run and explain. During a deploy the old and the new server overlap and hand over between two balls, but a plain restart pauses the feed until the app is up again.
 - **Role read from the database on every request.** This costs one quick query, and in return a role change applies immediately.
-- **scrypt over bcrypt.** It ships with Node and runs off the main thread, so logins do not delay balls.
+- **scrypt over bcrypt.** It ships with Node and runs off the main thread, so logins do not delay balls. Only two passwords are worked on at once: Node's four worker threads also compress pages, and a rush of 300 sign-ups used to make every other page wait over 10 seconds (now 0.3).
