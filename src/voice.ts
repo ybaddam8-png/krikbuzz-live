@@ -214,7 +214,7 @@ export const VOICE: Record<Kind, string[]> = {
     '{W} closes one door, and {B} [finds a window].',
     'Quick and simple. {B} calls, {B} runs, and [one it is].',
     '{F} picks it up at {P}, looks up, and [sees them both home].',
-    'Cool as you like from {B}. One run, and [not a drop of sweat].',
+    'Cool as you like from {B}, who [does not break a sweat]. One run.',
     '{W} gave him nothing to hit, and {B} [found a run anyway].',
   ],
   two: [
@@ -403,18 +403,18 @@ export const VOICE: Record<Kind, string[]> = {
     '{W} [wanted that much closer to {B}]. Wide.',
   ],
   bye: [
-    'That one [goes past everyone], and they sneak a bye.',
+    'That one [goes past everyone], and they run a bye.',
     '{B} never touched it, but they [run anyway]. One bye.',
-    'Past the bat, past the keeper, and they [pinch] a bye.',
+    'Past the bat, past the keeper. One bye, and {W} [is not amused].',
     'It gets through the lot of them, and {B} [is quick to spot the bye].',
     '[The keeper will be annoyed with that.] They run a bye.',
   ],
   legbye: [
-    'No bat on that from {B}, but they [scamper] a leg-bye.',
+    'No bat on that from {B}. One leg-bye, and they [will take it].',
     'Off the body and away, and {B} [is quick to see the leg-bye].',
-    'No bat from {B}, but they [pinch] a leg-bye all the same.',
+    'No bat from {B}, but they get a leg-bye, and {W} [can only shake his head].',
     '{B} [will feel that one in the morning], but he gets a leg-bye for it.',
-    'It comes off {B}, not off his bat, and they [trot] a leg-bye.',
+    'It comes off {B}, not off his bat. They run the leg-bye, and {W} [walks back to his mark].',
   ],
 };
 

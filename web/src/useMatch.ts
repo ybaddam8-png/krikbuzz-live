@@ -67,7 +67,7 @@ export function useMatch(matchId: string) {
     let silence: ReturnType<typeof setTimeout>;
     let flush: ReturnType<typeof setTimeout> | undefined;
     let waiting: LiveBall[] = [];
-    let heldUntil = 0; // no reconnecting before this, while testing
+    let held = false; // cut off on purpose, and only the timer of the test brings us back
     let testingFrom: number | null = null;
     let spoke = false; // the current socket has sent something
     let polling = false;
@@ -77,14 +77,14 @@ export function useMatch(matchId: string) {
     startDrill.current = () => {
       if (!socket || lastSeq === null) return;
       testingFrom = lastSeq;
-      heldUntil = Date.now() + DRILL_MS;
+      held = true;
       setDrill({ from: lastSeq });
       drop();
     };
 
     async function connect() {
-      if (Date.now() < heldUntil) return; // the timer set for the end of the test will bring us back
       clearTimeout(retry);
+      held = false;
       let newest = 0; // the last ball bowled when we asked
       try {
         // Asked on every return too: missed balls are replayed, but a missed summary is not.
@@ -101,7 +101,8 @@ export function useMatch(matchId: string) {
         } else if (lastSeq !== null && received && match.lastSeq - lastSeq >= MIN_MISSED) setAway({ from: lastSeq, to: match.lastSeq });
         lastSeq ??= match.firstSeq - 1; // start from the first ball of this match
       } catch {
-        return lost(false);
+        if (!socket) lost(false); // coming back online may have connected us meanwhile
+        return;
       }
       const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
       const ws = new WebSocket(`${scheme}://${location.host}/ws?matchId=${matchId}&since=${lastSeq}`);
@@ -180,7 +181,7 @@ export function useMatch(matchId: string) {
     function drop() {
       const old = socket;
       if (!old) return;
-      lost(!spoke && heldUntil <= Date.now()); // a test that cuts the screen off must stay cut off
+      lost(!spoke && !held); // a test that cuts the screen off must stay cut off
       old.close();
     }
 
@@ -195,10 +196,11 @@ export function useMatch(matchId: string) {
         void poll();
       }
       clearTimeout(retry);
-      retry = setTimeout(connect, heldUntil > Date.now() ? heldUntil - Date.now() : retryDelay(attempt++, Math.random(), spreadMs));
+      // The test never looks at the clock: it can be set back a moment, and the page once stayed cut off for good.
+      retry = setTimeout(connect, held ? DRILL_MS : retryDelay(attempt++, Math.random(), spreadMs));
     }
 
-    const online = () => { if (!socket) void connect(); };
+    const online = () => { if (!socket && !held) void connect(); };
     window.addEventListener('online', online);
     window.addEventListener('offline', drop);
     void connect();

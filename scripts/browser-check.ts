@@ -79,6 +79,8 @@ try {
 
     await page.getByRole('button', { name: 'Test reconnect' }).click();
     await page.getByText(/Disconnected on purpose/).waitFor();
+    // A computer corrects its clock now and then. Seen in Firefox: the timer then rang a moment early, and the page stayed cut off.
+    await page.evaluate('{ const now = Date.now; Date.now = () => now() - 50; }');
     await page.getByText(/missed balls arrived .*none missing or repeated/).waitFor();
     await checkScreen(page, `${name} Reconnected`);
 
