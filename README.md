@@ -11,7 +11,7 @@ A live cricket match centre for the phone. A simulated match bowls a ball every 
 
 [![CI](https://github.com/ybaddam8-png/krikbuzz-live/actions/workflows/ci.yml/badge.svg)](https://github.com/ybaddam8-png/krikbuzz-live/actions/workflows/ci.yml)
 
-[Architecture](ARCHITECTURE.md) · [API](docs/API.md) · [Testing](docs/TESTING.md) · [Deploy](docs/DEPLOY.md) · [AI usage log](docs/AI-USAGE.md)
+[Architecture](ARCHITECTURE.md) · [API](docs/API.md) · [Testing](docs/TESTING.md) · [Deploy](docs/DEPLOY.md) · [AI usage log](#ai-usage-log)
 
 ## Try it in two minutes
 
@@ -86,10 +86,10 @@ Every push also runs a 50-fan load test, and goes through every screen in the en
 
 | Used for | AI | How it was checked |
 |---|---|---|
-| Writing the code, 22 to 26 December | Claude Code | Tests for the faults found, then every test, a load test and a browser check on each push. [Each step, by date](docs/AI-USAGE.md) |
-| Commentary and innings summaries | Gemini 3.5 Flash-Lite | Code compares every line with the stored ball before a fan can see it |
-| Chat moderation | Gemini, then gpt-oss-120b on Groq | After about 120 attacks in five languages, which are now tests |
-| Sorting Ask questions | Gemini, then gpt-oss-120b on Groq | The AI writes no part of the answer. The code that counts is tested on over 20,000 questions about 20 matches, each counted twice |
+| Writing the code | Claude Code | Tests, a load test and a browser check on every push |
+| Commentary and innings summaries | Gemini | Code compares every line with the stored ball |
+| Chat moderation | Gemini, then Groq | About 120 attacks in five languages, kept as tests |
+| Sorting Ask questions | Gemini, then Groq | Code counts every answer, tested on over 20,000 questions |
 
 ## Known limits
 
