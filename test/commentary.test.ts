@@ -416,6 +416,13 @@ describe('grounding', () => {
       [4, 'FOUR! [You can stop running, lads.] Baig drives it past long on, and it is gone.', 'It is gone.'],
       [1, 'Just a turn of the wrists from Baig, and that is [one more].', 'an extra'],
       [4, 'FOUR! Naidu tries his luck, and Baig [sends the bill].', 'pays the penalty'],
+      // Read on the live site on 26 Dec, 5:50 PM.
+      [4, 'FOUR! [Oh, that is a beautiful shot] from Baig.', 'He means business'],
+      [1, 'Straight to Merchant at long on, and still they [steal a single]. Cheeky!', 'simple runs'],
+      [1, 'It will not make the highlights, but Baig [will take it].', 'will gladly take'],
+      [1, 'Bat, ball, run. Baig [is making this look simple].', 'makes chess look hard'],
+      [1, 'Bat, ball, run. Baig makes it look [simple].', 'hard'],
+      [1, 'That is the way to do it. Baig finds long on, and that is [an easy single].', "it's a walk in the park"],
     ] as const) expect(reads(line, words, at(runs)), words).toEqual([]);
     for (const [runs, line, words, whole] of [
       [4, 'FOUR! Where was the gap? Baig [saw it before anybody else].', 'spotted it in a flash', 'FOUR! Where was the gap? Baig spotted it in a flash.'],
@@ -427,6 +434,8 @@ describe('grounding', () => {
       [1, 'A single to long on. [They will take that all day.]', 'Looks easy when he does it.', 'A single to long on. Looks easy when he does it.'],
       [1, 'Nicely done by Naidu, nicely done by Baig, and they [do it all over].', 'start all over', 'Nicely done by Naidu, nicely done by Baig, and they start all over.'],
       [2, '[They never stopped running.] Baig has two to long on.', 'Legs working overtime.', 'Legs working overtime. Baig has two to long on.'],
+      [4, 'FOUR! [Oh, that is a beautiful shot] from Baig.', 'That is a message', 'FOUR! That is a message from Baig.'],
+      [1, 'Baig trusts his partner, runs hard, and is home [in good time].', 'with time to spare', 'Baig trusts his partner, runs hard, and is home with time to spare.'],
       [0, 'No fuss from Baig, just a calm block, and Naidu [has to try something else].', 'has another think', 'No fuss from Baig, just a calm block, and Naidu has another think.'],
     ] as const) expect(reads(line, words, at(runs)), words).toEqual([whole]);
   });

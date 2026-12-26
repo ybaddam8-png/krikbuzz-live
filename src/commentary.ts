@@ -472,7 +472,7 @@ function shapeOf(phrase: string): Shape {
 /** What may take the place of each shape. "Halts their charge" is good English, but not where "stay put" stood. */
 const MAY_REPLACE: Record<Shape, Shape[]> = { now: ['now', 'was'], was: ['now', 'was', 'then'], then: ['now', 'was', 'then'], ing: ['ing', 'other'], other: ['other'] };
 // After "they" and "can" a verb has no ending to know it by: "they stay put". So the words that cannot follow them are listed.
-const NOT_AFTER_THEY = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look|(wa|ha)s(n't)?|\w+ing)\b/i;
+const NOT_AFTER_THEY = /^(an?|the|no|not|so|simple|easy|quick|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look|(wa|ha)s(n't)?|\w+ing)\b/i;
 const MAY_REPEAT = /^(..?|the|and|but|for|off|out|all|one|two|not|now|his|him|has|had|was|did|can|that|this|there|they|them|then|with|from|into|over|have|what|just|more|like|good|well)$/;
 
 // "Heads back to mark." and "Seals the deal." have lost their player. "Looks easy." and "Takes some beating." have not.
@@ -501,10 +501,13 @@ function fits(before: string, was: string, said: string, after: string): boolean
 
   if (repeats(own, around.join(' '), 2)) return false; // "Rane looks happy with that, and Rao is pleased with that."
 
+  if (/^(he|she|they|we|you)\b/i.test(said) && /^ (from|to|for) /.test(after)) return false; // "He means business from Rane."
+  if (/ takes?$/i.test(said) && !/what it takes$/i.test(said)) return false; // "but Rane will gladly take."
+  if (/\blooks? (hard|difficult|tricky)$/i.test(before + said)) return false; // "Rane makes chess look hard."
   const last = before.trim().split(' ').at(-1)!;
   if (last === 'they' && /\b(he|his|him)\b/i.test(said)) return false;
   if (last === 'they' || last === 'can') return shapeOf(said) !== 'now' && !NOT_AFTER_THEY.test(said);
-  if ((last === 'is' || last === 'was') && /^(he|she|it|they|we|you|that|this|there) /i.test(said)) return false;
+  if ((last === 'is' || last === 'was') && /^(he|she|it|they|we|you|that|this|there|everything)[ ']/i.test(said)) return false;
   if (/^[A-Z]/.test(last) && /^(is|was) (easy|simple|hard|difficult)$/i.test(said)) return false; // "but Rao was easy"
   return MAY_REPLACE[shapeOf(was)].includes(shapeOf(said));
 }

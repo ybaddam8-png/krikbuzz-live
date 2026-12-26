@@ -116,6 +116,7 @@ export const COUNTED: Partial<Record<Meaning['intent'], [word: string, counts: (
 function isPart(m: Meaning) {
   if (!COUNTED[m.intent] || (m.intent === 'catches' && m.player)) return false; // a fielder's catches are not counted by batter
   const s = m.scope ?? {};
+  if (m.intent === 'dot_balls' && m.player) return true; // the ones that batter faced, not all of them
   return Boolean(s.overs || s.innings || s.currentBowler || m.bowler || m.fielding) || ['boundaries', 'runs', 'singles', 'doubles', 'threes', 'free_hits', 'catches'].includes(m.intent);
 }
 
@@ -188,7 +189,7 @@ function leftAt({ intent, scope }: Meaning, end: BallEvent, legal: number): stri
   const first = scope?.overs && 'first' in scope.overs ? scope.overs.first : 0;
   const isThere = end.inningsComplete || (end.overComplete && end.over + 1 === first);
   if (!isThere) return `${end.battingTeam} have not batted ${first} overs yet. They have ${count(10 - wickets, 'wicket')} left now.`;
-  return `${end.battingTeam} had ${count(10 - wickets, 'wicket')} left after ${end.overComplete ? end.over + 1 : overs} overs, at ${runs}/${wickets}.`;
+  return `${end.battingTeam} had ${count(10 - wickets, 'wicket')} left after ${end.overComplete ? count(end.over + 1, 'over') : `${overs} overs`}, at ${runs}/${wickets}.`;
 }
 
 /** The kinds of answer that look at every ball of a part of the match, not only at the ones that count. */

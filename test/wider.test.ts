@@ -873,3 +873,9 @@ describe('what is left in a part of the match', () => {
     ['can you tell me the score after 5 overs', /after 5 overs/], ['how many wickets has the current bowler taken', /has (?:not )?taken/],
   ])('still answers: %s', (question, answer) => expect(say(match, question)).toMatch(answer));
 });
+
+it.each(['How many dot balls has X played?', 'how many dots did X face'])('counts the dot balls of the batter named, not of the match: %s', (question) => {
+  for (const match of MATCHES) {
+    for (const { name, own } of groups(match.balls, batter)) expect(say(match, question.replace('X', name))).toMatch(new RegExp(`^${name} has faced ${dot(own) || 'no'} dot balls?\\b`));
+  }
+});
