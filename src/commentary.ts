@@ -64,7 +64,7 @@ const mentionsOthers = (line: string, allowed: string) => {
   return line.split(/[^\p{L}]+/u).some((word) => /^\p{Lu}/u.test(word) && NAME_PARTS.has(word.toLowerCase()) && !ok.has(word.toLowerCase()));
 };
 
-const BATS = /^(faces|facing|takes (a|one|two|three)|(runs?|scampers|jogs)\b(?! (in|up)\b)|drives|pulls|cuts|flicks|sweeps|defends|blocks|hits|smashes|launches|nudges|pushes|taps)\b/i;
+const BATS = /^(faces|facing|takes (a|one|two|three)|(runs?|scampers|jogs)\b(?! (in|up)\b)|drives|pulls|cuts|flicks|sweeps|defends|blocks|hits|smashes|launches|nudges|pushes|taps|str(ikes|uck) (it|hard)|slams|cracks|swings|connects)\b/i;
 
 /** True if the bowler or a fielder is said to bat. Seen live: "<bowler> and <batter> complete a single". */
 function otherBats(line: string, b: BallEvent): boolean {
@@ -166,7 +166,7 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b(outside|wide of|down)( the)? (off|leg)\b|\bnew (batter|batsman|man)\b/i, () => false],
   [/\b((?<!good[- ])length|bouncer|full toss|slower ball|googly|swing|seam|spin|(off|leg|middle) stump|stump|edged?|edges|turf|flat)\b/i, () => false],
   [/\b(bad|poor|loose) (shot|ball|stroke)\b|\bstrike back\b/i, () => false],
-  [/\b(swinging|spinning|seaming|nicks?|nicked|ski(er|ed)|err|tally|tramlines|mistim\w*|helpless|off the (toes|pads|hips?))\b/i, () => false],
+  [/\b(swinging|spinning|seaming|nicks?|nicked|ski(er|ed)|err|tally|tramlines|mistim\w*|helpless|erred|dead end|off the (toes|pads|hips?))\b/i, () => false],
   // The bowler is never the one who stops it, and does not bowl to a fielding place.
   [/\bbowler\b[^.,]*\b(mops?|fields?|collects?|gathers?|stops?|retrieves?|picks?|intercepts?|cleans?)\b/i, () => false],
   [/\b(fires?|hurls?) (it |this |that |one )?(in |down )?(at|to|towards?) (mid|cover|point|gully|square|fine|long|third|deep)\b/i, () => false],
@@ -323,7 +323,7 @@ const opening = (line: string) => {
 
 /** The line least like any of the recent ones, or null when there is none to choose from. */
 export function freshest(lines: string[], heard: string[]): string | null {
-  const recent = heard.slice(-30);
+  const recent = heard.slice(-150); // with 30, one written line came back 11 times in 270 balls
   const recentWords = recent.map(wordsOf);
   const openings = recent.slice(-5).map(opening);
   // The same opening after several like it counts as much as a line that sounds the same.
@@ -392,8 +392,8 @@ export const EXAMPLES = [
     ['[No drama there.] Rane hits, Rane runs, and that is one.', 'Just a turn of the wrists from Rane, and that is [one more].'],
     [['Easy as you like.', 'Simple stuff.', 'Nothing to it.'], ['a cheeky little single', 'just the one', 'all he wanted']]),
   example('Rahim Pasha', 'Dev Sawant', { batRuns: 4, play: { length: 'short', shot: 'pull', place: 'deep square leg', fielder: null } },
-    ['FOUR! That was short enough to pull, and Sawant [needs no invitation].', 'FOUR! Pasha was off by a fraction, and Sawant [made him pay].'],
-    [['does not need to be asked', 'says yes please', 'was never going to say no'], ['was onto it like a shot', 'cashed in', 'did the rest']]),
+    ['FOUR! That was short enough to pull, and Sawant [needed no invitation].', 'FOUR! Pasha was off by a fraction, and Sawant [made him pay].'],
+    [['did not need to be asked', 'said yes please', 'was never going to say no'], ['was onto it like a shot', 'cashed in', 'did the rest']]),
   example('Vikram Yadav', 'Kabir Merchant', { wicket: { kind: 'caught', batter: 'Kabir Merchant', fielder: 'Karthik Rao' }, play: { length: 'full', shot: 'sweep', place: 'fine leg', fielder: 'Karthik Rao' } },
     ['OUT! [Oh no], Merchant! He has found Rao at fine leg, and that is a simple catch.', 'OUT! In the air, and Rao is under it at fine leg. Taken! Merchant [has to go].'],
     [['Oh dear', 'What have you done', 'Not there'], ['cannot believe it', 'is on his way', 'has a long walk back']]),
@@ -430,7 +430,7 @@ FINISHED INNINGS
 ${facts.join('\n') || 'none (return an empty list)'}`;
 }
 
-const spoken = (line: string) => line.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean).join(' ');
+const spoken = (line: string) => line.toLowerCase().split(/[^\p{L}']+/u).filter(Boolean).join(' ');
 /**
  * The AI's words without the parts of the line around them. It is asked for a few words, and now and then gives one
  * too many ("and he [he cracks it]") or the whole line. Across a full stop only the whole part counts as a repeat.
@@ -449,21 +449,43 @@ function ownWords(words: string, before: string, was: string, after: string): st
   return said.join(' ');
 }
 
-// "Is", "has" and the like, and "sends it", "comes off": words that need someone who does it.
-const VERB = /^(is|are|was|were|has|had|did|does|will|can|could|would|cannot|\w+n't|[a-z]*[^\Ws]s (it|him|his|her|them|the|an?|on|off|for|to|in|up|out|down|away|back|across|through|one|all|over|past|with|by))\b/i;
-const NOT_VERB = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look|\w+ing)\b/i;
-/**
- * Whether the new words can stand where the old ones stood. "Is on his way" is good English, and so is "You could hear
- * Rane hit that from the car park", but "You could hear Rane hit that is on his way" is not.
- */
-function fits(before: string, was: string, said: string, names: string[]): boolean {
-  if (!before || /[.!?] $/.test(before)) return !/^(is|are|was|were|has|had|did|does|will)\b/i.test(said) || said.endsWith('?');
+// The shape of a phrase, by its first word after any "just" or "hardly": "walks back", "was gone", "walked back", "walking back" or anything else.
+type Shape = 'now' | 'was' | 'then' | 'ing' | 'other';
+const IN_FRONT = /^(just|still|never|always|also|even|almost|already|soon|\w+ly)$/;
+const NOW = /^((is|does|could|would)(n't)?|can(not|'t)?|will|won't|must|might|(?!(his|this|its|yes|eyes|perhaps|towards)$)[a-z]+[^su'\W]s)$/;
+const WAS = /^(was|has|had|did)(n't)?$/;
+const THEN = /^([a-z]+ed|got|took|went|came|saw|knew|made|gave|sent|hit|struck|found|kept|left|stood|held|ran|won|lost|said|stole|beat|put|threw|told|broke|drew|fell|flew|drove|swept|swung|met|led|paid|sat|felt|meant|chose|caught|brought|thought|stuck|shut)$/;
+function shapeOf(phrase: string): Shape {
+  const first = spoken(phrase).split(' ').find((word) => !IN_FRONT.test(word)) ?? '';
+  if (WAS.test(first)) return 'was';
+  if (NOW.test(first)) return 'now';
+  if (THEN.test(first)) return 'then';
+  return /(?<!th)ing$/.test(first) ? 'ing' : 'other'; // "nothing" is not a verb
+}
+/** What may take the place of each shape. "Halts their charge" is good English, but not where "stay put" stood. */
+const MAY_REPLACE: Record<Shape, Shape[]> = { now: ['now', 'was'], was: ['now', 'was', 'then'], then: ['now', 'was', 'then'], ing: ['ing', 'other'], other: ['other'] };
+// After "they" and "can" a verb has no ending to know it by: "they stay put". So the words that cannot follow them are listed.
+const NOT_AFTER_THEY = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look|(wa|ha)s(n't)?|\w+ing)\b/i;
+const MAY_REPEAT = /^(..?|the|and|but|for|off|out|all|one|two|not|now|his|him|has|had|was|did|can|that|this|there|they|them|then|with|from|into|over|have|what|just|more|like|good|well)$/;
+
+const startsSentence = (before: string) => !before || /[.!?] $/.test(before);
+/** Whether the AI's words sound right between the words before and after them. */
+function fits(before: string, was: string, said: string, after: string): boolean {
+  // A whole sentence may start with anything but a verb that has lost its player: "Is a great shot."
+  if (startsSentence(before) && /[.!?]$/.test(was)) return said.endsWith('?') || !/^(is|are|was|were|has|had|did|does|will)\b/i.test(said);
+
+  const own = spoken(said).split(' ');
+  const around = spoken(`${before.split(/[.!?] /).at(-1)} ${after.split(/[.!?]/)[0]}`).split(' '); // the rest of the same sentence
+  // "Rane has no time for running, so he has no time for running."
+  if (own.some((word) => around.includes(word) && !MAY_REPEAT.test(word) && !spoken(was).split(' ').includes(word))) return false;
+  // "Straight from the top from Rane."
+  if (own.includes(/^,? ([\w']+)/.exec(after)?.[1] ?? '-')) return false;
+
   const last = before.trim().split(' ').at(-1)!;
-  if ((last === 'they' || last === 'can') && /^\w*[^\Ws]s\b/i.test(said)) return false; // "they walks back"
-  if (last === 'is' || last === 'was') return !VERB.test(said) && !/^(he|she|it|they|we|you|that|this|there) /i.test(said);
-  if (NOT_VERB.test(was)) return !VERB.test(said);
-  const needsVerb = ['he', 'it', 'they', 'who', 'nobody', 'can', ...names].includes(last);
-  return !needsVerb || !NOT_VERB.test(said);
+  if (last === 'they' && /\b(he|his|him)\b/i.test(said)) return false;
+  if (last === 'they' || last === 'can') return shapeOf(said) !== 'now' && !NOT_AFTER_THEY.test(said);
+  if ((last === 'is' || last === 'was') && /^(he|she|it|they|we|you|that|this|there) /i.test(said)) return false;
+  return MAY_REPLACE[shapeOf(was)].includes(shapeOf(said));
 }
 
 /**
@@ -472,14 +494,15 @@ function fits(before: string, was: string, said: string, names: string[]): boole
  */
 export function fill(line: string, words: string, b: BallEvent): string | null {
   const [, before = '', was = '', after = ''] = /^(.*)\[(.+)\](.*)$/.exec(line) ?? [];
-  let said = ownWords(words.replace(/[[\]"]/g, '').trim().replace(/^'+|'+$/g, ''), before, was, after);
+  let said = ownWords(words.replace(/[[\]"]/g, '').replaceAll('’', "'").trim().replace(/^'+|'+$/g, ''), before, was, after);
   if (!was || !spoken(said) || spoken(said) === spoken(was)) return null;
   const end = /[.!?]$/.exec(was)?.[0];
   if (!end) said = said.replace(/[.!?,;]+$/, '');
   else if (!/[.!?]$/.test(said)) said += end;
   const names = [b.bowler, b.striker, b.play?.fielder, b.wicket?.batter, b.wicket?.fielder].join(' ').split(' ');
-  if (!fits(before, was, said, names)) return null;
-  if (!before || /[.!?] $/.test(before)) said = cap(said);
+  // The names are checked before the capital goes. Seen live: "but merchant was up to the challenge", and he was not in that ball.
+  if (mentionsOthers(said, names.join(' ')) || !fits(before, was, said, after)) return null;
+  if (startsSentence(before)) said = cap(said);
   else if (!['I', ...names].includes(said.split(/[^\p{L}]/u)[0]!)) said = said[0]!.toLowerCase() + said.slice(1);
   return before + said + after;
 }
@@ -511,7 +534,7 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
     const missing = ahead.filter(isMissing);
 
     // Work out the summary facts of every innings that ends inside this batch.
-    const { rows: past } = await pool.query<{ event: BallEvent }>(
+    const { rows: past } = await pool.query<{ event: BallEvent & { commentary: string } }>(
       'SELECT event FROM balls WHERE match_id = $1 AND round = $2 AND seq <= $3 ORDER BY seq',
       [matchId, match!.state.round, match!.state.lastSeq]);
     const all = [...past.map((p) => p.event), ...ahead];
@@ -522,13 +545,13 @@ export function createPlanner(pool: pg.Pool, llm: Llm, matchId: string) {
       }
     });
 
-    const heard = planned.flatMap((p) => p.line ?? []);
+    const heard = [...past.map((p) => p.event.commentary), ...planned.flatMap((p) => p.line ?? [])];
     const given = await linesToReword(missing, heard);
     const reply = await llm.json('commentary', buildPrompt(missing, given, summaries), Reply, 150_000);
     const ways = new Map(reply.lines.map((l) => [l.n, [l.line, l.other]]));
     const praise = new Map(reply.summaries.map((s) => [s.n, s.ways]));
 
-    // Of the good lines, keep the one least like the last 30. With none, an empty line is saved: the ball
+    // Of the good lines, keep the one least like the recent ones. With none, an empty line is saved: the ball
     // gets a written line, and we do not ask again.
     const rows = missing.map((b, n) => {
       const line = pickLine(ways.get(rowId(n)) ?? [], given[n]!, b, heard);

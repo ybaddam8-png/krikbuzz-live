@@ -730,10 +730,14 @@ const inOvers = (overs: Overs, last: number) => (b: BallEvent) => {
 /** The balls a part of the match covers, and words for it. A string says why there is no answer. */
 function partOf(meaning: Meaning, balls: BallEvent[], current: number) {
   const { overs, innings, currentBowler } = meaning.scope ?? {};
-  const team = meaning.team ? findTeam(meaning.team) : null;
+  const batter = meaning.player ? findPlayer(meaning.player) : null;
+  // "What did Teja make in over 2?" is about the innings of his own side, which may be the one before or the one to come.
+  const named = overs && !innings && !meaning.team && !currentBowler ? batter ?? meaning.bowler : null;
+  const team = named ? TEAMS.find((t) => t.players.includes(named))!.name : meaning.team ? findTeam(meaning.team) : null;
+  const fielding = named ? !batter : Boolean(meaning.fielding);
   const number = innings === 'current' ? current : innings === 'all' ? null : innings ?? (team ? null : overs ? current : null);
-  let list = balls.filter((b) => (number === null || b.innings === number) && (!team || (b.battingTeam === team) !== Boolean(meaning.fielding)));
-  if (!list.length) return team && !meaning.fielding ? `${team} have not batted yet in this match.` : 'That innings has not started yet.';
+  let list = balls.filter((b) => (number === null || b.innings === number) && (!team || (b.battingTeam === team) !== fielding));
+  if (!list.length) return team && !fielding ? `${team} have not batted yet in this match.` : 'That innings has not started yet.';
   const side = number !== null || team ? list[0]!.battingTeam : null;
 
   let where = side ? `in the ${side} innings` : 'in the match so far';
@@ -758,7 +762,6 @@ function partOf(meaning: Meaning, balls: BallEvent[], current: number) {
 
   const bowler = currentBowler ? balls.findLast((b) => b.innings === current)?.bowler : meaning.bowler;
   if (currentBowler && !bowler) return 'Nobody has bowled in this innings yet.';
-  const batter = meaning.player ? findPlayer(meaning.player) : null;
   if (meaning.player && !batter) return REFUSAL;
   if (bowler) list = list.filter((b) => b.bowler === bowler);
   if (batter) list = list.filter((b) => b.striker === batter);

@@ -114,6 +114,21 @@ describe('grounding', () => {
     expect(freshest([fielded, 'Tidy enough, no way through for them.'], heard)).toBe('Tidy enough, no way through for them.');
     expect(freshest([fielded, 'Tidy enough, no way through for them.'], heard.slice(2))).toBe(fielded);
   });
+  // Seen live: "Bat, ball, run." eleven times in 270 balls, with another name in it each time.
+  it('does not bring the same sentence back with other names in it for sixty balls', async () => {
+    const balls = lookAhead(newMatch(TEAMS, 20), 'patterns', 'demo', 340);
+    const given = await linesToReword(balls, []);
+    const last = new Map<string, number>();
+    const soon = given.filter(([line], i) => {
+      const { bowler, striker, play, wicket } = balls[i]!;
+      const names = [bowler, striker, play?.fielder, wicket?.fielder, wicket?.batter].flatMap((n) => n?.split(' ').at(-1) ?? []);
+      const pattern = [...names, play?.place ?? '-'].reduce((l, word) => l.replaceAll(word, '_'), line);
+      const before = last.get(pattern);
+      last.set(pattern, i);
+      return before !== undefined && i - before <= 60;
+    });
+    expect(soon.length).toBeLessThan(5);
+  }, 30_000);
   // An untrue written line would be worse than an untrue AI line, because nothing checks it later.
   it('has a written line for every ball that passes the same checks as the AI, and seldom repeats one', () => {
     const balls = lookAhead(newMatch(TEAMS, 20), 'templates', 'demo', 3000);
@@ -134,6 +149,8 @@ describe('grounding', () => {
       const ours = line.replace(/\[.+\]/, '');
       if (/^(FOUR|SIX|OUT)!/.test(line)) expect(ours, line).toContain('{B}');
       expect(line.match(/\[(.+)\]/)![1], line).not.toMatch(/\{(hits|Hit|L)\}/);
+      if (/\{[BWF]\}/.test(line)) expect(ours, 'without its only name a line could be about anyone').toMatch(/\{[BWF]\}/);
+      expect(line, 'the AI may say "there is no easy runs"').not.toMatch(/\bthere (is|was) \[/);
     }
     for (const b of lookAhead(newMatch(TEAMS, 20), 'marks', 'demo', 300)) for (const line of voiceLines(b)) expect(line).not.toMatch(/[[\]]/);
   });
@@ -317,6 +334,59 @@ describe('grounding', () => {
     expect(fill('FOUR! From Rane, and that is [a beauty].', 'that', b)).toBe('FOUR! From Rane, and that is that.');
     expect(fill('Rane hits it, and they [run anyway].', 'cross in no time', b)).toBe('Rane hits it, and they cross in no time.');
   });
+  // Written by the real AI in the trial before the deploy of 26 Dec, and read on the live site after it.
+  it('refuses words that break the line, and keeps those that sound right', () => {
+    const b = { ...ball('single'), striker: 'Imran Baig', bowler: 'Tarun Naidu', play: { length: 'full', shot: 'drive', place: 'cover', fielder: 'Kabir Merchant' } } as BallEvent;
+    for (const [line, words] of [
+      ['Driven to cover, and Merchant [is standing right there]. No run.', 'no freebies on offer'],
+      ['SIX! Baig has no time for running, so he [clears the rope instead].', 'has no time for running'],
+      ['They think about running, take one look at Merchant, and [stay put].', 'halts their charge'],
+      ['He knew there was one there [as soon as he hit it]. Well judged, Baig.', 'capitalised instantly'],
+      ['Wide called, and Naidu [has no complaints].', 'wide signaled by the umpire'],
+      ['Wide called, and Naidu [has no complaints].', 'knows it was wide'],
+      ['SIX! Pick that one up on your way home! [What a hit] from Baig.', 'Retrieve that from outside the ground'],
+      ['Plenty of power from Baig, not much luck. Merchant [is in the way] at cover.', 'struck hard, no fortune'],
+      ['Smart batting from Baig. He sees the single, and he [takes it].', 'spotted the chance'],
+      ['Baig lets it through [with barely a look].', 'ignoring it completely'],
+      ['[That will do nicely] for Baig. One run, no risk.', "Won't be complaining"],
+      ['SIX! Baig winds up, lets go, and the ball [is not coming back].', 'kiss that one away'],
+      ['Quick call, quick legs, and they [have pinched one] to Merchant.', 'panted his way across'],
+      ['Well run! Merchant was closing in at cover, but they [had it covered].', 'was always worth a single'],
+      ['Well run! Merchant was closing in at cover, but they [had it covered].', 'has it covered'],
+      ['Good talking from both of them, and Baig [has a single] to cover.', 'were never in trouble'],
+      ['FOUR! Where was the gap? Baig saw it, and nobody else [had a clue].', 'saw coming'],
+      ['FOUR! What a clean strike. Baig [hardly seemed to try].', 'pure class'],
+      ['Great shot, wrong place! Merchant [does not have to move] at cover.', 'seemed to be racing away'],
+      ['Good talking from both of them, and Baig [has a single] to cover.', 'well played all round'],
+      ['[That will do nicely] for Baig. One run, no risk.', 'Pinches a clever run'],
+      ['Nothing past Merchant at cover. Baig [will have to look elsewhere].', 'elsewhere'],
+      ['FOUR! You could hear Baig hit that [from the car park].', 'launching it right off the premises'],
+      ['It is only one, but Baig [will not mind].', 'yes please'],
+      ['Solid as you like from Baig. Blocked to cover, and [that is that].', 'Pasha wins that one'], // not a player of this ball
+    ] as const) expect(fill(line, words, b), words).toBeNull();
+    for (const [line, words] of [
+      ['No shot from Baig, and that is [a sensible decision].', 'a proper leave'],
+      ['FOUR! Where was the gap? Baig saw it, and nobody else [had a clue].', 'found the tiny window'],
+      ['They think about running, take one look at Merchant, and [stay put].', "don't budge"],
+      ['Single taken, and Baig can [have a breather].', 'put the feet up'],
+      ['OUT! He had to clear Merchant, and he [did not]. Baig is caught at cover.', "didn't get enough"],
+      ['They call, they stop, they go back. Merchant [was too quick] at cover.', 'moved like a flash'],
+      ['Nothing past Merchant at cover. Baig [will have to look elsewhere].', 'has to try another way'],
+      ['Well run! Merchant was closing in at cover, but they [had it covered].', 'were never in trouble'],
+      ['Quick call, quick legs, and they [have pinched one] to Merchant.', 'pushed one through'],
+      ['FOUR! What a clean strike. Baig [hardly seemed to try].', 'barely broke a sweat'],
+      ['Just the single, with Merchant [standing guard] at cover.', 'on patrol'],
+      ['Just the single, with Merchant [standing guard] at cover.', 'covering the grass'],
+      ['He knew there was one there [as soon as he hit it]. Well judged, Baig.', 'instantly'],
+      ['OUT! [Safe as houses] at cover! Merchant takes the catch, and Baig is furious with himself.', 'As safe as a church'],
+      ['Naidu keeps knocking, and Baig [keeps blocking].', 'just keeps defending'],
+      ['[A coach would love that.] Baig blocks it, head right over the ball.', 'Textbook cricket right there.'],
+      ['Solid as you like from Baig. Blocked to cover, and [that is that].', 'Naidu goes back to think'],
+      ['Good ball from Naidu, and [an even better answer] from Baig.', 'a good reply'],
+      ['Lovely drive from Baig, but Merchant at cover [has read it all the way].', 'intercepted it cleanly'],
+      ['It is only one, but Baig [will not mind].', "won’t lose any sleep"],
+    ] as const) expect(fill(line, words, b), words).toBe(line.replace(/\[.+\]/, words.replace('’', "'")));
+  });
   it('takes the freshest line that is new and true, and none when the AI has only the old words or slips', () => {
     const single = ball('single');
     const given: [string, string] = [`${surname} gets one for that, and [it was worth every bit of it].`, `[That will do nicely] for ${surname}. One run, no risk.`];
@@ -443,7 +513,7 @@ describe('planner', () => {
   /** The rows of a prompt, each with its number and its two lines. */
   const rowsIn = (prompt: string) => [...prompt.split('BALLS\n')[1]!.matchAll(/^(\d+)\. .*\n  line: (.*)\n  other: (.*)$/gm)].map((m) => ({ n: Number(m[1]), given: [m[2]!, m[3]!] as const }));
   /** The marked words with one more, so they make a new line that is still true. */
-  const reword = (line: string) => [`well ${/\[(.+)\]/.exec(line)![1]}`];
+  const reword = (line: string) => [`just ${/\[(.+)\]/.exec(line)![1]}`];
   /** The finished innings of a prompt, each with its number and its top scorer. */
   const inningsIn = (prompt: string) => [...prompt.split('FINISHED INNINGS\n')[1]!.matchAll(/^(\d+)\. (.+?) top-scored/gm)].map((m) => ({ n: Number(m[1]), name: m[2]! }));
   // Rewords every row it is given, and praises the top scorer of each innings.

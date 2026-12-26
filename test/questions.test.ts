@@ -51,6 +51,8 @@ describe('answers the question that was asked', () => {
     ['Who is the most expensive bowler?', /^Tarun Naidu has the worst economy/],
     ['Which bowler has the best economy?', /^Sai Kiran has the best economy.*0\.50 runs an over/],
     ['How many wides?', /^There has been 1 wide in the match so far\.$/],
+    ['How many runs did Charan Teja make in over 2?', /^Hyderabad Hawks have not batted yet in this match\.$/],
+    ['How many runs did Kabir Merchant concede in the powerplay?', /^That innings has not started yet\.$/],
     ['How many no balls?', /^There has been 1 no-ball in the match so far\.$/],
     ['How many byes?', /^There have been 0 byes in the match so far\.$/],
     ['How many dot balls?', /^There have been 27 dot balls in the match so far\.$/],
@@ -215,6 +217,13 @@ describe('keeps to the over, innings and bowler asked about', () => {
   ];
   it.each(cases)('%s', (question, _n, words) => expect(reply(question)).toMatch(new RegExp(words, 'i')));
 
+  // Seen live in the second innings: "Teja has scored no runs in over 2 of the Monsoons innings", and Teja plays for the Hawks.
+  it('looks in the innings a player had, when the one being played is not his', () => {
+    const [batter, bowler] = [inn(1, 2, 2)[0]!.striker, inn(1, 2, 2)[0]!.bowler];
+    const off = inn(1, 2, 2).filter((b) => b.striker === batter).reduce((n, b) => n + b.batRuns, 0);
+    expect(reply(`How many runs did ${batter} make in over 2?`)).toMatch(new RegExp(`scored ${num(off, 'run')} in over 2 of the ${mum} innings`));
+    expect(reply(`How many dot balls did ${bowler} bowl in over 2?`)).toContain(`over 2 of the ${mum} innings`);
+  });
   it('says which part it counted', () => {
     expect(reply('How many fours in over 2?')).toContain(`over 2 of the ${hyd} innings`);
     expect(reply('How many sixes in the first innings?')).toContain(`${mum} innings`);
