@@ -32,22 +32,22 @@ curl -s -X POST $SITE/api/matches/demo/simulate -H "authorization: Bearer $TOKEN
 
 ## Feature status
 
-Everything here works on the live site, which needs only one server (G1 is proven in the tests). [What proves each item](docs/TESTING.md#proof-for-each-item).
+Everything here works on the live site, which needs only one server (G1 is proven in the tests). [More on each proof](docs/TESTING.md#proof-for-each-item).
 
-| Item | How it works |
-|---|---|
-| M1 Auth and roles | scrypt passwords, a signed token, the role read from the database on every request |
-| M2 Live feed | Every delivery stored with its `seq`. The full scorecard is worked out from the balls |
-| M3 Realtime | A returning fan joins first, then gets the missed balls, then the live ones. 30 minutes with 50 fans and 290 reconnects: none lost, none twice |
-| M4 Predictions | The guess and the ball lock the same row, so nobody gets in after the over starts |
-| M5 Fan chat | Rules first, then AI, then reports by fans. Abuse gets a 422 |
-| M6 Commentary | Every line starts from the ball data. The AI words part of it afresh, and code checks the whole line against the ball. A ball never waits for the AI: with no true line in time, a written one is shown. **AI** marks the lines the AI had a part in |
-| M6 Ask the match | The AI only sorts the question. Code counts the answer, and refuses what the balls do not hold |
-| M7 Mobile UI | Loading, empty, offline and error states, keyboard and screen reader, light and dark |
-| G1 Several servers | Redis pub/sub when `REDIS_URL` is set, tested with two servers |
-| G2 Innings summary | The score and three highlights worked out from the balls, and a sentence by the AI about the best players |
-| Bonus | Wicket notifications, an offline scorecard you can install, and voice Ask |
-| Extras | Match rewind, win chance, run graphs, partnerships, spoken commentary, "While you were away" |
+| Item | How it works | Code | Proof |
+|---|---|---|---|
+| M1 Auth and roles | scrypt passwords, a signed token, the role read from the database on every request | [auth](src/auth.ts) | [api](test/api.test.ts), [auth](test/auth.test.ts) |
+| M2 Live feed | Every delivery stored with its `seq`. The full scorecard is worked out from the balls | [scoring](src/scoring.ts), [matches](src/matches.ts) | [scoring](test/scoring.test.ts), [simulator](test/simulator.test.ts) |
+| M3 Realtime | A returning fan joins first, then gets the missed balls, then the live ones. 30 minutes with 50 fans and 290 reconnects: none lost, none twice | [hub](src/hub.ts) | [hub](test/hub.test.ts), [30 minutes live](evidence/live-run-2026-12-23T1836.json) |
+| M4 Predictions | The guess and the ball lock the same row, so nobody gets in after the over starts | [predictions](src/predictions.ts) | [predictions](test/predictions.test.ts) |
+| M5 Fan chat | Rules first, then AI, then reports by fans. Abuse gets a 422 | [chat](src/chat.ts), [filter](src/filter.ts) | [chat](test/chat.test.ts) |
+| M6 Commentary | Every line starts from the ball data. The AI words part of it afresh, and code checks the whole line against the ball. A ball never waits for the AI: with no true line in time, a written one is shown. **AI** marks the lines the AI had a part in | [commentary](src/commentary.ts), [voice](src/voice.ts) | [commentary](test/commentary.test.ts) |
+| M6 Ask the match | The AI only sorts the question. Code counts the answer, and refuses what the balls do not hold | [ask](src/ask.ts), [scope](src/scope.ts), [tally](src/tally.ts) | [questions](test/questions.test.ts), [more kinds](test/wider.test.ts), [20,000 more](test/ask-scale.test.ts) |
+| M7 Mobile UI | Loading, empty, offline and error states, keyboard and screen reader, light and dark | [web/src](web/src) | [every screen in 3 browsers](scripts/browser-check.ts) |
+| G1 Several servers | Redis pub/sub when `REDIS_URL` is set, tested with two servers | [redis](src/redis.ts) | [redis](test/redis.test.ts) |
+| G2 Innings summary | The score and three highlights worked out from the balls, and a sentence by the AI about the best players | [commentary](src/commentary.ts) | [commentary](test/commentary.test.ts) |
+| Bonus | Wicket notifications, an offline scorecard you can install, and voice Ask | [push](src/push.ts), [offline](web/public/sw.js), [voice](web/src/useVoice.ts) | [push](test/push.test.ts), a real phone |
+| Extras | Match rewind, win chance, run graphs, partnerships, spoken commentary, "While you were away" | [chance](src/chance.ts), [feed](web/src/feed.ts) | [chance](test/chance.test.ts), [feed](test/feed.test.ts) |
 
 ## Run it locally
 

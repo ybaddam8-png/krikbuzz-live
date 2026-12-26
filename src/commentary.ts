@@ -169,6 +169,10 @@ const CLAIMS: [RegExp, (b: BallEvent) => boolean][] = [
   [/\b((?<!good[- ])length|bouncer|full toss|slower ball|googly|swing|seam|spin|(off|leg|middle) stump|stump|edged?|edges|turf|flat)\b/i, () => false],
   [/\b(bad|poor|loose) (shot|ball|stroke)\b|\bstrike back\b/i, () => false],
   [/\b(swinging|spinning|seaming|nicks?|nicked|ski(er|ed)|err|tally|tramlines|mistim\w*|helpless|erred|dead end|off the (toes|pads|hips?))\b/i, () => false],
+  // Not English, or not about runs: "the second was ever in doubt", and a pair is two ducks.
+  [/\b(?:is|was|were|are) ever\b|\b(?:brace|pair)\b/i, () => false],
+  [/\bextras?\b/i, (b) => b.extraType !== null],
+  [/\bpa(?:ys?|id) the (?:price|penalty)\b|\bwalk(?:s|ed|ing)? off\b/i, (b) => b.wicket !== null], // said of a batter who had just hit a four
   // The bowler is never the one who stops it, and does not bowl to a fielding place.
   [/\bbowler\b[^.,]*\b(mops?|fields?|collects?|gathers?|stops?|retrieves?|picks?|intercepts?|cleans?)\b/i, () => false],
   [/\b(fires?|hurls?) (it |this |that |one )?(in |down )?(at|to|towards?) (mid|cover|point|gully|square|fine|long|third|deep)\b/i, () => false],
@@ -187,7 +191,7 @@ export function isGrounded(line: string, b: BallEvent): boolean {
 }
 
 // Wording of a report and not of a voice. Read in the trials: "flicked for one", "driven to long on once", "resulting in a dot".
-const REPORT = /^(\w+! )?(Driv|Pull|Cutt|Flick|Sweep|Defend|Block|Turn|Watch|Push|Leav|Miss)ing\b|\b(result(s|ed|ing)?|region|outcome|dot ball|delivery|deliveries)\b|\b(once|twice|dot|played|well)\.$|\b(ball|delivery|length|yorker) (is |gets )?(driven|flicked|swept|pulled|cut|defended|blocked|pushed|fielded|drive|once)\b|\bone (\w+ )?single\b|\bzero runs?\b|\bin the middle\b|\bfor the side\b|\b[Tt]he square fielder\b|\b[Tt]he (long (on|off)|mid-(on|off|wicket)|(fine|square) leg|third man|gully)(?=[.,]| (and|for|to|but|with|as|where|by|in)\b)/;
+const REPORT = /^(\w+! )?(Driv|Pull|Cutt|Flick|Sweep|Defend|Block|Turn|Watch|Push|Leav|Miss)ing\b|\b(result(s|ed|ing)?|region|outcome|dot ball|delivery|deliveries|secure[sd]?|execute[sd]?|restrict(s|ed)?|commendabl[ey]|swiftly)\b|\b(once|twice|dot|played|well)\.$|\b(ball|delivery|length|yorker) (is |gets )?(driven|flicked|swept|pulled|cut|defended|blocked|pushed|fielded|drive|once)\b|\bone (\w+ )?single\b|\bzero runs?\b|\bin the middle\b|\bfor the side\b|\b[Tt]he square fielder\b|\b[Tt]he (long (on|off)|mid-(on|off|wicket)|(fine|square) leg|third man|gully)(?=[.,]| (and|for|to|but|with|as|where|by|in)\b)/;
 
 /**
  * False for a line that is true but not worth reading: a stub ("Cut away."), one that sounds like a report,
@@ -471,25 +475,37 @@ const MAY_REPLACE: Record<Shape, Shape[]> = { now: ['now', 'was'], was: ['now', 
 const NOT_AFTER_THEY = /^(an?|the|no|not|so|all|one|two|on|in|at|for|from|into|with|by|of|to|like|as|over|off|away|he|she|it|they|we|you|that|this|there|his|what|nobody|look|(wa|ha)s(n't)?|\w+ing)\b/i;
 const MAY_REPEAT = /^(..?|the|and|but|for|off|out|all|one|two|not|now|his|him|has|had|was|did|can|that|this|there|they|them|then|with|from|into|over|have|what|just|more|like|good|well)$/;
 
+// "Heads back to mark." and "Seals the deal." have lost their player. "Looks easy." and "Takes some beating." have not.
+const NEEDS_A_PLAYER = /^((is|are|was|were|has|had|did|does|will)\b|(does|has|is|was)n't\b|(?!(looks|sounds|feels|works|always|perhaps|this|his|its|yes)\b)[a-z]+[^su'\W]s (it|the|a|an|his|him|that|this|one|for|back|up|down|away|off|no|out|in|into|to|through|across|home|two|well|them)\b)/i;
+const NEGATIVE = /\b(nobody|no one|no|not|never|nothing|none|hardly)\b|n't\b/i;
 const startsSentence = (before: string) => !before || /[.!?] $/.test(before);
+/** Whether so many of these words in a row also stand in the text. */
+const repeats = (words: string[], text: string, inARow: number) =>
+  words.some((_, i) => i >= inARow - 1 && ` ${text} `.includes(` ${words.slice(i - inARow + 1, i + 1).join(' ')} `));
 /** Whether the AI's words sound right between the words before and after them. */
 function fits(before: string, was: string, said: string, after: string): boolean {
   const own = spoken(said).split(' ');
+  if (repeats(own, spoken(`${before} ${after}`), 3)) return false; // "It is gone. Rane cuts it past point, and it is gone."
   if (startsSentence(before) && /[.!?]$/.test(was)) { // a whole sentence
     if (own[0] === spoken(after).split(' ')[0]) return false; // "Rane shuts it down. Rane blocks it to cover."
-    return said.endsWith('?') || !/^(is|are|was|were|has|had|did|does|will)\b/i.test(said); // "Is a great shot." has lost its player
+    return said.endsWith('?') || !NEEDS_A_PLAYER.test(said);
   }
 
   const around = spoken(`${before.split(/[.!?] /).at(-1)} ${after.split(/[.!?]/)[0]}`).split(' '); // the rest of the same sentence
   // "Rane has no time for running, so he has no time for running."
   if (own.some((word) => around.includes(word) && !MAY_REPEAT.test(word) && !spoken(was).split(' ').includes(word))) return false;
+  // "Nobody else had no idea."
+  if (NEGATIVE.test(said) && NEGATIVE.test(before.split(/[,.!?] |\b(?:and|but|so)\b/).at(-1)!)) return false;
   // "Straight from the top from Rane."
   if (own.includes(/^,? ([\w']+)/.exec(after)?.[1] ?? '-')) return false;
+
+  if (repeats(own, around.join(' '), 2)) return false; // "Rane looks happy with that, and Rao is pleased with that."
 
   const last = before.trim().split(' ').at(-1)!;
   if (last === 'they' && /\b(he|his|him)\b/i.test(said)) return false;
   if (last === 'they' || last === 'can') return shapeOf(said) !== 'now' && !NOT_AFTER_THEY.test(said);
   if ((last === 'is' || last === 'was') && /^(he|she|it|they|we|you|that|this|there) /i.test(said)) return false;
+  if (/^[A-Z]/.test(last) && /^(is|was) (easy|simple|hard|difficult)$/i.test(said)) return false; // "but Rao was easy"
   return MAY_REPLACE[shapeOf(was)].includes(shapeOf(said));
 }
 

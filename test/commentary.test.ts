@@ -391,6 +391,45 @@ describe('grounding', () => {
       ['It is only one, but Baig [will not mind].', "won’t lose any sleep"],
     ] as const) expect(fill(line, words, b), words).toBe(line.replace(/\[.+\]/, words.replace('’', "'")));
   });
+  // Every line the live site got wrong on 26 December, with the words the AI gave, and what it said well with the same lines.
+  it('refuses "nobody else had no idea" and other lines that came out broken on the live site', () => {
+    const at = (batRuns: number) => ({ ...ball('single'), batRuns, totalRuns: batRuns, striker: 'Imran Baig', bowler: 'Tarun Naidu', play: { length: 'full', shot: batRuns ? 'drive' : 'defend', place: 'long on', fielder: 'Kabir Merchant' } }) as BallEvent;
+    const reads = (line: string, words: string, b: BallEvent) => linesFrom([[words]], [line, line], b).filter((x) => x.ok).map((x) => x.line);
+    for (const [runs, line, words] of [
+      [4, 'FOUR! Where was the gap? Baig saw it, and nobody else [had a clue].', 'had no idea'],
+      [2, 'Merchant gets it in from long on, but the second [was never in danger].', 'was ever in doubt'],
+      [2, 'Driven towards long on, and two [was always on].', 'always seemed like a pair'],
+      [2, '[They never stopped running.] Baig has two to long on.', 'Adds a brace.'],
+      [2, 'Not quite enough on it to reach the fence, but Baig [has two for it].', 'has a pair for his efforts'],
+      [2, 'Lovely placement from Baig, and that is [a couple all day long].', 'a natural brace'],
+      [1, 'A single to long on. [They will take that all day.]', 'Heads back to mark.'],
+      [1, '[He does not need to smash it.] Baig takes a single to long on.', 'Finds a neat little gap.'],
+      [1, 'A little bit of thought, a little bit of timing, and Baig [has a single].', 'secures his single'],
+      [0, 'That needed a proper block, and Baig [gave it one].', 'executed that nicely'],
+      // Said in the hour after, when 482 more were read. The last two are not true either: no extra was bowled, and the batter had hit a four.
+      [0, '[There is no need to play at that.] Baig knows it.', 'Recognises the danger.'],
+      [4, 'FOUR! [Nobody is catching up with that one.] Baig hits it like a dream.', 'Cracks it into the distance.'],
+      [1, '[He does not need to smash it.] Baig takes a single to long on.', "Doesn't have to bash it."],
+      [1, '[The scoreboard keeps ticking.] A single from Baig to long on.', 'Takes the one.'],
+      [1, 'Merchant throws it in from long on, but Baig [had time to spare].', 'was easy'],
+      [1, 'Naidu looks happy enough with that, and Baig [looks even happier].', 'is pleased with that'],
+      [4, 'FOUR! [You can stop running, lads.] Baig drives it past long on, and it is gone.', 'It is gone.'],
+      [1, 'Just a turn of the wrists from Baig, and that is [one more].', 'an extra'],
+      [4, 'FOUR! Naidu tries his luck, and Baig [sends the bill].', 'pays the penalty'],
+    ] as const) expect(reads(line, words, at(runs)), words).toEqual([]);
+    for (const [runs, line, words, whole] of [
+      [4, 'FOUR! Where was the gap? Baig [saw it before anybody else].', 'spotted it in a flash', 'FOUR! Where was the gap? Baig spotted it in a flash.'],
+      [4, 'FOUR! Baig [is seeing it as big as a melon]. Past long on it goes.', 'has his eye in', 'FOUR! Baig has his eye in. Past long on it goes.'],
+      [2, 'Merchant gets it in from long on, but Baig [was home long ago].', 'is already back', 'Merchant gets it in from long on, but Baig is already back.'],
+      [2, 'Driven towards long on, and Baig [always had two in mind].', 'never thought of stopping at one', 'Driven towards long on, and Baig never thought of stopping at one.'],
+      [2, 'Good running! Merchant is a long way from it, and nobody [is stopping them].', 'is getting near them', 'Good running! Merchant is a long way from it, and nobody is getting near them.'],
+      [1, 'It was never going past Merchant, but Baig [takes the single anyway].', 'has no trouble with one', 'It was never going past Merchant, but Baig has no trouble with one.'],
+      [1, 'A single to long on. [They will take that all day.]', 'Looks easy when he does it.', 'A single to long on. Looks easy when he does it.'],
+      [1, 'Nicely done by Naidu, nicely done by Baig, and they [do it all over].', 'start all over', 'Nicely done by Naidu, nicely done by Baig, and they start all over.'],
+      [2, '[They never stopped running.] Baig has two to long on.', 'Legs working overtime.', 'Legs working overtime. Baig has two to long on.'],
+      [0, 'No fuss from Baig, just a calm block, and Naidu [has to try something else].', 'has another think', 'No fuss from Baig, just a calm block, and Naidu has another think.'],
+    ] as const) expect(reads(line, words, at(runs)), words).toEqual([whole]);
+  });
   it('takes the freshest line that is new and true, and none when the AI has only the old words or slips', () => {
     const single = ball('single');
     const given: [string, string] = [`${surname} gets one for that, and [it was worth every bit of it].`, `[That will do nicely] for ${surname}. One run, no risk.`];
