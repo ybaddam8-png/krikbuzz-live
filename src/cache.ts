@@ -17,13 +17,14 @@ export function createCache<T>(ttlMs: number, load: (key: string) => Promise<T>)
   const held = new Map<string, { at: number; value: Promise<T> }>();
   const get = (key: string): Promise<T> => {
     const kept = held.get(key);
-    if (kept && Date.now() - kept.at < ttlMs) return kept.value; // `at` is Infinity while loading
+    // Not Date.now(): a clock that is set back would keep an old score for as long as it was set back.
+    if (kept && performance.now() - kept.at < ttlMs) return kept.value; // `at` is Infinity while loading
     const entry = { at: Infinity, value: load(key) };
     held.set(key, entry);
     const drop = () => { if (held.get(key) === entry) held.delete(key); };
     entry.value.then(
       // Only its own entry: a newer load may have taken the place of this one
-      (value) => { if (value === null) drop(); else entry.at = Date.now(); },
+      (value) => { if (value === null) drop(); else entry.at = performance.now(); },
       drop,
     );
     return entry.value;

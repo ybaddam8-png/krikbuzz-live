@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import jwt from 'jsonwebtoken';
-import pg from 'pg';
+import pg, { type PoolClient } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { seedUser } from '../src/auth.js';
-import { createPool } from '../src/db.js';
+import { createPool, inTransaction } from '../src/db.js';
 import { bowl, seedDemoMatch } from '../src/matches.js';
 import { applyBall, type BallEvent } from '../src/scoring.js';
 import { nextDelivery, rngFor } from '../src/simulator.js';
@@ -274,6 +274,16 @@ describe('the ticker never stops for good', () => {
   it('gives up on a query the database never answers', async () => {
     const short = createPool(url, 300);
     await expect(short.query('SELECT pg_sleep(5)')).rejects.toThrow(/timeout/i);
+    expect((await short.query('SELECT 1 AS ok')).rows).toEqual([{ ok: 1 }]);
+    await short.end();
+  });
+  // A restart of the database does this. It stopped the whole server when a ball was just being saved.
+  it.each([
+    ['between two queries', () => new Promise((r) => setTimeout(r, 600))], // longer than Postgres waits, so it hangs up
+    ['during a query', (tx: PoolClient) => tx.query('SELECT pg_terminate_backend(pg_backend_pid())')],
+  ])('lives on when the database closes a connection %s of a transaction', async (_when, work) => {
+    const short = createPool(url, 300);
+    await expect(inTransaction<unknown>(short, work)).rejects.toThrow();
     expect((await short.query('SELECT 1 AS ok')).rows).toEqual([{ ok: 1 }]);
     await short.end();
   });

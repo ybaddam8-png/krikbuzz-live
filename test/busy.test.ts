@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { levelFor } from '../src/busy.js';
 import { createCache } from '../src/cache.js';
 
@@ -15,6 +15,17 @@ it('loads once for everyone who asks at the same moment, and again when the copy
   expect(await get('a')).toBe('a 2');
   get.forget('a'); // what it was made from has changed
   expect(await get('a')).toBe('a 3');
+});
+
+it('loads again in time when the clock of the server is set back', async () => {
+  let loads = 0;
+  const get = createCache(20, async () => ++loads);
+  expect(await get('a')).toBe(1);
+  const minuteAgo = Date.now() - 60_000;
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(minuteAgo);
+  await new Promise((r) => setTimeout(r, 30));
+  expect(await get('a')).toBe(2); // it was 1 for the whole minute, so every fan saw an old score
+  clock.mockRestore();
 });
 
 it('keeps neither a failure nor an empty answer', async () => {

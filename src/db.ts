@@ -98,8 +98,10 @@ export const createPool = (connectionString: string, queryLimitMs = QUERY_LIMIT_
     connectionString, max: 10, connectionTimeoutMillis: 5000,
     query_timeout: queryLimitMs, idle_in_transaction_session_timeout: queryLimitMs,
   });
-  // Without this listener, a dropped idle connection would crash the whole process.
+  // Postgres can close any connection, for example when it restarts. An error event that nobody listens to
+  // would then stop the whole server. The pool hears the idle connections only, so each gets its own listener.
   pool.on('error', (err) => console.error('idle database connection failed:', err.message));
+  pool.on('connect', (client) => client.on('error', () => {})); // the transaction on it fails, and says so
   return pool;
 };
 
